@@ -31,7 +31,10 @@ struct BackendSubmission {
 
 class CpuWorker {
 public:
-    CpuWorker(int cpu_core, RuntimeManager* mgr);
+    using NodeExecutor = std::function<bool(NodeInstance&)>;
+
+    CpuWorker(int cpu_core, RuntimeManager* mgr,
+              NodeExecutor executor = {});
     ~CpuWorker();
 
     void submit(NodeInstance* ni);
@@ -55,6 +58,7 @@ private:
     std::thread             thread_;
     std::atomic<bool>       running_{false};
     std::atomic<bool>       is_idle_{true};
+    NodeExecutor            executor_;
 };
 
 class Dispatcher {

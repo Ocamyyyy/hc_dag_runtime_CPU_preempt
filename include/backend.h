@@ -22,7 +22,8 @@ enum class SubmitStatus {
     RESOURCE_BUSY,
     UNSUPPORTED_TARGET,
     CONFIGURATION_MISMATCH,
-    RP_ERROR
+    RP_ERROR,
+    DRIVER_REJECTED
 };
 
 struct ExecutionTarget {

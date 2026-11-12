@@ -1,0 +1,5 @@
+# Static task-graph prototypes available to the runtime.
+applications:
+  - id: radarsat1_fft
+    prototype: radarsat1_fft.yaml
+    implementation: src/applications/radarsat1_fft.cpp

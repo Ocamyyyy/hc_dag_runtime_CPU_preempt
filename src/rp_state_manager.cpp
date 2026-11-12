@@ -76,9 +76,24 @@ RpTransitionStatus RPStateManager::begin_reconfiguration(
         return RpTransitionStatus::ERROR_STATE;
     }
 
+    it->second.state_before_reconfiguration = it->second.state;
     it->second.state = RpState::RECONFIGURING;
     it->second.pending_function_id = request.function_id;
     it->second.pending_bitstream_id = request.bitstream_id;
+    return RpTransitionStatus::OK;
+}
+
+RpTransitionStatus RPStateManager::cancel_reconfiguration(int resource_id,
+                                                           int rp_id) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = records_.find({resource_id, rp_id});
+    if (it == records_.end()) return RpTransitionStatus::UNKNOWN_RP;
+    if (it->second.state != RpState::RECONFIGURING) {
+        return RpTransitionStatus::INVALID_STATE;
+    }
+    it->second.state = it->second.state_before_reconfiguration;
+    it->second.pending_function_id = -1;
+    it->second.pending_bitstream_id = -1;
     return RpTransitionStatus::OK;
 }
 
@@ -143,6 +158,18 @@ RpTransitionStatus RPStateManager::finish_execution(int resource_id,
         return RpTransitionStatus::INVALID_STATE;
     }
     it->second.state = success ? RpState::READY : RpState::ERROR;
+    return RpTransitionStatus::OK;
+}
+
+RpTransitionStatus RPStateManager::cancel_execution(int resource_id,
+                                                     int rp_id) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = records_.find({resource_id, rp_id});
+    if (it == records_.end()) return RpTransitionStatus::UNKNOWN_RP;
+    if (it->second.state != RpState::EXECUTING) {
+        return RpTransitionStatus::INVALID_STATE;
+    }
+    it->second.state = RpState::READY;
     return RpTransitionStatus::OK;
 }
 

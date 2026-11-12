@@ -142,6 +142,9 @@ void RuntimeManager::handle_job_release(const RuntimeEvent& evt) {
         evt.job_id, evt.task_tmpl, now, evt.task_tmpl->deadline_us);
 
     auto initial = get_initial_ready_nodes(*job);
+    for (auto& entry : job->node_instances) {
+        entry.second.execution_payload = evt.execution_payload;
+    }
     {
         std::lock_guard<std::mutex> lk(jobs_mutex_);
         active_jobs_.emplace(
@@ -211,6 +214,19 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& evt) {
     } else if (node.tmpl->node_type == NodeType::FPGA) {
         return;
     } else {
+        if (!evt.node_succeeded) {
+            node.state.store(NodeState::FAILED);
+            node.trace.final_state = NodeState::FAILED;
+            node.trace.t_finish_us = now;
+            job.state.store(JobState::FAILED);
+            save_job_outcome(job, JobState::FAILED);
+            jobs_failed_++;
+            std::cout << "[RTMgr] CPU_FAILED node=" << evt.job_id << "/"
+                      << evt.node_id << " error=" << evt.node_error_code
+                      << "\n";
+            active_jobs_.erase(it);
+            return;
+        }
         node.trace.final_state = NodeState::COMPLETED;
     }
 

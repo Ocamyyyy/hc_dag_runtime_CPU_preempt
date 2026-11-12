@@ -9,6 +9,11 @@
 #include <optional>
 #include <vector>
 
+enum class FpgaBackendResourceMode {
+    DYNAMIC_RECONFIGURABLE,
+    STATIC_FUNCTION
+};
+
 class FpgaBackend final : public ExecutionBackend {
 public:
     using ReconfigurationCallback =
@@ -17,7 +22,9 @@ public:
 
     FpgaBackend(std::shared_ptr<IFpgaDeviceDriver> driver,
                 std::vector<RpCompatibilityEntry> compatibility,
-                EventCallback event_callback = {});
+                EventCallback event_callback = {},
+                FpgaBackendResourceMode resource_mode =
+                    FpgaBackendResourceMode::DYNAMIC_RECONFIGURABLE);
     ~FpgaBackend() override;
 
     FpgaBackend(const FpgaBackend&) = delete;

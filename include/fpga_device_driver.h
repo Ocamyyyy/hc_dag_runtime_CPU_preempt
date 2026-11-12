@@ -19,6 +19,11 @@ public:
 
     virtual ~IFpgaDeviceDriver() = default;
     virtual bool initialize() = 0;
+    /**
+     * A true return accepts the operation and requires exactly one callback.
+     * A false return rejects it and must not invoke the callback. Accepted
+     * callbacks must be asynchronous and must not run inline in this call.
+     */
     virtual bool configure_async(ReconfigurationRequest request,
                                  CompletionCallback callback) = 0;
     virtual bool execute_async(ExecutionRequest request,

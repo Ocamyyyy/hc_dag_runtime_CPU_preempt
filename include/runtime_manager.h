@@ -25,6 +25,9 @@ struct RuntimeEvent {
     int64_t             timestamp_us  = 0;
     const TaskTemplate* task_tmpl     = nullptr;
     std::optional<ExecutionResult> execution_result;
+    std::shared_ptr<const ExecutionPayload> execution_payload;
+    bool node_succeeded = true;
+    int node_error_code = 0;
 };
 
 struct RuntimeJobOutcome {

@@ -1,0 +1,299 @@
+#include "device/linux_fpga_manager_driver.h"
+
+#include <cerrno>
+#include <chrono>
+#include <condition_variable>
+#include <cctype>
+#include <deque>
+#include <fcntl.h>
+#include <filesystem>
+#include <fstream>
+#include <mutex>
+#include <optional>
+#include <thread>
+#include <unordered_set>
+#include <utility>
+#include <unistd.h>
+
+namespace {
+
+int64_t monotonic_time_us() {
+    using namespace std::chrono;
+    return duration_cast<microseconds>(
+               steady_clock::now().time_since_epoch())
+        .count();
+}
+
+bool valid_basename(const std::string& name) {
+    if (name.empty() || name == "." || name == "..") return false;
+    if (std::filesystem::path(name).filename().string() != name) return false;
+    for (unsigned char character : name) {
+        if (!std::isalnum(character) && character != '.' && character != '_' &&
+            character != '-') {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::string mapping_key(int resource_id, int rp_id, int function_id,
+                        int bitstream_id) {
+    return std::to_string(resource_id) + ":" + std::to_string(rp_id) + ":" +
+           std::to_string(function_id) + ":" + std::to_string(bitstream_id);
+}
+
+bool write_attribute(const std::filesystem::path& path,
+                     const std::string& value) {
+    int descriptor = ::open(path.c_str(), O_WRONLY | O_TRUNC | O_CLOEXEC);
+    if (descriptor < 0) return false;
+
+    const std::string content = value + "\n";
+    std::size_t written = 0;
+    while (written < content.size()) {
+        const ssize_t result =
+            ::write(descriptor, content.data() + written,
+                    content.size() - written);
+        if (result < 0 && errno == EINTR) continue;
+        if (result <= 0) {
+            ::close(descriptor);
+            return false;
+        }
+        written += static_cast<std::size_t>(result);
+    }
+    return ::close(descriptor) == 0;
+}
+
+std::optional<std::string> read_attribute(
+    const std::filesystem::path& path) {
+    std::ifstream input(path);
+    if (!input) return std::nullopt;
+    std::string value;
+    std::getline(input, value);
+    if (!input && !input.eof()) return std::nullopt;
+    while (!value.empty() &&
+           std::isspace(static_cast<unsigned char>(value.back()))) {
+        value.pop_back();
+    }
+    return value;
+}
+
+}
+
+class LinuxFpgaManagerDriver::Impl {
+public:
+    Impl(std::vector<FpgaFirmwareMapping> mappings,
+         LinuxFpgaManagerPaths configured_paths)
+        : firmware_mappings(std::move(mappings)),
+          paths(std::move(configured_paths)) {}
+
+    bool initialize() {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (closed) return false;
+        if (initialized) return true;
+        if (!validate_configuration()) return false;
+
+        try {
+            worker = std::thread([this] { worker_loop(); });
+        } catch (...) {
+            return false;
+        }
+        initialized = true;
+        return true;
+    }
+
+    bool configure_async(ReconfigurationRequest request,
+                         CompletionCallback callback) {
+        if (!callback || request.configuration_request_id == 0 ||
+            request.resource_id < 0 || request.rp_id < 0 ||
+            request.function_id < 0 || request.bitstream_id < 0 ||
+            request.expected_config_us < 0) {
+            return false;
+        }
+
+        std::lock_guard<std::mutex> lock(mutex);
+        if (!initialized || closing || closed) return false;
+        const FpgaFirmwareMapping* mapping = find_mapping(request);
+        if (!mapping) return false;
+        pending.push_back(
+            {std::move(request), mapping->firmware_basename,
+             std::move(callback)});
+        condition.notify_one();
+        return true;
+    }
+
+    bool execute_async(ExecutionRequest, CompletionCallback) {
+        return false;
+    }
+
+    bool reset_rp(int, int) { return false; }
+
+    void shutdown() {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (closed) return;
+            closing = true;
+        }
+        condition.notify_all();
+        if (worker.joinable()) worker.join();
+
+        std::lock_guard<std::mutex> lock(mutex);
+        initialized = false;
+        closing = false;
+        closed = true;
+    }
+
+private:
+    struct PendingConfiguration {
+        ReconfigurationRequest request;
+        std::string firmware_basename;
+        CompletionCallback callback;
+    };
+
+    bool validate_configuration() const {
+        if (firmware_mappings.empty() || paths.manager_root.empty() ||
+            paths.firmware_root.empty()) {
+            return false;
+        }
+
+        std::unordered_set<std::string> keys;
+        for (const auto& mapping : firmware_mappings) {
+            if (mapping.resource_id < 0 || mapping.rp_id < 0 ||
+                mapping.function_id < 0 || mapping.bitstream_id < 0 ||
+                !valid_basename(mapping.firmware_basename) ||
+                !keys.insert(mapping_key(mapping.resource_id, mapping.rp_id,
+                                         mapping.function_id,
+                                         mapping.bitstream_id))
+                     .second) {
+                return false;
+            }
+        }
+
+        const std::filesystem::path manager_root(paths.manager_root);
+        const std::filesystem::path firmware_root(paths.firmware_root);
+        const auto flags = manager_root / "flags";
+        const auto firmware = manager_root / "firmware";
+        const auto state = manager_root / "state";
+        return std::filesystem::is_directory(manager_root) &&
+               std::filesystem::is_directory(firmware_root) &&
+               std::filesystem::exists(flags) &&
+               std::filesystem::exists(firmware) &&
+               std::filesystem::exists(state) &&
+               ::access(flags.c_str(), W_OK) == 0 &&
+               ::access(firmware.c_str(), W_OK) == 0 &&
+               ::access(state.c_str(), R_OK) == 0 &&
+               ::access(firmware_root.c_str(), R_OK | X_OK) == 0;
+    }
+
+    const FpgaFirmwareMapping* find_mapping(
+        const ReconfigurationRequest& request) const {
+        for (const auto& mapping : firmware_mappings) {
+            if (mapping.resource_id == request.resource_id &&
+                mapping.rp_id == request.rp_id &&
+                mapping.function_id == request.function_id &&
+                mapping.bitstream_id == request.bitstream_id) {
+                return &mapping;
+            }
+        }
+        return nullptr;
+    }
+
+    FpgaDriverResult perform_configuration(
+        const PendingConfiguration& operation) const {
+        FpgaDriverResult result;
+        result.start_time_us = monotonic_time_us();
+        const std::filesystem::path manager_root(paths.manager_root);
+        const std::filesystem::path firmware_path =
+            std::filesystem::path(paths.firmware_root) /
+            operation.firmware_basename;
+
+        if (!std::filesystem::is_regular_file(firmware_path) ||
+            ::access(firmware_path.c_str(), R_OK) != 0) {
+            result.error_code = static_cast<int>(
+                LinuxFpgaManagerErrorCode::FIRMWARE_NOT_FOUND);
+            result.error_message = "registered FPGA firmware is unavailable";
+        } else if (!write_attribute(manager_root / "flags", "1")) {
+            result.error_code = static_cast<int>(
+                LinuxFpgaManagerErrorCode::FLAGS_WRITE_FAILED);
+            result.error_message = "failed to write FPGA manager flags";
+        } else if (!write_attribute(manager_root / "firmware",
+                                    operation.firmware_basename)) {
+            result.error_code = static_cast<int>(
+                LinuxFpgaManagerErrorCode::FIRMWARE_WRITE_FAILED);
+            result.error_message = "failed to write FPGA manager firmware";
+        } else {
+            const auto state = read_attribute(manager_root / "state");
+            if (!state) {
+                result.error_code = static_cast<int>(
+                    LinuxFpgaManagerErrorCode::STATE_READ_FAILED);
+                result.error_message = "failed to read FPGA manager state";
+            } else if (*state != "operating") {
+                result.error_code = static_cast<int>(
+                    LinuxFpgaManagerErrorCode::STATE_NOT_OPERATING);
+                result.error_message = "FPGA manager state is " + *state;
+            } else {
+                result.success = true;
+            }
+        }
+        result.end_time_us = monotonic_time_us();
+        return result;
+    }
+
+    void worker_loop() {
+        for (;;) {
+            PendingConfiguration operation;
+            {
+                std::unique_lock<std::mutex> lock(mutex);
+                condition.wait(lock,
+                               [&] { return closing || !pending.empty(); });
+                if (pending.empty()) {
+                    if (closing) return;
+                    continue;
+                }
+                operation = std::move(pending.front());
+                pending.pop_front();
+            }
+
+            FpgaDriverResult result = perform_configuration(operation);
+            try {
+                operation.callback(std::move(result));
+            } catch (...) {
+            }
+        }
+    }
+
+    std::vector<FpgaFirmwareMapping> firmware_mappings;
+    LinuxFpgaManagerPaths paths;
+    mutable std::mutex mutex;
+    std::condition_variable condition;
+    std::deque<PendingConfiguration> pending;
+    std::thread worker;
+    bool initialized{false};
+    bool closing{false};
+    bool closed{false};
+};
+
+LinuxFpgaManagerDriver::LinuxFpgaManagerDriver(
+    std::vector<FpgaFirmwareMapping> firmware_mappings,
+    LinuxFpgaManagerPaths paths)
+    : impl_(std::make_unique<Impl>(std::move(firmware_mappings),
+                                  std::move(paths))) {}
+
+LinuxFpgaManagerDriver::~LinuxFpgaManagerDriver() { shutdown(); }
+
+bool LinuxFpgaManagerDriver::initialize() { return impl_->initialize(); }
+
+bool LinuxFpgaManagerDriver::configure_async(
+    ReconfigurationRequest request, CompletionCallback callback) {
+    return impl_->configure_async(std::move(request), std::move(callback));
+}
+
+bool LinuxFpgaManagerDriver::execute_async(ExecutionRequest request,
+                                           CompletionCallback callback) {
+    return impl_->execute_async(std::move(request), std::move(callback));
+}
+
+bool LinuxFpgaManagerDriver::reset_rp(int resource_id, int rp_id) {
+    return impl_->reset_rp(resource_id, rp_id);
+}
+
+void LinuxFpgaManagerDriver::shutdown() { impl_->shutdown(); }

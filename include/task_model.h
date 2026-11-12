@@ -19,6 +19,9 @@
 #include <unordered_map>
 #include <atomic>
 #include <cstdint>
+#include <memory>
+
+struct ExecutionPayload;
 
 // ============================================================
 // 枚举类型、节点状态机
@@ -175,6 +178,7 @@ struct NodeInstance {
     std::atomic<NodeState>  state;
 
     NodeTrace               trace;          // 运行时 trace 记录
+    std::shared_ptr<const ExecutionPayload> execution_payload;
 
     // 不可拷贝（含 atomic）
     // NodeInstance(const NodeInstance&) = delete;

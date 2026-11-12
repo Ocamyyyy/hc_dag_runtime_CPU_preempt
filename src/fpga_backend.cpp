@@ -1,6 +1,7 @@
 #include "fpga_backend.h"
 
 #include <atomic>
+#include <condition_variable>
 #include <mutex>
 #include <utility>
 
@@ -46,16 +47,43 @@ ReconfigurationSubmitStatus configuration_submit_status(
     return ReconfigurationSubmitStatus::INVALID_REQUEST;
 }
 
+struct DriverCallbackGate {
+    std::mutex mutex;
+    std::condition_variable condition;
+    bool decision_ready{false};
+    bool accepted{false};
+    std::atomic<bool> delivered{false};
+};
+
+bool wait_for_acceptance(const std::shared_ptr<DriverCallbackGate>& gate) {
+    std::unique_lock<std::mutex> lock(gate->mutex);
+    gate->condition.wait(lock, [&] { return gate->decision_ready; });
+    return gate->accepted;
+}
+
+void set_acceptance(const std::shared_ptr<DriverCallbackGate>& gate,
+                    bool accepted) {
+    {
+        std::lock_guard<std::mutex> lock(gate->mutex);
+        gate->accepted = accepted;
+        gate->decision_ready = true;
+    }
+    gate->condition.notify_all();
+}
+
 }
 
 class FpgaBackend::Impl {
 public:
     Impl(std::shared_ptr<IFpgaDeviceDriver> device_driver,
          std::vector<RpCompatibilityEntry> compatibility,
-         EventCallback callback)
+         EventCallback callback,
+         FpgaBackendResourceMode configured_resource_mode)
         : driver(std::move(device_driver)),
-          state_manager(std::move(compatibility)),
-          event_callback(std::move(callback)) {}
+          state_manager(compatibility),
+          compatibility_entries(std::move(compatibility)),
+          event_callback(std::move(callback)),
+          resource_mode(configured_resource_mode) {}
 
     bool initialize() {
         std::lock_guard<std::mutex> lock(lifecycle_mutex);
@@ -70,41 +98,63 @@ public:
         if (!callback || request.request_id == 0 || request.job_id.empty() ||
             request.node_id.empty() ||
             request.target.node_type != NodeType::FPGA ||
-            request.target.resource_id < 0 || request.target.rp_id < 0 ||
-            request.target.function_id < 0 ||
-            request.target.configuration_id < 0 ||
+            request.target.resource_id < 0 || request.target.function_id < 0 ||
             request.expected_exec_us < 0) {
             return SubmitStatus::INVALID_REQUEST;
         }
+        if (resource_mode == FpgaBackendResourceMode::DYNAMIC_RECONFIGURABLE &&
+            (request.target.rp_id < 0 ||
+             request.target.configuration_id < 0)) {
+            return SubmitStatus::INVALID_REQUEST;
+        }
+        if (resource_mode == FpgaBackendResourceMode::STATIC_FUNCTION &&
+            (request.target.rp_id != -1 ||
+             request.target.configuration_id != -1 ||
+             !is_static_target_supported(request.target))) {
+            return SubmitStatus::UNSUPPORTED_TARGET;
+        }
 
-        std::lock_guard<std::mutex> lock(lifecycle_mutex);
-        if (closed) return SubmitStatus::CLOSED;
-        if (!initialized) return SubmitStatus::NOT_INITIALIZED;
-        if (closing) return SubmitStatus::SHUTTING_DOWN;
+        {
+            std::lock_guard<std::mutex> lock(lifecycle_mutex);
+            if (closed) return SubmitStatus::CLOSED;
+            if (!initialized) return SubmitStatus::NOT_INITIALIZED;
+            if (closing) return SubmitStatus::SHUTTING_DOWN;
 
-        RpTransitionStatus transition =
-            state_manager.begin_execution(request.target);
-        SubmitStatus status = execution_submit_status(transition);
-        if (status != SubmitStatus::ACCEPTED) return status;
-
-        emit({FpgaEventType::SUBMIT,
-              FpgaOperationDomain::EXECUTION,
-              request.request_id,
-              request.target.resource_id,
-              request.target.rp_id,
-              request.target.function_id,
-              request.target.configuration_id});
+            if (resource_mode ==
+                FpgaBackendResourceMode::DYNAMIC_RECONFIGURABLE) {
+                RpTransitionStatus transition =
+                    state_manager.begin_execution(request.target);
+                SubmitStatus status = execution_submit_status(transition);
+                if (status != SubmitStatus::ACCEPTED) return status;
+            } else {
+                bool expected = false;
+                if (!static_execution_busy.compare_exchange_strong(expected,
+                                                                   true)) {
+                    return SubmitStatus::RESOURCE_BUSY;
+                }
+            }
+        }
 
         const ExecutionTarget rejected_target = request.target;
         const uint64_t rejected_request_id = request.request_id;
         ExecutionRequest result_identity = request;
+        auto gate = std::make_shared<DriverCallbackGate>();
         bool driver_accepted = driver->execute_async(
             std::move(request),
-            [this, identity = std::move(result_identity),
+            [this, gate, identity = std::move(result_identity),
              callback = std::move(callback)](FpgaDriverResult driver_result) mutable {
-                state_manager.finish_execution(
-                    identity.target.resource_id, identity.target.rp_id,
-                    driver_result.success);
+                if (!wait_for_acceptance(gate) ||
+                    gate->delivered.exchange(true)) {
+                    return;
+                }
+                if (resource_mode ==
+                    FpgaBackendResourceMode::DYNAMIC_RECONFIGURABLE) {
+                    state_manager.finish_execution(
+                        identity.target.resource_id, identity.target.rp_id,
+                        driver_result.success);
+                } else {
+                    static_execution_busy.store(false);
+                }
 
                 ExecutionResult result;
                 result.request_id = identity.request_id;
@@ -139,8 +189,14 @@ public:
                 callback(std::move(result));
             });
         if (!driver_accepted) {
-            state_manager.finish_execution(rejected_target.resource_id,
-                                           rejected_target.rp_id, false);
+            if (resource_mode ==
+                FpgaBackendResourceMode::DYNAMIC_RECONFIGURABLE) {
+                state_manager.cancel_execution(rejected_target.resource_id,
+                                               rejected_target.rp_id);
+            } else {
+                static_execution_busy.store(false);
+            }
+            set_acceptance(gate, false);
             emit({FpgaEventType::FAIL,
                   FpgaOperationDomain::EXECUTION,
                   rejected_request_id,
@@ -151,14 +207,25 @@ public:
                   0,
                   0,
                   static_cast<int>(FpgaErrorCode::DRIVER_REJECTED)});
-            return SubmitStatus::SHUTTING_DOWN;
+            return SubmitStatus::DRIVER_REJECTED;
         }
+        emit({FpgaEventType::SUBMIT,
+              FpgaOperationDomain::EXECUTION,
+              rejected_request_id,
+              rejected_target.resource_id,
+              rejected_target.rp_id,
+              rejected_target.function_id,
+              rejected_target.configuration_id});
+        set_acceptance(gate, true);
         return SubmitStatus::ACCEPTED;
     }
 
     ReconfigurationSubmitStatus configure(
         ReconfigurationRequest request,
         ReconfigurationCallback callback) {
+        if (resource_mode == FpgaBackendResourceMode::STATIC_FUNCTION) {
+            return ReconfigurationSubmitStatus::INVALID_REQUEST;
+        }
         if (!callback || request.configuration_request_id == 0 ||
             request.resource_id < 0 || request.rp_id < 0 ||
             request.function_id < 0 || request.bitstream_id < 0 ||
@@ -166,34 +233,29 @@ public:
             return ReconfigurationSubmitStatus::INVALID_REQUEST;
         }
 
-        std::lock_guard<std::mutex> lock(lifecycle_mutex);
-        if (closed) return ReconfigurationSubmitStatus::CLOSED;
-        if (!initialized) {
-            return ReconfigurationSubmitStatus::NOT_INITIALIZED;
-        }
-        if (closing) return ReconfigurationSubmitStatus::SHUTTING_DOWN;
+        {
+            std::lock_guard<std::mutex> lock(lifecycle_mutex);
+            if (closed) return ReconfigurationSubmitStatus::CLOSED;
+            if (!initialized) {
+                return ReconfigurationSubmitStatus::NOT_INITIALIZED;
+            }
+            if (closing) return ReconfigurationSubmitStatus::SHUTTING_DOWN;
 
-        bool expected = false;
-        if (!configuration_port_busy.compare_exchange_strong(expected, true)) {
-            return ReconfigurationSubmitStatus::CONFIGURATION_PORT_BUSY;
-        }
+            bool expected = false;
+            if (!configuration_port_busy.compare_exchange_strong(expected,
+                                                                  true)) {
+                return ReconfigurationSubmitStatus::CONFIGURATION_PORT_BUSY;
+            }
 
-        RpTransitionStatus transition =
-            state_manager.begin_reconfiguration(request);
-        ReconfigurationSubmitStatus status =
-            configuration_submit_status(transition);
-        if (status != ReconfigurationSubmitStatus::ACCEPTED) {
-            configuration_port_busy.store(false);
-            return status;
+            RpTransitionStatus transition =
+                state_manager.begin_reconfiguration(request);
+            ReconfigurationSubmitStatus status =
+                configuration_submit_status(transition);
+            if (status != ReconfigurationSubmitStatus::ACCEPTED) {
+                configuration_port_busy.store(false);
+                return status;
+            }
         }
-
-        emit({FpgaEventType::CONFIG,
-              FpgaOperationDomain::CONFIGURATION,
-              request.configuration_request_id,
-              request.resource_id,
-              request.rp_id,
-              request.function_id,
-              request.bitstream_id});
 
         const int rejected_resource_id = request.resource_id;
         const int rejected_rp_id = request.rp_id;
@@ -202,10 +264,15 @@ public:
         const uint64_t rejected_request_id =
             request.configuration_request_id;
         ReconfigurationRequest result_identity = request;
+        auto gate = std::make_shared<DriverCallbackGate>();
         bool driver_accepted = driver->configure_async(
             std::move(request),
-            [this, identity = std::move(result_identity),
+            [this, gate, identity = std::move(result_identity),
              callback = std::move(callback)](FpgaDriverResult driver_result) mutable {
+                if (!wait_for_acceptance(gate) ||
+                    gate->delivered.exchange(true)) {
+                    return;
+                }
                 state_manager.finish_reconfiguration(
                     identity.resource_id, identity.rp_id,
                     driver_result.success);
@@ -245,9 +312,10 @@ public:
                 callback(std::move(result));
             });
         if (!driver_accepted) {
-            state_manager.finish_reconfiguration(
-                rejected_resource_id, rejected_rp_id, false);
+            state_manager.cancel_reconfiguration(rejected_resource_id,
+                                                 rejected_rp_id);
             configuration_port_busy.store(false);
+            set_acceptance(gate, false);
             emit({FpgaEventType::FAIL,
                   FpgaOperationDomain::CONFIGURATION,
                   rejected_request_id,
@@ -260,16 +328,30 @@ public:
                   static_cast<int>(FpgaErrorCode::DRIVER_REJECTED)});
             return ReconfigurationSubmitStatus::DRIVER_REJECTED;
         }
+        emit({FpgaEventType::CONFIG,
+              FpgaOperationDomain::CONFIGURATION,
+              rejected_request_id,
+              rejected_resource_id,
+              rejected_rp_id,
+              rejected_function_id,
+              rejected_bitstream_id});
+        set_acceptance(gate, true);
         return ReconfigurationSubmitStatus::ACCEPTED;
     }
 
     std::optional<RpStateSnapshot> get_rp_state(int resource_id,
                                                 int rp_id) const {
+        if (resource_mode == FpgaBackendResourceMode::STATIC_FUNCTION) {
+            return std::nullopt;
+        }
         if (!state_manager.has_rp(resource_id, rp_id)) return std::nullopt;
         return state_manager.snapshot(resource_id, rp_id);
     }
 
     bool recover_rp(int resource_id, int rp_id) {
+        if (resource_mode == FpgaBackendResourceMode::STATIC_FUNCTION) {
+            return false;
+        }
         std::lock_guard<std::mutex> lock(lifecycle_mutex);
         if (!initialized || closing || closed) return false;
         auto snapshot = state_manager.snapshot(resource_id, rp_id);
@@ -291,9 +373,22 @@ public:
         closing = false;
         closed = true;
         configuration_port_busy.store(false);
+        static_execution_busy.store(false);
     }
 
 private:
+    bool is_static_target_supported(const ExecutionTarget& target) const {
+        for (const auto& entry : compatibility_entries) {
+            if (entry.resource_id == target.resource_id &&
+                entry.rp_id == -1 &&
+                entry.function_id == target.function_id &&
+                entry.bitstream_id == -1) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     void emit(FpgaEvent event) const {
         if (!event_callback) return;
         try {
@@ -304,9 +399,12 @@ private:
 
     std::shared_ptr<IFpgaDeviceDriver> driver;
     RPStateManager state_manager;
+    std::vector<RpCompatibilityEntry> compatibility_entries;
     EventCallback event_callback;
+    FpgaBackendResourceMode resource_mode;
     mutable std::mutex lifecycle_mutex;
     std::atomic<bool> configuration_port_busy{false};
+    std::atomic<bool> static_execution_busy{false};
     bool initialized{false};
     bool closing{false};
     bool closed{false};
@@ -315,10 +413,12 @@ private:
 FpgaBackend::FpgaBackend(
     std::shared_ptr<IFpgaDeviceDriver> driver,
     std::vector<RpCompatibilityEntry> compatibility,
-    EventCallback event_callback)
+    EventCallback event_callback,
+    FpgaBackendResourceMode resource_mode)
     : impl_(std::make_unique<Impl>(std::move(driver),
                                   std::move(compatibility),
-                                  std::move(event_callback))) {}
+                                  std::move(event_callback),
+                                  resource_mode)) {}
 
 FpgaBackend::~FpgaBackend() {
     shutdown();

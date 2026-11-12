@@ -19,8 +19,8 @@ static void bind_to_core(int core) {
 // ============================================================
 // CpuWorker
 // ============================================================
-CpuWorker::CpuWorker(int cpu_core, RuntimeManager* mgr)
-    : cpu_core_(cpu_core), mgr_(mgr) {}
+CpuWorker::CpuWorker(int cpu_core, RuntimeManager* mgr, NodeExecutor executor)
+    : cpu_core_(cpu_core), mgr_(mgr), executor_(std::move(executor)) {}
 
 CpuWorker::~CpuWorker() { stop(); }
 
@@ -67,12 +67,21 @@ void CpuWorker::worker_loop() {
         ni->state.store(NodeState::PRE_EXEC);
         ni->trace.t_pre_start_us = get_time_us();
 
-        std::this_thread::sleep_for(
-            std::chrono::microseconds(ni->tmpl->wcet_us));
+        bool succeeded = true;
+        if (executor_) {
+            try {
+                succeeded = executor_(*ni);
+            } catch (...) {
+                succeeded = false;
+            }
+        } else {
+            std::this_thread::sleep_for(
+                std::chrono::microseconds(ni->tmpl->wcet_us));
+        }
 
         int64_t t1 = get_time_us();
         ni->trace.t_pre_end_us = ni->trace.t_finish_us = t1;
-        ni->state.store(NodeState::COMPLETED);
+        ni->state.store(succeeded ? NodeState::COMPLETED : NodeState::FAILED);
 
         std::cout << "[CpuWorker] core" << cpu_core_
                   << " DONE " << ni->job_id << "/" << ni->node_id
@@ -86,6 +95,7 @@ void CpuWorker::worker_loop() {
         complete_event.job_id = ni->job_id;
         complete_event.node_id = ni->node_id;
         complete_event.timestamp_us = mgr_->now_us();
+        complete_event.node_succeeded = succeeded;
         mgr_->post_event(std::move(complete_event));
 
         RuntimeEvent idle_event;
@@ -132,6 +142,7 @@ BackendSubmission Dispatcher::submit_fpga(NodeInstance* ni) {
     request.expected_exec_us = ni->tmpl->accel_exec_us > 0
                                    ? ni->tmpl->accel_exec_us
                                    : ni->tmpl->wcet_us;
+    request.payload = ni->execution_payload;
 
     const uint64_t request_id = request.request_id;
     SubmitStatus status = backend_it->second->submit(
