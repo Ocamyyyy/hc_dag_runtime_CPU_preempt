@@ -4,6 +4,7 @@
 #include <sched.h>
 #include <pthread.h>
 #include <chrono>
+#include <cstring>
 
 static int64_t get_time_us() {
     using namespace std::chrono;
@@ -11,9 +12,9 @@ static int64_t get_time_us() {
         steady_clock::now().time_since_epoch()).count();
 }
 
-static void bind_to_core(int core) {
+static int bind_to_core(int core) {
     cpu_set_t cs; CPU_ZERO(&cs); CPU_SET(core, &cs);
-    pthread_setaffinity_np(pthread_self(), sizeof(cs), &cs);
+    return pthread_setaffinity_np(pthread_self(), sizeof(cs), &cs);
 }
 
 // ============================================================
@@ -47,8 +48,19 @@ void CpuWorker::submit(NodeInstance* ni) {
 
 void CpuWorker::worker_loop() {
     // 启动时绑核一次，之后永远在这个核上
-    bind_to_core(cpu_core_);
-    std::cout << "[CpuWorker] core" << cpu_core_ << " ready\n";
+    const int affinity_error = bind_to_core(cpu_core_);
+    affinity_error_.store(affinity_error);
+    actual_core_.store(sched_getcpu());
+    if (affinity_error != 0) {
+        std::cerr << "[CpuWorker] target_core=" << cpu_core_
+                  << " affinity=FAILED error=" << affinity_error
+                  << " message=" << std::strerror(affinity_error)
+                  << " actual_core=" << actual_core_.load() << "\n";
+    } else {
+        std::cout << "[CpuWorker] target_core=" << cpu_core_
+                  << " affinity=OK actual_core=" << actual_core_.load()
+                  << "\n";
+    }
 
     while (true) {
         WorkerRequest req;
@@ -67,8 +79,9 @@ void CpuWorker::worker_loop() {
         ni->state.store(NodeState::PRE_EXEC);
         ni->trace.t_pre_start_us = get_time_us();
 
-        bool succeeded = true;
-        if (executor_) {
+        actual_core_.store(sched_getcpu());
+        bool succeeded = affinity_error_.load() == 0;
+        if (executor_ && succeeded) {
             try {
                 succeeded = executor_(*ni);
             } catch (...) {
@@ -96,6 +109,8 @@ void CpuWorker::worker_loop() {
         complete_event.node_id = ni->node_id;
         complete_event.timestamp_us = mgr_->now_us();
         complete_event.node_succeeded = succeeded;
+        complete_event.node_error_code =
+            succeeded ? 0 : affinity_error_.load();
         mgr_->post_event(std::move(complete_event));
 
         RuntimeEvent idle_event;

@@ -15,6 +15,8 @@ struct SarFftTaskContext {
     std::array<uint8_t, kSarFftFrameBytes> output{};
     bool input_ready{false};
     bool output_ready{false};
+    int cpu_prepare_actual_core{-1};
+    int cpu_process_actual_core{-1};
     int64_t cpu_prepare_start_time_us{0};
     int64_t cpu_prepare_complete_time_us{0};
     int64_t submit_time_us{0};
@@ -23,6 +25,7 @@ struct SarFftTaskContext {
     int64_t callback_time_us{0};
     int64_t cpu_process_start_time_us{0};
     int64_t cpu_process_complete_time_us{0};
+    int error_code{0};
     std::string error_message;
 };
 

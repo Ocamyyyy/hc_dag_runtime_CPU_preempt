@@ -16,13 +16,6 @@ endif()
 
 find_package(Threads REQUIRED)
 
-set(FFTTEST_USERSPACE_DIR
-    "${CMAKE_CURRENT_SOURCE_DIR}/../FFTTest_UserSpace"
-    CACHE PATH "Path to the validated FFTTest_UserSpace project")
-if(NOT EXISTS "${FFTTEST_USERSPACE_DIR}/include/ffttest.h")
-    message(FATAL_ERROR "FFTTest_UserSpace not found: ${FFTTEST_USERSPACE_DIR}")
-endif()
-
 add_library(task_model_layer
     src/task_model.cpp
 )
@@ -35,15 +28,15 @@ add_library(execution_backend
     src/device/linux_fpga_manager_driver.cpp
     src/device/sar_fft_device_driver.cpp
     src/device/ffttest_hardware_executor.cpp
-    ${FFTTEST_USERSPACE_DIR}/src/common.c
-    ${FFTTEST_USERSPACE_DIR}/src/dma_mmio.c
-    ${FFTTEST_USERSPACE_DIR}/src/udmabuf.c
-    ${FFTTEST_USERSPACE_DIR}/src/gpio_ctrl.c
+    vendor/ffttest/src/common.c
+    vendor/ffttest/src/dma_mmio.c
+    vendor/ffttest/src/udmabuf.c
+    vendor/ffttest/src/gpio_ctrl.c
     src/fpga_backend.cpp
 )
 target_include_directories(execution_backend
     PUBLIC include
-    PRIVATE ${FFTTEST_USERSPACE_DIR}/include)
+    PRIVATE vendor/ffttest/include)
 target_link_libraries(execution_backend PUBLIC Threads::Threads)
 
 add_library(runtime_layer

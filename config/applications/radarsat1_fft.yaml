@@ -9,10 +9,10 @@ fpga_resource_id: 30
 function_id: 2048
 deadline_us: 10000000
 timeout_ms: 2000
-input_path: ${FFTTEST_ROOT}/references/vectors/radarsat1/fft_input.bin
-reference_output_path: ${FFTTEST_ROOT}/references/vectors/radarsat1/fft_actual.bin
+input_path: data/radarsat1/fft_input.bin
+reference_output_path: data/radarsat1/fft_actual.bin
 output_path:
-contract_path: ${FFTTEST_ROOT}/hardware_contract.json
-manifest_path: ${FFTTEST_ROOT}/fft_test_manifest.json
+contract_path: config/hardware/sar_fft/hardware_contract.json
+manifest_path: config/hardware/sar_fft/fft_test_manifest.json
 minimum_snr_db: 40.0
 minimum_correlation: 0.99

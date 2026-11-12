@@ -77,6 +77,7 @@ public:
                         context->dma_complete_time_us =
                             hardware_result.dma_complete_time_us;
                         context->callback_time_us = monotonic_time_us();
+                        context->error_code = driver_result.error_code;
                         context->error_message = driver_result.error_message;
                     }
                     {

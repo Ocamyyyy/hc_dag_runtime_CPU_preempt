@@ -42,6 +42,8 @@ public:
     void stop();
 
     int  get_core() const { return cpu_core_; }
+    int  get_actual_core() const { return actual_core_.load(); }
+    int  get_affinity_error() const { return affinity_error_.load(); }
     bool is_idle()  const { return is_idle_.load(); }
 
 private:
@@ -58,6 +60,8 @@ private:
     std::thread             thread_;
     std::atomic<bool>       running_{false};
     std::atomic<bool>       is_idle_{true};
+    std::atomic<int>        actual_core_{-1};
+    std::atomic<int>        affinity_error_{0};
     NodeExecutor            executor_;
 };
 

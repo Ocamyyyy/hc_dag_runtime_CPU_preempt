@@ -3,12 +3,15 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cerrno>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <limits>
 #include <mutex>
+#include <sched.h>
 #include <sstream>
 #include <unordered_map>
 #include <vector>
@@ -263,15 +266,34 @@ bool execute_radarsat1_cpu_node(
     if (!context) return false;
     if (node.node_id == config.prepare_node_id) {
         const int64_t start = monotonic_time_us();
+        const int actual_core = sched_getcpu();
+        const int getcpu_error = errno;
+        {
+            std::lock_guard<std::mutex> lock(context->mutex);
+            context->cpu_prepare_start_time_us = start;
+            context->cpu_prepare_actual_core = actual_core;
+        }
+        if (actual_core < 0 || actual_core != config.cpu_core) {
+            error_message = actual_core < 0
+                                ? std::string("sched_getcpu failed: ") +
+                                      std::strerror(getcpu_error)
+                                : "CPU A executed on an unexpected core";
+            std::lock_guard<std::mutex> lock(context->mutex);
+            context->cpu_prepare_complete_time_us = monotonic_time_us();
+            context->error_message = error_message;
+            return false;
+        }
         std::vector<uint8_t> input;
         if (!read_binary(config.input_path, input) ||
             (input.size() != kValidInputBytes &&
              input.size() != kSarFftFrameBytes)) {
             error_message = "RADARSAT-1 input must contain 1536 or 2048 complex int16 samples";
+            std::lock_guard<std::mutex> lock(context->mutex);
+            context->cpu_prepare_complete_time_us = monotonic_time_us();
+            context->error_message = error_message;
             return false;
         }
         std::lock_guard<std::mutex> lock(context->mutex);
-        context->cpu_prepare_start_time_us = start;
         std::copy(input.begin(), input.end(), context->input.begin());
         if (input.size() == kValidInputBytes) {
             std::fill(context->input.begin() + kValidInputBytes,
@@ -283,9 +305,24 @@ bool execute_radarsat1_cpu_node(
     }
     if (node.node_id == config.process_node_id) {
         const int64_t start = monotonic_time_us();
+        const int actual_core = sched_getcpu();
+        const int getcpu_error = errno;
         std::lock_guard<std::mutex> lock(context->mutex);
+        context->cpu_process_start_time_us = start;
+        context->cpu_process_actual_core = actual_core;
+        if (actual_core < 0 || actual_core != config.cpu_core) {
+            error_message = actual_core < 0
+                                ? std::string("sched_getcpu failed: ") +
+                                      std::strerror(getcpu_error)
+                                : "CPU C executed on an unexpected core";
+            context->cpu_process_complete_time_us = monotonic_time_us();
+            context->error_message = error_message;
+            return false;
+        }
         if (!context->output_ready) {
             error_message = "FFT output is not ready";
+            context->cpu_process_complete_time_us = monotonic_time_us();
+            context->error_message = error_message;
             return false;
         }
         statistics = {};
@@ -293,9 +330,10 @@ bool execute_radarsat1_cpu_node(
                                   error_message) ||
             !write_binary(config.output_path, context->output)) {
             if (error_message.empty()) error_message = "cannot save FFT output";
+            context->cpu_process_complete_time_us = monotonic_time_us();
+            context->error_message = error_message;
             return false;
         }
-        context->cpu_process_start_time_us = start;
         context->cpu_process_complete_time_us = monotonic_time_us();
         return true;
     }

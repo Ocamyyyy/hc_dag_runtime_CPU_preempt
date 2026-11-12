@@ -23,6 +23,35 @@ volatile std::sig_atomic_t stop_requested = 0;
 
 void handle_signal(int) { stop_requested = 1; }
 
+const char* node_state_name(NodeState state) {
+    switch (state) {
+        case NodeState::PENDING: return "PENDING";
+        case NodeState::READY: return "READY";
+        case NodeState::DISPATCHED: return "DISPATCHED";
+        case NodeState::PRE_EXEC: return "PRE_EXEC";
+        case NodeState::ACCEL_WAIT: return "ACCEL_WAIT";
+        case NodeState::ACCEL_EXEC: return "ACCEL_EXEC";
+        case NodeState::POST_EXEC: return "POST_EXEC";
+        case NodeState::COMPLETED: return "COMPLETED";
+        case NodeState::FAILED: return "FAILED";
+    }
+    return "UNKNOWN";
+}
+
+const char* job_state_name(JobState state) {
+    switch (state) {
+        case JobState::ACTIVE: return "ACTIVE";
+        case JobState::COMPLETED: return "COMPLETED";
+        case JobState::FAILED: return "FAILED";
+        case JobState::DEADLINE_MISSED: return "DEADLINE_MISSED";
+    }
+    return "UNKNOWN";
+}
+
+int64_t elapsed_us(int64_t start, int64_t end) {
+    return start > 0 && end >= start ? end - start : -1;
+}
+
 int64_t monotonic_time_us() {
     using namespace std::chrono;
     return duration_cast<microseconds>(
@@ -95,6 +124,82 @@ std::optional<RuntimeJobOutcome> wait_outcome(RuntimeManager& manager) {
     return std::nullopt;
 }
 
+NodeState outcome_node_state(
+    const std::optional<RuntimeJobOutcome>& outcome,
+    const std::string& node_id) {
+    if (!outcome) return NodeState::PENDING;
+    const auto trace = outcome->node_traces.find(node_id);
+    return trace == outcome->node_traces.end() ? NodeState::PENDING
+                                               : trace->second.final_state;
+}
+
+void print_summary(const Radarsat1FftApplicationConfig& config,
+                   const SarFftTaskContext& context,
+                   const std::optional<RuntimeJobOutcome>& outcome,
+                   int affinity_error, int worker_actual_core,
+                   int64_t end_to_end_us, const std::string& failure) {
+    const int64_t cpu_prepare_us = elapsed_us(
+        context.cpu_prepare_start_time_us,
+        context.cpu_prepare_complete_time_us);
+    const int64_t dma_fft_us = elapsed_us(
+        context.dma_start_time_us, context.dma_complete_time_us);
+    const int64_t backend_us = elapsed_us(
+        context.submit_time_us, context.callback_time_us);
+    const int64_t cpu_process_us = elapsed_us(
+        context.cpu_process_start_time_us,
+        context.cpu_process_complete_time_us);
+
+    std::cout << "EXPERIMENT TIMING cpu_a_prepare_us=" << cpu_prepare_us
+              << " fpga_dma_fft_total_us=" << dma_fft_us
+              << " fpga_backend_total_us=" << backend_us
+              << " cpu_c_process_us=" << cpu_process_us
+              << " dag_end_to_end_us=" << end_to_end_us << '\n';
+    std::cout << "TIMING NOTE fpga_dma_fft_total_us includes DMA MM2S, "
+                 "XFFT stream processing and DMA S2MM; it is not pure FFT "
+                 "IP compute time\n";
+
+    std::cout << "NODE SUMMARY node=" << config.prepare_node_id
+              << " device=CPU target_cpu=" << config.cpu_core
+              << " actual_cpu=" << context.cpu_prepare_actual_core
+              << " resource=" << config.cpu_core
+              << " execution_us=" << cpu_prepare_us
+              << " status="
+              << node_state_name(outcome_node_state(
+                     outcome, config.prepare_node_id)) << '\n';
+    std::cout << "NODE SUMMARY node=" << config.fft_node_id
+              << " device=FPGA actual_cpu=-1"
+              << " resource=" << config.fpga_resource_id
+              << " execution_us=" << backend_us
+              << " dma_fft_total_us=" << dma_fft_us
+              << " backend_total_us=" << backend_us
+              << " status="
+              << node_state_name(outcome_node_state(
+                     outcome, config.fft_node_id)) << '\n';
+    std::cout << "NODE SUMMARY node=" << config.process_node_id
+              << " device=CPU target_cpu=" << config.cpu_core
+              << " actual_cpu=" << context.cpu_process_actual_core
+              << " resource=" << config.cpu_core
+              << " execution_us=" << cpu_process_us
+              << " status="
+              << node_state_name(outcome_node_state(
+                     outcome, config.process_node_id)) << '\n';
+
+    std::cout << "JOB SUMMARY job=radarsat1-fft-job"
+              << " status="
+              << (outcome ? job_state_name(outcome->state) : "NO_OUTCOME")
+              << " completed_nodes="
+              << (outcome ? outcome->completed_nodes : 0)
+              << " total_nodes=" << (outcome ? outcome->total_nodes : 3)
+              << " target_cpu=" << config.cpu_core
+              << " worker_actual_cpu=" << worker_actual_core
+              << " affinity_error=" << affinity_error
+              << " error_code=" << context.error_code
+              << " end_to_end_us=" << end_to_end_us
+              << " error=\"" << (failure.empty() ? "none" : failure)
+              << "\""
+              << '\n';
+}
+
 int run(const Radarsat1FftApplicationConfig& config,
         bool confirm_fresh_reset) {
     auto context = std::make_shared<SarFftTaskContext>();
@@ -110,6 +215,11 @@ int run(const Radarsat1FftApplicationConfig& config,
         FpgaBackend::EventCallback{}, FpgaBackendResourceMode::STATIC_FUNCTION);
     if (!backend->initialize()) {
         std::cerr << "FFT hardware initialization/configuration failed\n";
+        std::cout << "JOB SUMMARY job=radarsat1-fft-job"
+                     " status=INITIALIZATION_FAILED completed_nodes=0"
+                     " total_nodes=3 error_code=0"
+                     " error=\"FFT hardware initialization/configuration "
+                     "failed\"\n";
         return 1;
     }
 
@@ -148,6 +258,26 @@ int run(const Radarsat1FftApplicationConfig& config,
     backend->shutdown();
     worker->stop();
     manager.stop();
+    std::string failure = cpu_error;
+    {
+        std::lock_guard<std::mutex> lock(context->mutex);
+        if (failure.empty()) failure = context->error_message;
+        if (failure.empty() && worker->get_affinity_error() != 0) {
+            failure = "pthread_setaffinity_np failed";
+        }
+        if (failure.empty() && outcome &&
+            outcome->state != JobState::COMPLETED) {
+            failure = "runtime node failure; see preceding RuntimeManager log";
+        }
+        if (failure.empty() && !outcome) {
+            failure = stop_requested ? "stopped by signal"
+                                     : "job outcome timeout";
+        }
+        print_summary(config, *context, outcome,
+                      worker->get_affinity_error(),
+                      worker->get_actual_core(), finish_time - release_time,
+                      failure);
+    }
     if (stop_requested) {
         std::cerr << "RADARSAT-1 FFT DAG stopped safely\n";
         return 130;
@@ -158,7 +288,6 @@ int run(const Radarsat1FftApplicationConfig& config,
         std::cerr << '\n';
         return 1;
     }
-    std::lock_guard<std::mutex> lock(context->mutex);
     std::cout << "CPU_RESULT energy=" << statistics.energy
               << " peak_magnitude_squared="
               << statistics.peak_magnitude_squared;
@@ -168,17 +297,6 @@ int run(const Radarsat1FftApplicationConfig& config,
                   << " reference_passed=" << statistics.reference_passed;
     }
     std::cout << '\n';
-    std::cout << "TIMING cpu_prepare_us="
-              << context->cpu_prepare_complete_time_us -
-                     context->cpu_prepare_start_time_us
-              << " submit_us=" << context->submit_time_us
-              << " dma_start_us=" << context->dma_start_time_us
-              << " dma_complete_us=" << context->dma_complete_time_us
-              << " callback_us=" << context->callback_time_us
-              << " cpu_process_us="
-              << context->cpu_process_complete_time_us -
-                     context->cpu_process_start_time_us
-              << " end_to_end_us=" << finish_time - release_time << '\n';
     return 0;
 }
 

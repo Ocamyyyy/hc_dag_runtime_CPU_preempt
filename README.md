@@ -49,7 +49,7 @@ flowchart TB
         IFACE["IFpgaDeviceDriver"]
         FM["LinuxFpgaManagerDriver<br/>动态 RP CONFIG"]
         FFT["SarFftDeviceDriver<br/>静态 FFT SUBMIT"]
-        CORE["FFTTest_UserSpace core<br/>DMA / GPIO / u-dma-buf"]
+        CORE["vendor/ffttest core<br/>DMA / GPIO / u-dma-buf"]
         IFACE --> FM
         IFACE --> FFT
         FFT --> CORE
@@ -70,15 +70,13 @@ A_PREPARE (CPU) -> B_FFT (static FPGA) -> C_PROCESS (CPU)
 ```
 
 - A 读取 1536 个复数 `int16 I/Q` 样本，并补零到 2048 点。
-- B 复用相邻 `FFTTest_UserSpace` 工程的 `common.c`、`dma_mmio.c`、`udmabuf.c` 和 `gpio_ctrl.c`，执行真实 DMA/XFFT 流程。
+- B 编译仓库内 `vendor/ffttest/` 中按原字节本地化的 `common.c`、`dma_mmio.c`、`udmabuf.c` 和 `gpio_ctrl.c`，执行真实 DMA/XFFT 流程。
 - C 解析真实输出，计算能量、峰值，并可与 `fft_actual.bin` 比较 SNR 和复数相关系数。
 - `ExecutionPayload` 以 `shared_ptr` 保证 CPU/FPGA 异步执行期间缓冲区生命周期。
 
-配置中的 `${FFTTEST_ROOT}` 必须指向主线③工程根目录，例如：
+输入、参考结果和硬件契约分别位于仓库内 `data/radarsat1/` 与 `config/hardware/sar_fft/`，默认配置不依赖外部仓库或环境变量。
 
-```bash
-export FFTTEST_ROOT=/home/fmsh/FFTTest_UserSpace
-```
+板端日志分别报告 CPU A 数据准备、DMA/FFT 整体、FPGA Backend、CPU C 结果处理和 DAG 端到端耗时，并以 `NODE SUMMARY`、`JOB SUMMARY` 输出节点状态、目标/实际 CPU 核和资源编号。`fpga_dma_fft_total_us` 的边界是 DMA 传输启动至完成轮询返回，包含 MM2S、XFFT 流处理和 S2MM，不能解释为 FFT IP 的纯计算时间。
 
 ## 构建
 
@@ -95,26 +93,27 @@ cmake --build build -j
 
 ```bash
 CC=aarch64-linux-gnu-gcc CXX=aarch64-linux-gnu-g++ \
-cmake -S . -B build -DFFTTEST_USERSPACE_DIR=/home/fmsh/FFTTest_UserSpace
+cmake -S . -B build
 cmake --build build --target sar_fft_runtime_board_test -j
-scp build/sar_fft_runtime_board_test root@BOARD_IP:/tmp/
-scp -r config root@BOARD_IP:/tmp/
+ssh root@BOARD_IP 'mkdir -p /tmp/hc_runtime'
+scp build/sar_fft_runtime_board_test root@BOARD_IP:/tmp/hc_runtime/
+scp -r config data root@BOARD_IP:/tmp/hc_runtime/
 ```
 
-板端还需部署主线③的运行时契约和 `references/` 资产，并将 `FFTTEST_ROOT` 指向该目录；若板端已有已验证副本，不应覆盖。
+板端运行目录必须同时保留 `config/` 和 `data/` 的相对路径。
 
 默认只读检查：
 
 ```bash
-cd /tmp
-FFTTEST_ROOT=/path/to/FFTTest_UserSpace ./sar_fft_runtime_board_test \
+cd /tmp/hc_runtime
+./sar_fft_runtime_board_test \
   --inspect-only --config config/applications/radarsat1_fft.yaml
 ```
 
 仅在位流、地址、u-dma-buf 和硬件契约已确认匹配，且当前系统是新鲜复位状态时执行：
 
 ```bash
-FFTTEST_ROOT=/path/to/FFTTest_UserSpace ./sar_fft_runtime_board_test \
+./sar_fft_runtime_board_test \
   --run --confirm-fresh-reset \
   --config config/applications/radarsat1_fft.yaml \
   --output /tmp/radarsat1_fft_output.bin
