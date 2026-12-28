@@ -48,6 +48,12 @@ loop, four-PR loader or unused second-model dataset is copied into the runtime.
 
 ## SDK / ABI / distribution
 
+Prebuilt `deps/a` and `lib` files are now supplied through the separate `eo-sdk`
+asset package, not committed Git objects. Restore them into these same local
+paths before enabling HC_BUILD_EO_DEVICE. Headers and source remain in Git.
+The original SHA manifests still identify the complete localized snapshot;
+verification of SDK binaries requires restoring that package first.
+
 `deps/include`, `deps/a` and `lib` are necessary local copies from the accepted
 EO build, not downloaded or rebuilt versions. They are AArch64 binaries and
 must never be linked into x86_64 host regression.

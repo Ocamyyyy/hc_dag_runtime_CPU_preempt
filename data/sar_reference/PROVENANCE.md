@@ -1,5 +1,9 @@
 # SAR node-input reference assets
 
+Binary assets and generated frames.csv are provided as a separate `sar-reference`
+package, not Git payloads. Local copies are retained. Versioned provenance,
+manifest and SHA256 lists still describe them; see `docs/repository_assets.md`.
+
 This directory contains frozen stage outputs used **only as subsequent-node inputs**
 in ReferenceReplay. Actual CPU/FPGA execution outputs remain separate per Job.
 No reference asset is an execution-completion signal or a replacement for DMA.

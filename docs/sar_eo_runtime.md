@@ -1,5 +1,11 @@
 # SAR / EO backend integration and three-core runtime
 
+Full SAR/EO data, models and prebuilt AArch64 SDK libraries are independent local
+packages, not Git payloads. Restore them using `tools/local_assets.py` and the
+pinned catalog in `config/assets/local_assets.json`; see `docs/repository_assets.md`.
+The ordinary host regression uses its own sparse Buffer-shape fixtures, never
+the full SAR dataset. Missing EO SDK assets make EO_DEVICE=ON fail explicitly.
+
 ## Audit findings and boundaries
 
 Three different application templates are retained: SAR has the frozen 30 nodes,

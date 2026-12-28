@@ -16,11 +16,32 @@ endif()
 
 find_package(Threads REQUIRED)
 option(HC_BUILD_EO_DEVICE "Build localized AArch64 EO/Icraft hardware adapter" OFF)
+option(HC_INSTALL_LOCAL_DATA "Include separately restored SAR/EO datasets in an install package" OFF)
 if(HC_BUILD_EO_DEVICE)
     if(NOT CMAKE_CXX_COMPILER MATCHES "aarch64")
         message(FATAL_ERROR "Localized EO SDK is AArch64 only; never link it into a host build")
     endif()
     set(EO_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/vendor/dagtest)
+    set(EO_ARCHIVE_NAMES
+        ittnotify libjpeg-turbo libopenjp2 libpng libtiff libwebp
+        opencv_core opencv_imgcodecs opencv_imgproc tegra_hal zlib)
+    set(EO_OPENCV_ARCHIVES)
+    foreach(EO_ARCHIVE IN LISTS EO_ARCHIVE_NAMES)
+        list(APPEND EO_OPENCV_ARCHIVES ${EO_ROOT}/deps/a/lib${EO_ARCHIVE}.a)
+    endforeach()
+    set(EO_RUNTIME_LIBRARY_NAMES
+        libbz2.so.1.0 libdw.so.1 libebl_aarch64.so libelf.so.1 libgomp.so.1
+        libicraft_buyibackend.so libicraft_hostbackend.so libicraft_ir.so
+        libicraft_utils.so libicraft_xir.so libicraft_xrt.so liblzma.so.5 libz.so.1)
+    set(EO_RUNTIME_LIBRARIES)
+    foreach(EO_LIBRARY IN LISTS EO_RUNTIME_LIBRARY_NAMES)
+        list(APPEND EO_RUNTIME_LIBRARIES ${EO_ROOT}/lib/${EO_LIBRARY})
+    endforeach()
+    foreach(EO_DEPENDENCY IN LISTS EO_OPENCV_ARCHIVES EO_RUNTIME_LIBRARIES)
+        if(NOT EXISTS "${EO_DEPENDENCY}")
+            message(FATAL_ERROR "Missing local AArch64 EO SDK asset: ${EO_DEPENDENCY}. Restore the eo-sdk package with tools/local_assets.py; see docs/repository_assets.md. Use HC_BUILD_EO_DEVICE=OFF only for builds that do not require this hardware adapter.")
+        endif()
+    endforeach()
     file(GLOB EO_HW_SOURCES ${EO_ROOT}/hw/*.c)
     list(REMOVE_ITEM EO_HW_SOURCES ${EO_ROOT}/hw/linux_w3.c
         ${EO_ROOT}/hw/protocol.c ${EO_ROOT}/hw/trace.c)
@@ -39,7 +60,6 @@ if(HC_BUILD_EO_DEVICE)
     target_include_directories(eo_native_nodes PRIVATE ${EO_ROOT}/hw ${EO_ROOT}/dag
         ${EO_ROOT}/imagemake ${EO_ROOT}/generated)
     target_include_directories(eo_native_nodes SYSTEM PRIVATE ${EO_ROOT}/deps/include)
-    file(GLOB EO_OPENCV_ARCHIVES ${EO_ROOT}/deps/a/*.a)
     target_link_libraries(eo_native_nodes PUBLIC
         ${EO_ROOT}/lib/libicraft_xir.so ${EO_ROOT}/lib/libicraft_xrt.so
         ${EO_ROOT}/lib/libicraft_buyibackend.so ${EO_ROOT}/lib/libicraft_utils.so
@@ -185,8 +205,10 @@ if(HC_BUILD_EO_DEVICE)
     target_link_options(sar_eo_runtime_board_test PRIVATE -Wl,--disable-new-dtags)
     install(TARGETS sar_eo_runtime_board_test RUNTIME DESTINATION bin)
     install(DIRECTORY vendor/dagtest/lib/ DESTINATION lib FILES_MATCHING PATTERN "*.so*")
-    install(DIRECTORY data/eo data/sar data/sar_reference DESTINATION data)
-    install(DIRECTORY config/ DESTINATION config)
+    if(HC_INSTALL_LOCAL_DATA)
+        install(DIRECTORY data/eo data/sar data/sar_reference DESTINATION data)
+    endif()
+    install(DIRECTORY config/ DESTINATION config PATTERN "frames.csv" EXCLUDE)
     install(FILES docs/sar_eo_runtime.md DESTINATION . RENAME README.md)
 endif()
 
@@ -208,7 +230,7 @@ if(HC_BUILD_HOST_TESTS)
     add_test(NAME csa_fpga_adapter COMMAND csa_fpga_adapter_test)
     add_executable(sar_eo_runtime_test validation/host/sar_eo_runtime_test.cpp)
     target_link_libraries(sar_eo_runtime_test PRIVATE runtime_layer satellite_applications)
-    add_test(NAME sar_eo_runtime COMMAND sar_eo_runtime_test ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME sar_eo_runtime COMMAND sar_eo_runtime_test)
     add_executable(formal_scheduler_test validation/host/formal_scheduler_test.cpp)
     target_include_directories(formal_scheduler_test SYSTEM PRIVATE vendor/dagtest/deps/include)
     target_link_libraries(formal_scheduler_test PRIVATE scheduling_layer)

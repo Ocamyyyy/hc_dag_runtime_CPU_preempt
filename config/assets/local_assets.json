@@ -1,0 +1,331 @@
+{
+  "schema": "hc-local-assets-v1",
+  "policy": "Independent owner-managed packages; never commit these payloads to Git; restore only into repository-local paths",
+  "groups": {
+    "sar": {
+      "description": "Frozen full SAR input, phases and gain arrays",
+      "files": [
+        {
+          "path": "data/sar/S2_input.bin",
+          "bytes": 24576000,
+          "sha256": "63456507de09d90d0a95f56f4221bbb5ca83e706fcddddde7e8e16ecb3608775"
+        },
+        {
+          "path": "data/sar/gains.bin",
+          "bytes": 12000,
+          "sha256": "10dfe50a2673a67411acc63215cb7ddb2625a80d770f4ad4bcc55e94d0f9f94f"
+        },
+        {
+          "path": "data/sar/phase1.bin",
+          "bytes": 24576000,
+          "sha256": "70ec54a4b3f1a5bccbae23233c4f24d9bff468fb30bc917d4cd6a1ce1259712f"
+        },
+        {
+          "path": "data/sar/phase2.bin",
+          "bytes": 33554432,
+          "sha256": "45dc7d2de312aeb4423d8da0de55d89eb37abdcc16ec080e5243319f4b36bc88"
+        },
+        {
+          "path": "data/sar/phase3.bin",
+          "bytes": 24576000,
+          "sha256": "6c2e984b597a74b95ab88081601ed856c7cc86f9b2a5057fe33958914f5f4657"
+        }
+      ]
+    },
+    "sar-reference": {
+      "description": "Frozen SAR stage outputs and generated per-frame reference index",
+      "files": [
+        {
+          "path": "config/applications/csa/references/frames.csv",
+          "bytes": 7347904,
+          "sha256": "a5fe2bab888554cee501bac580caaaf730c66e88da24225143225cc475b25e38"
+        },
+        {
+          "path": "data/sar_reference/S10.bin",
+          "bytes": 24576000,
+          "sha256": "cd36dd374344efe848f38c50d92e16ce3087516cc8d85ab3f75479410e2cc90d"
+        },
+        {
+          "path": "data/sar_reference/S10_CPU_math.bin",
+          "bytes": 24576000,
+          "sha256": "53af1ce716e4fae7f507973e589c9854572db0d38437b86d23607e4bc76fe99f"
+        },
+        {
+          "path": "data/sar_reference/S11_Merge.bin",
+          "bytes": 24576000,
+          "sha256": "2cefc635de9d1ea03d6ae7a36aec78e5a302b4aae6ab16aa76cacee4fbd52579"
+        },
+        {
+          "path": "data/sar_reference/S2.bin",
+          "bytes": 24576000,
+          "sha256": "7e57c2d6b40d6e7d4f9bbbb043017c90b7db0e1fdb9539d59a23068dbb483984"
+        },
+        {
+          "path": "data/sar_reference/S2_CPU_math.bin",
+          "bytes": 24576000,
+          "sha256": "1e54122fef4d987e70270201a43e0aa64da5154393a62b90fa3bb0453e48aa14"
+        },
+        {
+          "path": "data/sar_reference/S3.bin",
+          "bytes": 24576000,
+          "sha256": "f70a725847abf5be70f896a3f08255f6a8bca8bca7a8f2126fbabc4916742fd1"
+        },
+        {
+          "path": "data/sar_reference/S4.bin",
+          "bytes": 33554432,
+          "sha256": "ec0f6c58882355dd65f4c08c33b55fd67b000cf6996189605fca404a11374555"
+        },
+        {
+          "path": "data/sar_reference/S5.bin",
+          "bytes": 33554432,
+          "sha256": "7907c6680414cf4fea1be8386bffc6bec3720d118ccf15adee3ec34040b50eb7"
+        },
+        {
+          "path": "data/sar_reference/S5_CPU_math.bin",
+          "bytes": 33554432,
+          "sha256": "acf608c75a6932e28a1a6255094efc0a42fd495b268558393ab883d53c2520f2"
+        },
+        {
+          "path": "data/sar_reference/S6.bin",
+          "bytes": 33554432,
+          "sha256": "ee8f9621a478ce9ef61c95ed430412ee8a82993e7b2890f30cbd998c538ff51e"
+        },
+        {
+          "path": "data/sar_reference/S7.bin",
+          "bytes": 33554432,
+          "sha256": "59f0c4f41c45106fd04fe0c1dcc0fcdb55da5a84aeba2dfc6c3d1973318281a8"
+        },
+        {
+          "path": "data/sar_reference/S7_CPU_math.bin",
+          "bytes": 33554432,
+          "sha256": "f0b8cbb30290c583950a153c5e1396904d122713e8c85d86abacf3f0b911e66f"
+        },
+        {
+          "path": "data/sar_reference/S8.bin",
+          "bytes": 24576000,
+          "sha256": "6aebdeef26e3a4eb822c9f2955f9e45bb0b80a985c8202a9830b2fa1b47fb840"
+        },
+        {
+          "path": "data/sar_reference/S9.bin",
+          "bytes": 24576000,
+          "sha256": "9b5029ced14c7780175a4914d1c13c78bcb5d306b2fae7dab9a8cbaf7346c3df"
+        }
+      ]
+    },
+    "eo": {
+      "description": "EO model, images, oracle tensors and initialization assets",
+      "files": [
+        {
+          "path": "data/eo/imagemake/data/oracle.json",
+          "bytes": 2726,
+          "sha256": "3d8b8ad0ec55f6b75f0425c48283a94a0d87d1bdfdd8dbfa195708b4268884cb"
+        },
+        {
+          "path": "data/eo/imagemake/data/test1.host-cast.c4",
+          "bytes": 1638400,
+          "sha256": "37edfb020a8b460d505d99e14dac79c364a9b49e636d49c282471143436d732d"
+        },
+        {
+          "path": "data/eo/imagemake/data/test1.rgb",
+          "bytes": 1228800,
+          "sha256": "7501d2a557cb1e2b899d15cde8ad6ec67c8476e479b935f667cb34f254468231"
+        },
+        {
+          "path": "data/eo/imagemake/data/test2.host-cast.c4",
+          "bytes": 1638400,
+          "sha256": "6d81f504b0294afe2ddda3ad189494c2008a7911e6ac4a42e727a5e4cfa08606"
+        },
+        {
+          "path": "data/eo/imagemake/data/test2.rgb",
+          "bytes": 1228800,
+          "sha256": "3430ef324029ffbb5e1fbd5de375349071a08ed7b6aeab77008de8a9c0bd6628"
+        },
+        {
+          "path": "data/eo/model.json",
+          "bytes": 166246,
+          "sha256": "d324193f38662ff1ea62f13c3b937adc80ad8e14645dc14d49865a18f434428c"
+        },
+        {
+          "path": "data/eo/model.raw",
+          "bytes": 7892776,
+          "sha256": "ffd21f2a5b5ee4311b267ebf11bf3ef91669147f0cf8f21545d0af7d8e42ae2f"
+        },
+        {
+          "path": "data/eo/test1.0.f32",
+          "bytes": 460800,
+          "sha256": "989e9829722ff1d24731ce8e09adc9e0886ef5cfbfb831022756b06dcb621d95"
+        },
+        {
+          "path": "data/eo/test1.1.f32",
+          "bytes": 115200,
+          "sha256": "cb449710c36305fba419139d80038fc53ccb651baa576cbb5a431675587bd5d9"
+        },
+        {
+          "path": "data/eo/test1.2.f32",
+          "bytes": 28800,
+          "sha256": "cf08bbc0a2283bed85f5d3302c25ae26df75ca0fcf7c9a7dca422d0661ebdeaf"
+        },
+        {
+          "path": "data/eo/test1.json",
+          "bytes": 3539,
+          "sha256": "50eae6070d8836301206be576c47de7a0b305daae14e3c428e2388abb30278e5"
+        },
+        {
+          "path": "data/eo/test1.png",
+          "bytes": 516406,
+          "sha256": "3760131ae5123da3da0b7855fb2fbf3da53dec093b15be4f43f36192d2e69293"
+        },
+        {
+          "path": "data/eo/test2.0.f32",
+          "bytes": 460800,
+          "sha256": "94a0e6eff96bfd073352c90b2d8b09932ed4b1d2f75cc6b33c12844f1e3abc23"
+        },
+        {
+          "path": "data/eo/test2.1.f32",
+          "bytes": 115200,
+          "sha256": "8c306cddef39c318f2a8b04b86c57be5da4fc7f27061d6d1210b00c3f0f90ce7"
+        },
+        {
+          "path": "data/eo/test2.2.f32",
+          "bytes": 28800,
+          "sha256": "ec628f8e07e84565a837180292042134ee0e8ba19a6eb9434092cdf37e2938cd"
+        },
+        {
+          "path": "data/eo/test2.jpg",
+          "bytes": 536588,
+          "sha256": "89b5b0ccd4f054f277128b40b9786acc6fea2b7cfdc20bdee64d5dc70ad0b443"
+        },
+        {
+          "path": "data/eo/test2.json",
+          "bytes": 2056,
+          "sha256": "6d591974ffae08977bf1d2233836b0050a19930af5cd0cbebf3d86715f980dda"
+        }
+      ]
+    },
+    "eo-sdk": {
+      "description": "Localized AArch64 Icraft shared libraries and OpenCV static archives",
+      "files": [
+        {
+          "path": "vendor/dagtest/deps/a/libittnotify.a",
+          "bytes": 184814,
+          "sha256": "92c9dca3ae3ebd782f7ebaa5ec00471252f12caf50380b082f0ad5b569ad1549"
+        },
+        {
+          "path": "vendor/dagtest/deps/a/liblibjpeg-turbo.a",
+          "bytes": 580712,
+          "sha256": "d6b772a01f0587d7d88a402677cf529d8ca91da330dc7704c8b099cec5155c90"
+        },
+        {
+          "path": "vendor/dagtest/deps/a/liblibopenjp2.a",
+          "bytes": 612824,
+          "sha256": "e2f597b392548fed63354ad70cac02d2e2ef18e0a72f4f4e5f06d21d3efc0d54"
+        },
+        {
+          "path": "vendor/dagtest/deps/a/liblibpng.a",
+          "bytes": 537356,
+          "sha256": "1c02ca3ea41801168bedc4f30a5a65a255721ab07fd8c7e055390f3b009a8d99"
+        },
+        {
+          "path": "vendor/dagtest/deps/a/liblibtiff.a",
+          "bytes": 944516,
+          "sha256": "5c0555f91382ee5e142565f7600d0025a93e49762441815ff3dd5be23e48e87c"
+        },
+        {
+          "path": "vendor/dagtest/deps/a/liblibwebp.a",
+          "bytes": 1062498,
+          "sha256": "29e6f993251504ad63fcd6a5218e9abc2ce37b6749b8bd55592073a2fecf9b2d"
+        },
+        {
+          "path": "vendor/dagtest/deps/a/libopencv_core.a",
+          "bytes": 8390648,
+          "sha256": "3753d52e0401477c38dc0ee03ab9206082c1acb8029cded7e37521626d4d0a46"
+        },
+        {
+          "path": "vendor/dagtest/deps/a/libopencv_imgcodecs.a",
+          "bytes": 1217038,
+          "sha256": "a81c6b2d31b7064306a2322d411a1d423f0e8d2a68cb68ef922f51b9689b8b2e"
+        },
+        {
+          "path": "vendor/dagtest/deps/a/libopencv_imgproc.a",
+          "bytes": 7925420,
+          "sha256": "56dd7f13598bda2e36036e179f855e588eb71ed4b90da1422aa2105a1d6a6cbd"
+        },
+        {
+          "path": "vendor/dagtest/deps/a/libtegra_hal.a",
+          "bytes": 1181312,
+          "sha256": "ec07e37ccd28b78f3867807c01ef84ac427407d4d798bb60c5619a6e94cc5095"
+        },
+        {
+          "path": "vendor/dagtest/deps/a/libzlib.a",
+          "bytes": 169930,
+          "sha256": "e2b938ea12f875a3f94edb8bf8bc7913997a694cde3930e900938244d9268ace"
+        },
+        {
+          "path": "vendor/dagtest/lib/libbz2.so.1.0",
+          "bytes": 70504,
+          "sha256": "0a206719f432ddec3e01a85d30200e7f2ad96ff2c3cac2a0a49fb67100087b30"
+        },
+        {
+          "path": "vendor/dagtest/lib/libdw.so.1",
+          "bytes": 343544,
+          "sha256": "fc30f6c0d39ac2f76f3b579b1d225d07553b3f963b334ef325609fb6c8ace271"
+        },
+        {
+          "path": "vendor/dagtest/lib/libebl_aarch64.so",
+          "bytes": 39104,
+          "sha256": "1c1887658050d293d72e2e12171b92cb84452db052de98f74d83e11ef83be35d"
+        },
+        {
+          "path": "vendor/dagtest/lib/libelf.so.1",
+          "bytes": 113080,
+          "sha256": "553251e36788683e49403312b429a8a5c54236309ea85f63a090b4e612b3b6e0"
+        },
+        {
+          "path": "vendor/dagtest/lib/libgomp.so.1",
+          "bytes": 253328,
+          "sha256": "b709db8199f5a2cef99641dc79c11140b65a98998aa1f4dfd6be17172353ae16"
+        },
+        {
+          "path": "vendor/dagtest/lib/libicraft_buyibackend.so",
+          "bytes": 1030600,
+          "sha256": "5d88f71f8fe4686d6094ab59faa88e07b28c55b78f2b0ce3ac35a1442d1b2f47"
+        },
+        {
+          "path": "vendor/dagtest/lib/libicraft_hostbackend.so",
+          "bytes": 21059744,
+          "sha256": "98adbbf96d469df93605d936e847d8ba6f075bfae97e7ae4afebc0f96c133ca6"
+        },
+        {
+          "path": "vendor/dagtest/lib/libicraft_ir.so",
+          "bytes": 1373608,
+          "sha256": "86774d90327af2e5a4a6a8b6653baa16cae01ec8b6824fbfcc3ce8f5ce9d2e30"
+        },
+        {
+          "path": "vendor/dagtest/lib/libicraft_utils.so",
+          "bytes": 591672,
+          "sha256": "b4cb989ebf691c6e581064e42d276ca7ea6a21aefd4db133bd9b57bd62488b8b"
+        },
+        {
+          "path": "vendor/dagtest/lib/libicraft_xir.so",
+          "bytes": 5978896,
+          "sha256": "52044b57083b78e81785a0a7ce2ebd0a04c6da52110b9bebd44abaf09b9d9a35"
+        },
+        {
+          "path": "vendor/dagtest/lib/libicraft_xrt.so",
+          "bytes": 1328520,
+          "sha256": "38514d42b16bae860ba530504e6bfdca73411deee97262efb864fc8d175a4d07"
+        },
+        {
+          "path": "vendor/dagtest/lib/liblzma.so.5",
+          "bytes": 145648,
+          "sha256": "39295b2a71893ae067c387bdb4d47374e6eefd5e11e92a8f37919a7774c8679f"
+        },
+        {
+          "path": "vendor/dagtest/lib/libz.so.1",
+          "bytes": 104608,
+          "sha256": "f7421fde8036391750dc2b1dd7299a0a3305a93cb95846fcc381590f565215c1"
+        }
+      ]
+    }
+  }
+}

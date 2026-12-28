@@ -1,5 +1,9 @@
 # EO deployment assets
 
+Payloads are stored in the separate `eo` asset package, not Git. This provenance
+and SHA256SUMS remain versioned. See `docs/repository_assets.md` for local restore;
+missing models/data are not replaced by a mock or a different inference model.
+
 Copied unchanged from DAGTest `board/` on 2026-12-27; file identities are in
 `SHA256SUMS`. The model JSON/RAW, two source images, generated Host Cast table
 and original node API initialization assets are retained. The native node API

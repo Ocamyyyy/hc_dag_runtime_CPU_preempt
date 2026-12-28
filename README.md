@@ -1,5 +1,9 @@
 # HC DAG Runtime CPU/FPGA Middleware
 
+代码与大资产分离：完整SAR数据、EO模型/图片、预编译AArch64 SDK及生成的帧索引不纳入Git，
+本地现有文件保留。清单与SHA见`config/assets/local_assets.json`，独立包导出/恢复和构建说明见
+`docs/repository_assets.md`。默认源码构建和主机CTest不需要这些包；真实EO构建需先恢复eo-sdk。
+
 本仓库实现异构 DAG 的任务模型、调度与运行时执行、CPU/FPGA/NPU Backend，以及面向具体星载应用的设备适配。保留单帧 FFT和旧30/32 CSA兼容入口；SAR板端入口已扩展31节点/36边，硬实时 EO 640×640仍为7/7，软实时 EO 640×352仍为5/4。硬 EO 已接节点执行适配；软 EO 目前接入真实 CPU ImageMake/Decode/NMS，完整 FPGA/NPU Session 尚未接入，明确拒绝运行而非套用硬 EO。当前二进制均未板端验收。
 
 SAR的Normal/ReferenceReplay输入模式、49,384帧参考索引、真实S11归并、独立输出及手动部署见

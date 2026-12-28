@@ -23,6 +23,9 @@
 
 ## 参考材料及完整索引
 
+数据采用独立包而非Git二进制：先按`docs/repository_assets.md`恢复sar与sar-reference组。
+以下清单/来源说明保留在版本库；实际bin及可再生成的frames.csv只保留在本地或资产包。
+
 `config/applications/csa/references/manifest.json`记录19份完整资产，31个节点的输入/
 输出切片、Batch SHA、独立CPU FFT参考、系数/增益切片。
 `frames.csv`记录**49,384行**，包括每个矩阵帧的节点、Batch、全局帧号、文件、字节偏移、
@@ -99,6 +102,9 @@ cmake -S . -B build -DHC_BUILD_HOST_TESTS=OFF -DHC_BUILD_EO_DEVICE=ON \
   -DCMAKE_CXX_COMPILER=/usr/bin/aarch64-linux-gnu-g++
 cmake --build build -j1
 ```
+
+EO_DEVICE=ON需要先恢复独立eo-sdk包。普通源码构建及默认七项C++回归不读取完整SAR包；
+`--verify-assets`是恢复数据后才手动执行的额外验收，不属于默认CTest。
 
 新增主机测试在validation/host，控制测试中的门控Backend明确标为HOST_INTERFACE_ONLY，
 不链接进板端验收替代硬件。测试以真实CPU加法区分实际/参考输入，用独立CPU barrier

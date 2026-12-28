@@ -8,7 +8,8 @@
 尚未替换实际分派。不存在“选择 Baseline 就自动获得第三章保证”的隐式降级。
 `chapter4_runtime_inspect --run` 明确返回失败，不启动 Backend。
 
-前阶段原有脏工作树先独立保存为 `c18d6b0`，本阶段另行提交；未覆盖旧成果。
+前阶段原有脏工作树先独立保存；大资产清理后该提交为 `296cc83`（原`c18d6b0`
+保存在本地bundle中），本阶段另行提交；未覆盖旧成果。清理说明见repository_assets.md。
 没有运行任何板端程序、DMA、DPR、SDK推理、长窗口实验或离线搜索。
 
 后续同轮补充的SAR输入回放已推进31节点builder、共享CPU/FPGA Payload及真实S11静态路径，

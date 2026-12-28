@@ -13,6 +13,7 @@
 #include <fstream>
 #include <future>
 #include <iostream>
+#include <map>
 #include <sched.h>
 #include <stdexcept>
 #include <unistd.h>
@@ -188,7 +189,7 @@ void runtime_test(const RuntimeCpuTopology& topology, bool succeed) {
               << ',' << topology.compute_cores[1] << " job=" << release.job_id << " completed=" << outcome->completed_nodes << '\n';
 }
 
-void model_and_sdk_test(const RuntimeCpuTopology& topology, const std::string& source) {
+void model_and_sdk_test(const RuntimeCpuTopology& topology) {
     const auto sar = build_csa_task(CsaMapping::M3,0,topology.compute_cores[0],30,30000000);
     EoMapping mapping; mapping.cpu_cores = topology.compute_cores;
     const auto eo = build_eo_task(mapping);
@@ -204,8 +205,18 @@ void model_and_sdk_test(const RuntimeCpuTopology& topology, const std::string& s
     check(!session->initialize(),"host has no emulated NPU session");
     char temporary[]="/tmp/hc-csa-bind-XXXXXX";
     check(mkdtemp(temporary)!=nullptr,"temporary binding directory");
+    const auto input = std::filesystem::path(temporary)/"shape-fixtures-only-not-SAR-data";
+    std::filesystem::create_directory(input);
+    for (const auto& entry : std::map<std::string,uint64_t>{{"S2_input.bin",24576000},
+             {"phase1.bin",24576000},{"phase2.bin",33554432},{"phase3.bin",24576000},{"gains.bin",12000}}) {
+        const auto path = input/entry.first;
+        std::ofstream stream(path,std::ios::binary);
+        check(bool(stream),"create software-only Buffer shape fixture");
+        stream.close();
+        std::filesystem::resize_file(path,entry.second);
+    }
     const auto output = std::filesystem::path(temporary)/"outputs";
-    const auto bindings = bind_csa_payloads(source+"/data/sar",output.string(),true);
+    const auto bindings = bind_csa_payloads(input.string(),output.string(),true);
     check(bindings.size()==30,"frozen SAR payload binding count");
     const auto first = std::dynamic_pointer_cast<const InvocationPayload>(bindings.at("S2_0"));
     const auto later = std::dynamic_pointer_cast<const InvocationPayload>(bindings.at("S2_1"));
@@ -296,9 +307,8 @@ void manager_test(int core) {
 }
 }
 
-int main(int argc,char** argv) {
+int main() {
     try {
-        check(argc==2,"source asset directory argument");
         const auto cores=available_cpu_cores();
         check(cores.size()>=3,"three CPU cores are required; no silent fallback");
         RuntimeCpuTopology topology{cores[2],{{cores[0],cores[1]}},cores[2]};
@@ -310,7 +320,7 @@ int main(int argc,char** argv) {
         RuntimeManager bad(-1); refused=false;try { bad.start(); } catch(...) { refused=true; }
         check(refused,"runtime affinity failure is fatal");
         runtime_test(topology,true);runtime_test(topology,false);
-        model_and_sdk_test(topology,argv[1]);
+        model_and_sdk_test(topology);
         soft_cpu_test(topology);
         manager_test(topology.device_core);
         std::cout<<"SAR/EO models, three-core runtime, NPU interface and CONFIG regression: PASS; NO BOARD ACCESS\n";
