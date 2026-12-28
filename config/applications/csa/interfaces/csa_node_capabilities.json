@@ -1,0 +1,3149 @@
+{
+  "schema": "csa-node-capabilities-v1",
+  "graph_id": "radarsat1-csa-s2-s10-4batch-v1",
+  "note": "Available means implemented; does not prove numerical or timing acceptance. Function IDs are not RP IDs.",
+  "node_count": 30,
+  "timing_profile_match_fields": [
+    "node_id",
+    "resource",
+    "mapping_sha256",
+    "config_sha256",
+    "elf_sha256",
+    "gain_policy",
+    "conditions_sha256"
+  ],
+  "execution_interface": {
+    "api": "csa_execution_backend submit/wait/cancel",
+    "submit": "synchronous in current implementations",
+    "completion": "wait collects result and releases ownership",
+    "ownership": "FILE/CPU/BACKEND/DEVICE/QUARANTINED",
+    "cpu_deadline": "checked at collection; no asynchronous preemption",
+    "fpga_timeout": "bounded per hardware phase",
+    "cache": "CPU needs no DMA sync; FPGA adapter owns device/CPU sync",
+    "scheduling": "provided by caller; no scheduler in this module"
+  },
+  "capabilities": [
+    {
+      "node_id": "S2_0",
+      "node_type": "FFT_BATCH",
+      "stage": "S2",
+      "batch_index": 0,
+      "range": {
+        "axis": "column",
+        "begin": 0,
+        "end": 750
+      },
+      "resource": "CPU",
+      "backend": "CPU-FFT",
+      "function_number": 100,
+      "function_id": "fft.s2.2048.forward.6aa",
+      "available": true,
+      "numerical_contract": "mathematical-scale RNE sat16; mapping-specific gain policy",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s2_input",
+            "offset": 0,
+            "length": 6144000,
+            "begin": 0,
+            "end": 750
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s2_output",
+            "offset": 0,
+            "length": 6144000,
+            "begin": 0,
+            "end": 750
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S2_0",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S2_0",
+      "node_type": "FFT_BATCH",
+      "stage": "S2",
+      "batch_index": 0,
+      "range": {
+        "axis": "column",
+        "begin": 0,
+        "end": 750
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 100,
+      "function_id": "fft.s2.2048.forward.6aa",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s2_input",
+            "offset": 0,
+            "length": 6144000,
+            "begin": 0,
+            "end": 750
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s2_output",
+            "offset": 0,
+            "length": 6144000,
+            "begin": 0,
+            "end": 750
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:fft0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S2_0",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S2_1",
+      "node_type": "FFT_BATCH",
+      "stage": "S2",
+      "batch_index": 1,
+      "range": {
+        "axis": "column",
+        "begin": 750,
+        "end": 1500
+      },
+      "resource": "CPU",
+      "backend": "CPU-FFT",
+      "function_number": 100,
+      "function_id": "fft.s2.2048.forward.6aa",
+      "available": true,
+      "numerical_contract": "mathematical-scale RNE sat16; mapping-specific gain policy",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s2_input",
+            "offset": 6144000,
+            "length": 6144000,
+            "begin": 750,
+            "end": 1500
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s2_output",
+            "offset": 6144000,
+            "length": 6144000,
+            "begin": 750,
+            "end": 1500
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S2_1",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S2_1",
+      "node_type": "FFT_BATCH",
+      "stage": "S2",
+      "batch_index": 1,
+      "range": {
+        "axis": "column",
+        "begin": 750,
+        "end": 1500
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 100,
+      "function_id": "fft.s2.2048.forward.6aa",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s2_input",
+            "offset": 6144000,
+            "length": 6144000,
+            "begin": 750,
+            "end": 1500
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s2_output",
+            "offset": 6144000,
+            "length": 6144000,
+            "begin": 750,
+            "end": 1500
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:fft0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S2_1",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S2_2",
+      "node_type": "FFT_BATCH",
+      "stage": "S2",
+      "batch_index": 2,
+      "range": {
+        "axis": "column",
+        "begin": 1500,
+        "end": 2250
+      },
+      "resource": "CPU",
+      "backend": "CPU-FFT",
+      "function_number": 100,
+      "function_id": "fft.s2.2048.forward.6aa",
+      "available": true,
+      "numerical_contract": "mathematical-scale RNE sat16; mapping-specific gain policy",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s2_input",
+            "offset": 12288000,
+            "length": 6144000,
+            "begin": 1500,
+            "end": 2250
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s2_output",
+            "offset": 12288000,
+            "length": 6144000,
+            "begin": 1500,
+            "end": 2250
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S2_2",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S2_2",
+      "node_type": "FFT_BATCH",
+      "stage": "S2",
+      "batch_index": 2,
+      "range": {
+        "axis": "column",
+        "begin": 1500,
+        "end": 2250
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 100,
+      "function_id": "fft.s2.2048.forward.6aa",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s2_input",
+            "offset": 12288000,
+            "length": 6144000,
+            "begin": 1500,
+            "end": 2250
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s2_output",
+            "offset": 12288000,
+            "length": 6144000,
+            "begin": 1500,
+            "end": 2250
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:fft0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S2_2",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S2_3",
+      "node_type": "FFT_BATCH",
+      "stage": "S2",
+      "batch_index": 3,
+      "range": {
+        "axis": "column",
+        "begin": 2250,
+        "end": 3000
+      },
+      "resource": "CPU",
+      "backend": "CPU-FFT",
+      "function_number": 100,
+      "function_id": "fft.s2.2048.forward.6aa",
+      "available": true,
+      "numerical_contract": "mathematical-scale RNE sat16; mapping-specific gain policy",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s2_input",
+            "offset": 18432000,
+            "length": 6144000,
+            "begin": 2250,
+            "end": 3000
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s2_output",
+            "offset": 18432000,
+            "length": 6144000,
+            "begin": 2250,
+            "end": 3000
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S2_3",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S2_3",
+      "node_type": "FFT_BATCH",
+      "stage": "S2",
+      "batch_index": 3,
+      "range": {
+        "axis": "column",
+        "begin": 2250,
+        "end": 3000
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 100,
+      "function_id": "fft.s2.2048.forward.6aa",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s2_input",
+            "offset": 18432000,
+            "length": 6144000,
+            "begin": 2250,
+            "end": 3000
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s2_output",
+            "offset": 18432000,
+            "length": 6144000,
+            "begin": 2250,
+            "end": 3000
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:fft0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S2_3",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S3_0",
+      "node_type": "M2_BATCH",
+      "stage": "S3",
+      "batch_index": 0,
+      "range": {
+        "axis": "column",
+        "begin": 0,
+        "end": 750
+      },
+      "resource": "CPU",
+      "backend": "CPU-M2",
+      "function_number": 110,
+      "function_id": "m2.s3.q15.2048",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "gain24_int32_sat16",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s2_output",
+            "offset": 0,
+            "length": 6144000,
+            "begin": 0,
+            "end": 750
+          },
+          {
+            "buffer_id": "phase1_q15",
+            "offset": 0,
+            "length": 6144000,
+            "begin": 0,
+            "end": 750
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s3_output",
+            "offset": 0,
+            "length": 6144000,
+            "begin": 0,
+            "end": 750
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S3_0",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S3_0",
+      "node_type": "M2_BATCH",
+      "stage": "S3",
+      "batch_index": 0,
+      "range": {
+        "axis": "column",
+        "begin": 0,
+        "end": 750
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 110,
+      "function_id": "m2.s3.q15.2048",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "gain24_int32_sat16",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s2_output",
+            "offset": 0,
+            "length": 6144000,
+            "begin": 0,
+            "end": 750
+          },
+          {
+            "buffer_id": "phase1_q15",
+            "offset": 0,
+            "length": 6144000,
+            "begin": 0,
+            "end": 750
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s3_output",
+            "offset": 0,
+            "length": 6144000,
+            "begin": 0,
+            "end": 750
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:m2_0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S3_0",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S3_1",
+      "node_type": "M2_BATCH",
+      "stage": "S3",
+      "batch_index": 1,
+      "range": {
+        "axis": "column",
+        "begin": 750,
+        "end": 1500
+      },
+      "resource": "CPU",
+      "backend": "CPU-M2",
+      "function_number": 110,
+      "function_id": "m2.s3.q15.2048",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "gain24_int32_sat16",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s2_output",
+            "offset": 6144000,
+            "length": 6144000,
+            "begin": 750,
+            "end": 1500
+          },
+          {
+            "buffer_id": "phase1_q15",
+            "offset": 6144000,
+            "length": 6144000,
+            "begin": 750,
+            "end": 1500
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s3_output",
+            "offset": 6144000,
+            "length": 6144000,
+            "begin": 750,
+            "end": 1500
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S3_1",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S3_1",
+      "node_type": "M2_BATCH",
+      "stage": "S3",
+      "batch_index": 1,
+      "range": {
+        "axis": "column",
+        "begin": 750,
+        "end": 1500
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 110,
+      "function_id": "m2.s3.q15.2048",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "gain24_int32_sat16",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s2_output",
+            "offset": 6144000,
+            "length": 6144000,
+            "begin": 750,
+            "end": 1500
+          },
+          {
+            "buffer_id": "phase1_q15",
+            "offset": 6144000,
+            "length": 6144000,
+            "begin": 750,
+            "end": 1500
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s3_output",
+            "offset": 6144000,
+            "length": 6144000,
+            "begin": 750,
+            "end": 1500
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:m2_0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S3_1",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S3_2",
+      "node_type": "M2_BATCH",
+      "stage": "S3",
+      "batch_index": 2,
+      "range": {
+        "axis": "column",
+        "begin": 1500,
+        "end": 2250
+      },
+      "resource": "CPU",
+      "backend": "CPU-M2",
+      "function_number": 110,
+      "function_id": "m2.s3.q15.2048",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "gain24_int32_sat16",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s2_output",
+            "offset": 12288000,
+            "length": 6144000,
+            "begin": 1500,
+            "end": 2250
+          },
+          {
+            "buffer_id": "phase1_q15",
+            "offset": 12288000,
+            "length": 6144000,
+            "begin": 1500,
+            "end": 2250
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s3_output",
+            "offset": 12288000,
+            "length": 6144000,
+            "begin": 1500,
+            "end": 2250
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S3_2",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S3_2",
+      "node_type": "M2_BATCH",
+      "stage": "S3",
+      "batch_index": 2,
+      "range": {
+        "axis": "column",
+        "begin": 1500,
+        "end": 2250
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 110,
+      "function_id": "m2.s3.q15.2048",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "gain24_int32_sat16",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s2_output",
+            "offset": 12288000,
+            "length": 6144000,
+            "begin": 1500,
+            "end": 2250
+          },
+          {
+            "buffer_id": "phase1_q15",
+            "offset": 12288000,
+            "length": 6144000,
+            "begin": 1500,
+            "end": 2250
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s3_output",
+            "offset": 12288000,
+            "length": 6144000,
+            "begin": 1500,
+            "end": 2250
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:m2_0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S3_2",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S3_3",
+      "node_type": "M2_BATCH",
+      "stage": "S3",
+      "batch_index": 3,
+      "range": {
+        "axis": "column",
+        "begin": 2250,
+        "end": 3000
+      },
+      "resource": "CPU",
+      "backend": "CPU-M2",
+      "function_number": 110,
+      "function_id": "m2.s3.q15.2048",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "gain24_int32_sat16",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s2_output",
+            "offset": 18432000,
+            "length": 6144000,
+            "begin": 2250,
+            "end": 3000
+          },
+          {
+            "buffer_id": "phase1_q15",
+            "offset": 18432000,
+            "length": 6144000,
+            "begin": 2250,
+            "end": 3000
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s3_output",
+            "offset": 18432000,
+            "length": 6144000,
+            "begin": 2250,
+            "end": 3000
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S3_3",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S3_3",
+      "node_type": "M2_BATCH",
+      "stage": "S3",
+      "batch_index": 3,
+      "range": {
+        "axis": "column",
+        "begin": 2250,
+        "end": 3000
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 110,
+      "function_id": "m2.s3.q15.2048",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "gain24_int32_sat16",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s2_output",
+            "offset": 18432000,
+            "length": 6144000,
+            "begin": 2250,
+            "end": 3000
+          },
+          {
+            "buffer_id": "phase1_q15",
+            "offset": 18432000,
+            "length": 6144000,
+            "begin": 2250,
+            "end": 3000
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s3_output",
+            "offset": 18432000,
+            "length": 6144000,
+            "begin": 2250,
+            "end": 3000
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:m2_0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S3_3",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S4_global",
+      "node_type": "LAYOUT_GLOBAL",
+      "stage": "S4",
+      "batch_index": -1,
+      "range": {
+        "axis": "global",
+        "begin": 0,
+        "end": 1
+      },
+      "resource": "CPU",
+      "backend": "CPU-LAYOUT",
+      "function_number": 200,
+      "function_id": "cpu.layout.s4.transpose.pad548",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s3_output",
+            "offset": 0,
+            "length": 24576000,
+            "begin": 0,
+            "end": 3000
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s4_output",
+            "offset": 0,
+            "length": 33554432,
+            "begin": 0,
+            "end": 2048
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S4_global",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S5_0",
+      "node_type": "FFT_BATCH",
+      "stage": "S5",
+      "batch_index": 0,
+      "range": {
+        "axis": "row",
+        "begin": 0,
+        "end": 512
+      },
+      "resource": "CPU",
+      "backend": "CPU-FFT",
+      "function_number": 120,
+      "function_id": "fft.s5.4096.forward.aaa",
+      "available": true,
+      "numerical_contract": "mathematical-scale RNE sat16; mapping-specific gain policy",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s4_output",
+            "offset": 0,
+            "length": 8388608,
+            "begin": 0,
+            "end": 512
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s5_output",
+            "offset": 0,
+            "length": 8388608,
+            "begin": 0,
+            "end": 512
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S5_0",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S5_0",
+      "node_type": "FFT_BATCH",
+      "stage": "S5",
+      "batch_index": 0,
+      "range": {
+        "axis": "row",
+        "begin": 0,
+        "end": 512
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 120,
+      "function_id": "fft.s5.4096.forward.aaa",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s4_output",
+            "offset": 0,
+            "length": 8388608,
+            "begin": 0,
+            "end": 512
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s5_output",
+            "offset": 0,
+            "length": 8388608,
+            "begin": 0,
+            "end": 512
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:fft0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S5_0",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S5_1",
+      "node_type": "FFT_BATCH",
+      "stage": "S5",
+      "batch_index": 1,
+      "range": {
+        "axis": "row",
+        "begin": 512,
+        "end": 1024
+      },
+      "resource": "CPU",
+      "backend": "CPU-FFT",
+      "function_number": 120,
+      "function_id": "fft.s5.4096.forward.aaa",
+      "available": true,
+      "numerical_contract": "mathematical-scale RNE sat16; mapping-specific gain policy",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s4_output",
+            "offset": 8388608,
+            "length": 8388608,
+            "begin": 512,
+            "end": 1024
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s5_output",
+            "offset": 8388608,
+            "length": 8388608,
+            "begin": 512,
+            "end": 1024
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S5_1",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S5_1",
+      "node_type": "FFT_BATCH",
+      "stage": "S5",
+      "batch_index": 1,
+      "range": {
+        "axis": "row",
+        "begin": 512,
+        "end": 1024
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 120,
+      "function_id": "fft.s5.4096.forward.aaa",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s4_output",
+            "offset": 8388608,
+            "length": 8388608,
+            "begin": 512,
+            "end": 1024
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s5_output",
+            "offset": 8388608,
+            "length": 8388608,
+            "begin": 512,
+            "end": 1024
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:fft0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S5_1",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S5_2",
+      "node_type": "FFT_BATCH",
+      "stage": "S5",
+      "batch_index": 2,
+      "range": {
+        "axis": "row",
+        "begin": 1024,
+        "end": 1536
+      },
+      "resource": "CPU",
+      "backend": "CPU-FFT",
+      "function_number": 120,
+      "function_id": "fft.s5.4096.forward.aaa",
+      "available": true,
+      "numerical_contract": "mathematical-scale RNE sat16; mapping-specific gain policy",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s4_output",
+            "offset": 16777216,
+            "length": 8388608,
+            "begin": 1024,
+            "end": 1536
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s5_output",
+            "offset": 16777216,
+            "length": 8388608,
+            "begin": 1024,
+            "end": 1536
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S5_2",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S5_2",
+      "node_type": "FFT_BATCH",
+      "stage": "S5",
+      "batch_index": 2,
+      "range": {
+        "axis": "row",
+        "begin": 1024,
+        "end": 1536
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 120,
+      "function_id": "fft.s5.4096.forward.aaa",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s4_output",
+            "offset": 16777216,
+            "length": 8388608,
+            "begin": 1024,
+            "end": 1536
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s5_output",
+            "offset": 16777216,
+            "length": 8388608,
+            "begin": 1024,
+            "end": 1536
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:fft0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S5_2",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S5_3",
+      "node_type": "FFT_BATCH",
+      "stage": "S5",
+      "batch_index": 3,
+      "range": {
+        "axis": "row",
+        "begin": 1536,
+        "end": 2048
+      },
+      "resource": "CPU",
+      "backend": "CPU-FFT",
+      "function_number": 120,
+      "function_id": "fft.s5.4096.forward.aaa",
+      "available": true,
+      "numerical_contract": "mathematical-scale RNE sat16; mapping-specific gain policy",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s4_output",
+            "offset": 25165824,
+            "length": 8388608,
+            "begin": 1536,
+            "end": 2048
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s5_output",
+            "offset": 25165824,
+            "length": 8388608,
+            "begin": 1536,
+            "end": 2048
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S5_3",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S5_3",
+      "node_type": "FFT_BATCH",
+      "stage": "S5",
+      "batch_index": 3,
+      "range": {
+        "axis": "row",
+        "begin": 1536,
+        "end": 2048
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 120,
+      "function_id": "fft.s5.4096.forward.aaa",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s4_output",
+            "offset": 25165824,
+            "length": 8388608,
+            "begin": 1536,
+            "end": 2048
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s5_output",
+            "offset": 25165824,
+            "length": 8388608,
+            "begin": 1536,
+            "end": 2048
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:fft0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S5_3",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S6_0",
+      "node_type": "M2_BATCH",
+      "stage": "S6",
+      "batch_index": 0,
+      "range": {
+        "axis": "row",
+        "begin": 0,
+        "end": 512
+      },
+      "resource": "CPU",
+      "backend": "CPU-M2",
+      "function_number": 130,
+      "function_id": "m2.s6.q15.4096",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s5_output",
+            "offset": 0,
+            "length": 8388608,
+            "begin": 0,
+            "end": 512
+          },
+          {
+            "buffer_id": "phase2_q15",
+            "offset": 0,
+            "length": 8388608,
+            "begin": 0,
+            "end": 512
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s6_output",
+            "offset": 0,
+            "length": 8388608,
+            "begin": 0,
+            "end": 512
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S6_0",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S6_0",
+      "node_type": "M2_BATCH",
+      "stage": "S6",
+      "batch_index": 0,
+      "range": {
+        "axis": "row",
+        "begin": 0,
+        "end": 512
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 130,
+      "function_id": "m2.s6.q15.4096",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s5_output",
+            "offset": 0,
+            "length": 8388608,
+            "begin": 0,
+            "end": 512
+          },
+          {
+            "buffer_id": "phase2_q15",
+            "offset": 0,
+            "length": 8388608,
+            "begin": 0,
+            "end": 512
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s6_output",
+            "offset": 0,
+            "length": 8388608,
+            "begin": 0,
+            "end": 512
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:m2_0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S6_0",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S6_1",
+      "node_type": "M2_BATCH",
+      "stage": "S6",
+      "batch_index": 1,
+      "range": {
+        "axis": "row",
+        "begin": 512,
+        "end": 1024
+      },
+      "resource": "CPU",
+      "backend": "CPU-M2",
+      "function_number": 130,
+      "function_id": "m2.s6.q15.4096",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s5_output",
+            "offset": 8388608,
+            "length": 8388608,
+            "begin": 512,
+            "end": 1024
+          },
+          {
+            "buffer_id": "phase2_q15",
+            "offset": 8388608,
+            "length": 8388608,
+            "begin": 512,
+            "end": 1024
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s6_output",
+            "offset": 8388608,
+            "length": 8388608,
+            "begin": 512,
+            "end": 1024
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S6_1",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S6_1",
+      "node_type": "M2_BATCH",
+      "stage": "S6",
+      "batch_index": 1,
+      "range": {
+        "axis": "row",
+        "begin": 512,
+        "end": 1024
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 130,
+      "function_id": "m2.s6.q15.4096",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s5_output",
+            "offset": 8388608,
+            "length": 8388608,
+            "begin": 512,
+            "end": 1024
+          },
+          {
+            "buffer_id": "phase2_q15",
+            "offset": 8388608,
+            "length": 8388608,
+            "begin": 512,
+            "end": 1024
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s6_output",
+            "offset": 8388608,
+            "length": 8388608,
+            "begin": 512,
+            "end": 1024
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:m2_0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S6_1",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S6_2",
+      "node_type": "M2_BATCH",
+      "stage": "S6",
+      "batch_index": 2,
+      "range": {
+        "axis": "row",
+        "begin": 1024,
+        "end": 1536
+      },
+      "resource": "CPU",
+      "backend": "CPU-M2",
+      "function_number": 130,
+      "function_id": "m2.s6.q15.4096",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s5_output",
+            "offset": 16777216,
+            "length": 8388608,
+            "begin": 1024,
+            "end": 1536
+          },
+          {
+            "buffer_id": "phase2_q15",
+            "offset": 16777216,
+            "length": 8388608,
+            "begin": 1024,
+            "end": 1536
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s6_output",
+            "offset": 16777216,
+            "length": 8388608,
+            "begin": 1024,
+            "end": 1536
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S6_2",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S6_2",
+      "node_type": "M2_BATCH",
+      "stage": "S6",
+      "batch_index": 2,
+      "range": {
+        "axis": "row",
+        "begin": 1024,
+        "end": 1536
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 130,
+      "function_id": "m2.s6.q15.4096",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s5_output",
+            "offset": 16777216,
+            "length": 8388608,
+            "begin": 1024,
+            "end": 1536
+          },
+          {
+            "buffer_id": "phase2_q15",
+            "offset": 16777216,
+            "length": 8388608,
+            "begin": 1024,
+            "end": 1536
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s6_output",
+            "offset": 16777216,
+            "length": 8388608,
+            "begin": 1024,
+            "end": 1536
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:m2_0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S6_2",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S6_3",
+      "node_type": "M2_BATCH",
+      "stage": "S6",
+      "batch_index": 3,
+      "range": {
+        "axis": "row",
+        "begin": 1536,
+        "end": 2048
+      },
+      "resource": "CPU",
+      "backend": "CPU-M2",
+      "function_number": 130,
+      "function_id": "m2.s6.q15.4096",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s5_output",
+            "offset": 25165824,
+            "length": 8388608,
+            "begin": 1536,
+            "end": 2048
+          },
+          {
+            "buffer_id": "phase2_q15",
+            "offset": 25165824,
+            "length": 8388608,
+            "begin": 1536,
+            "end": 2048
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s6_output",
+            "offset": 25165824,
+            "length": 8388608,
+            "begin": 1536,
+            "end": 2048
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S6_3",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S6_3",
+      "node_type": "M2_BATCH",
+      "stage": "S6",
+      "batch_index": 3,
+      "range": {
+        "axis": "row",
+        "begin": 1536,
+        "end": 2048
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 130,
+      "function_id": "m2.s6.q15.4096",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s5_output",
+            "offset": 25165824,
+            "length": 8388608,
+            "begin": 1536,
+            "end": 2048
+          },
+          {
+            "buffer_id": "phase2_q15",
+            "offset": 25165824,
+            "length": 8388608,
+            "begin": 1536,
+            "end": 2048
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s6_output",
+            "offset": 25165824,
+            "length": 8388608,
+            "begin": 1536,
+            "end": 2048
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:m2_0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S6_3",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S7_0",
+      "node_type": "FFT_BATCH",
+      "stage": "S7",
+      "batch_index": 0,
+      "range": {
+        "axis": "row",
+        "begin": 0,
+        "end": 512
+      },
+      "resource": "CPU",
+      "backend": "CPU-FFT",
+      "function_number": 140,
+      "function_id": "fft.s7.4096.inverse.aa9",
+      "available": true,
+      "numerical_contract": "mathematical-scale RNE sat16; mapping-specific gain policy",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "gain32_int32_sat16",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s6_output",
+            "offset": 0,
+            "length": 8388608,
+            "begin": 0,
+            "end": 512
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s7_output",
+            "offset": 0,
+            "length": 8388608,
+            "begin": 0,
+            "end": 512
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S7_0",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S7_0",
+      "node_type": "FFT_BATCH",
+      "stage": "S7",
+      "batch_index": 0,
+      "range": {
+        "axis": "row",
+        "begin": 0,
+        "end": 512
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 140,
+      "function_id": "fft.s7.4096.inverse.aa9",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "gain32_int32_sat16",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s6_output",
+            "offset": 0,
+            "length": 8388608,
+            "begin": 0,
+            "end": 512
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s7_output",
+            "offset": 0,
+            "length": 8388608,
+            "begin": 0,
+            "end": 512
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:fft0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S7_0",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S7_1",
+      "node_type": "FFT_BATCH",
+      "stage": "S7",
+      "batch_index": 1,
+      "range": {
+        "axis": "row",
+        "begin": 512,
+        "end": 1024
+      },
+      "resource": "CPU",
+      "backend": "CPU-FFT",
+      "function_number": 140,
+      "function_id": "fft.s7.4096.inverse.aa9",
+      "available": true,
+      "numerical_contract": "mathematical-scale RNE sat16; mapping-specific gain policy",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "gain32_int32_sat16",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s6_output",
+            "offset": 8388608,
+            "length": 8388608,
+            "begin": 512,
+            "end": 1024
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s7_output",
+            "offset": 8388608,
+            "length": 8388608,
+            "begin": 512,
+            "end": 1024
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S7_1",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S7_1",
+      "node_type": "FFT_BATCH",
+      "stage": "S7",
+      "batch_index": 1,
+      "range": {
+        "axis": "row",
+        "begin": 512,
+        "end": 1024
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 140,
+      "function_id": "fft.s7.4096.inverse.aa9",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "gain32_int32_sat16",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s6_output",
+            "offset": 8388608,
+            "length": 8388608,
+            "begin": 512,
+            "end": 1024
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s7_output",
+            "offset": 8388608,
+            "length": 8388608,
+            "begin": 512,
+            "end": 1024
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:fft0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S7_1",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S7_2",
+      "node_type": "FFT_BATCH",
+      "stage": "S7",
+      "batch_index": 2,
+      "range": {
+        "axis": "row",
+        "begin": 1024,
+        "end": 1536
+      },
+      "resource": "CPU",
+      "backend": "CPU-FFT",
+      "function_number": 140,
+      "function_id": "fft.s7.4096.inverse.aa9",
+      "available": true,
+      "numerical_contract": "mathematical-scale RNE sat16; mapping-specific gain policy",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "gain32_int32_sat16",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s6_output",
+            "offset": 16777216,
+            "length": 8388608,
+            "begin": 1024,
+            "end": 1536
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s7_output",
+            "offset": 16777216,
+            "length": 8388608,
+            "begin": 1024,
+            "end": 1536
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S7_2",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S7_2",
+      "node_type": "FFT_BATCH",
+      "stage": "S7",
+      "batch_index": 2,
+      "range": {
+        "axis": "row",
+        "begin": 1024,
+        "end": 1536
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 140,
+      "function_id": "fft.s7.4096.inverse.aa9",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "gain32_int32_sat16",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s6_output",
+            "offset": 16777216,
+            "length": 8388608,
+            "begin": 1024,
+            "end": 1536
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s7_output",
+            "offset": 16777216,
+            "length": 8388608,
+            "begin": 1024,
+            "end": 1536
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:fft0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S7_2",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S7_3",
+      "node_type": "FFT_BATCH",
+      "stage": "S7",
+      "batch_index": 3,
+      "range": {
+        "axis": "row",
+        "begin": 1536,
+        "end": 2048
+      },
+      "resource": "CPU",
+      "backend": "CPU-FFT",
+      "function_number": 140,
+      "function_id": "fft.s7.4096.inverse.aa9",
+      "available": true,
+      "numerical_contract": "mathematical-scale RNE sat16; mapping-specific gain policy",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "gain32_int32_sat16",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s6_output",
+            "offset": 25165824,
+            "length": 8388608,
+            "begin": 1536,
+            "end": 2048
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s7_output",
+            "offset": 25165824,
+            "length": 8388608,
+            "begin": 1536,
+            "end": 2048
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S7_3",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S7_3",
+      "node_type": "FFT_BATCH",
+      "stage": "S7",
+      "batch_index": 3,
+      "range": {
+        "axis": "row",
+        "begin": 1536,
+        "end": 2048
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 140,
+      "function_id": "fft.s7.4096.inverse.aa9",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "gain32_int32_sat16",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s6_output",
+            "offset": 25165824,
+            "length": 8388608,
+            "begin": 1536,
+            "end": 2048
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s7_output",
+            "offset": 25165824,
+            "length": 8388608,
+            "begin": 1536,
+            "end": 2048
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:fft0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S7_3",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S8_global",
+      "node_type": "LAYOUT_GLOBAL",
+      "stage": "S8",
+      "batch_index": -1,
+      "range": {
+        "axis": "global",
+        "begin": 0,
+        "end": 1
+      },
+      "resource": "CPU",
+      "backend": "CPU-LAYOUT",
+      "function_number": 210,
+      "function_id": "cpu.layout.s8.crop548.transpose",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s7_output",
+            "offset": 0,
+            "length": 33554432,
+            "begin": 0,
+            "end": 2048
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s8_output",
+            "offset": 0,
+            "length": 24576000,
+            "begin": 0,
+            "end": 3000
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S8_global",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S9_0",
+      "node_type": "M2_BATCH",
+      "stage": "S9",
+      "batch_index": 0,
+      "range": {
+        "axis": "column",
+        "begin": 0,
+        "end": 750
+      },
+      "resource": "CPU",
+      "backend": "CPU-M2",
+      "function_number": 150,
+      "function_id": "m2.s9.q15.2048",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s8_output",
+            "offset": 0,
+            "length": 6144000,
+            "begin": 0,
+            "end": 750
+          },
+          {
+            "buffer_id": "phase3_q15",
+            "offset": 0,
+            "length": 6144000,
+            "begin": 0,
+            "end": 750
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s9_output",
+            "offset": 0,
+            "length": 6144000,
+            "begin": 0,
+            "end": 750
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S9_0",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S9_0",
+      "node_type": "M2_BATCH",
+      "stage": "S9",
+      "batch_index": 0,
+      "range": {
+        "axis": "column",
+        "begin": 0,
+        "end": 750
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 150,
+      "function_id": "m2.s9.q15.2048",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s8_output",
+            "offset": 0,
+            "length": 6144000,
+            "begin": 0,
+            "end": 750
+          },
+          {
+            "buffer_id": "phase3_q15",
+            "offset": 0,
+            "length": 6144000,
+            "begin": 0,
+            "end": 750
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s9_output",
+            "offset": 0,
+            "length": 6144000,
+            "begin": 0,
+            "end": 750
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:m2_0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S9_0",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S9_1",
+      "node_type": "M2_BATCH",
+      "stage": "S9",
+      "batch_index": 1,
+      "range": {
+        "axis": "column",
+        "begin": 750,
+        "end": 1500
+      },
+      "resource": "CPU",
+      "backend": "CPU-M2",
+      "function_number": 150,
+      "function_id": "m2.s9.q15.2048",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s8_output",
+            "offset": 6144000,
+            "length": 6144000,
+            "begin": 750,
+            "end": 1500
+          },
+          {
+            "buffer_id": "phase3_q15",
+            "offset": 6144000,
+            "length": 6144000,
+            "begin": 750,
+            "end": 1500
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s9_output",
+            "offset": 6144000,
+            "length": 6144000,
+            "begin": 750,
+            "end": 1500
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S9_1",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S9_1",
+      "node_type": "M2_BATCH",
+      "stage": "S9",
+      "batch_index": 1,
+      "range": {
+        "axis": "column",
+        "begin": 750,
+        "end": 1500
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 150,
+      "function_id": "m2.s9.q15.2048",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s8_output",
+            "offset": 6144000,
+            "length": 6144000,
+            "begin": 750,
+            "end": 1500
+          },
+          {
+            "buffer_id": "phase3_q15",
+            "offset": 6144000,
+            "length": 6144000,
+            "begin": 750,
+            "end": 1500
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s9_output",
+            "offset": 6144000,
+            "length": 6144000,
+            "begin": 750,
+            "end": 1500
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:m2_0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S9_1",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S9_2",
+      "node_type": "M2_BATCH",
+      "stage": "S9",
+      "batch_index": 2,
+      "range": {
+        "axis": "column",
+        "begin": 1500,
+        "end": 2250
+      },
+      "resource": "CPU",
+      "backend": "CPU-M2",
+      "function_number": 150,
+      "function_id": "m2.s9.q15.2048",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s8_output",
+            "offset": 12288000,
+            "length": 6144000,
+            "begin": 1500,
+            "end": 2250
+          },
+          {
+            "buffer_id": "phase3_q15",
+            "offset": 12288000,
+            "length": 6144000,
+            "begin": 1500,
+            "end": 2250
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s9_output",
+            "offset": 12288000,
+            "length": 6144000,
+            "begin": 1500,
+            "end": 2250
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S9_2",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S9_2",
+      "node_type": "M2_BATCH",
+      "stage": "S9",
+      "batch_index": 2,
+      "range": {
+        "axis": "column",
+        "begin": 1500,
+        "end": 2250
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 150,
+      "function_id": "m2.s9.q15.2048",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s8_output",
+            "offset": 12288000,
+            "length": 6144000,
+            "begin": 1500,
+            "end": 2250
+          },
+          {
+            "buffer_id": "phase3_q15",
+            "offset": 12288000,
+            "length": 6144000,
+            "begin": 1500,
+            "end": 2250
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s9_output",
+            "offset": 12288000,
+            "length": 6144000,
+            "begin": 1500,
+            "end": 2250
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:m2_0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S9_2",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S9_3",
+      "node_type": "M2_BATCH",
+      "stage": "S9",
+      "batch_index": 3,
+      "range": {
+        "axis": "column",
+        "begin": 2250,
+        "end": 3000
+      },
+      "resource": "CPU",
+      "backend": "CPU-M2",
+      "function_number": 150,
+      "function_id": "m2.s9.q15.2048",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s8_output",
+            "offset": 18432000,
+            "length": 6144000,
+            "begin": 2250,
+            "end": 3000
+          },
+          {
+            "buffer_id": "phase3_q15",
+            "offset": 18432000,
+            "length": 6144000,
+            "begin": 2250,
+            "end": 3000
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s9_output",
+            "offset": 18432000,
+            "length": 6144000,
+            "begin": 2250,
+            "end": 3000
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S9_3",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S9_3",
+      "node_type": "M2_BATCH",
+      "stage": "S9",
+      "batch_index": 3,
+      "range": {
+        "axis": "column",
+        "begin": 2250,
+        "end": 3000
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 150,
+      "function_id": "m2.s9.q15.2048",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "none",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s8_output",
+            "offset": 18432000,
+            "length": 6144000,
+            "begin": 2250,
+            "end": 3000
+          },
+          {
+            "buffer_id": "phase3_q15",
+            "offset": 18432000,
+            "length": 6144000,
+            "begin": 2250,
+            "end": 3000
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s9_output",
+            "offset": 18432000,
+            "length": 6144000,
+            "begin": 2250,
+            "end": 3000
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:m2_0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S9_3",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S10_0",
+      "node_type": "FFT_BATCH",
+      "stage": "S10",
+      "batch_index": 0,
+      "range": {
+        "axis": "column",
+        "begin": 0,
+        "end": 750
+      },
+      "resource": "CPU",
+      "backend": "CPU-FFT",
+      "function_number": 160,
+      "function_id": "fft.s10.2048.inverse.6aa",
+      "available": true,
+      "numerical_contract": "mathematical-scale RNE sat16; mapping-specific gain policy",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "gain_per_column_int32_sat16",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s9_output",
+            "offset": 0,
+            "length": 6144000,
+            "begin": 0,
+            "end": 750
+          },
+          {
+            "buffer_id": "s10_gain_u32",
+            "offset": 0,
+            "length": 3000,
+            "begin": 0,
+            "end": 750
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s10_output",
+            "offset": 0,
+            "length": 6144000,
+            "begin": 0,
+            "end": 750
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S10_0",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S10_0",
+      "node_type": "FFT_BATCH",
+      "stage": "S10",
+      "batch_index": 0,
+      "range": {
+        "axis": "column",
+        "begin": 0,
+        "end": 750
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 160,
+      "function_id": "fft.s10.2048.inverse.6aa",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "gain_per_column_int32_sat16",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s9_output",
+            "offset": 0,
+            "length": 6144000,
+            "begin": 0,
+            "end": 750
+          },
+          {
+            "buffer_id": "s10_gain_u32",
+            "offset": 0,
+            "length": 3000,
+            "begin": 0,
+            "end": 750
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s10_output",
+            "offset": 0,
+            "length": 6144000,
+            "begin": 0,
+            "end": 750
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:fft0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S10_0",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S10_1",
+      "node_type": "FFT_BATCH",
+      "stage": "S10",
+      "batch_index": 1,
+      "range": {
+        "axis": "column",
+        "begin": 750,
+        "end": 1500
+      },
+      "resource": "CPU",
+      "backend": "CPU-FFT",
+      "function_number": 160,
+      "function_id": "fft.s10.2048.inverse.6aa",
+      "available": true,
+      "numerical_contract": "mathematical-scale RNE sat16; mapping-specific gain policy",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "gain_per_column_int32_sat16",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s9_output",
+            "offset": 6144000,
+            "length": 6144000,
+            "begin": 750,
+            "end": 1500
+          },
+          {
+            "buffer_id": "s10_gain_u32",
+            "offset": 3000,
+            "length": 3000,
+            "begin": 750,
+            "end": 1500
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s10_output",
+            "offset": 6144000,
+            "length": 6144000,
+            "begin": 750,
+            "end": 1500
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S10_1",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S10_1",
+      "node_type": "FFT_BATCH",
+      "stage": "S10",
+      "batch_index": 1,
+      "range": {
+        "axis": "column",
+        "begin": 750,
+        "end": 1500
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 160,
+      "function_id": "fft.s10.2048.inverse.6aa",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "gain_per_column_int32_sat16",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s9_output",
+            "offset": 6144000,
+            "length": 6144000,
+            "begin": 750,
+            "end": 1500
+          },
+          {
+            "buffer_id": "s10_gain_u32",
+            "offset": 3000,
+            "length": 3000,
+            "begin": 750,
+            "end": 1500
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s10_output",
+            "offset": 6144000,
+            "length": 6144000,
+            "begin": 750,
+            "end": 1500
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:fft0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S10_1",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S10_2",
+      "node_type": "FFT_BATCH",
+      "stage": "S10",
+      "batch_index": 2,
+      "range": {
+        "axis": "column",
+        "begin": 1500,
+        "end": 2250
+      },
+      "resource": "CPU",
+      "backend": "CPU-FFT",
+      "function_number": 160,
+      "function_id": "fft.s10.2048.inverse.6aa",
+      "available": true,
+      "numerical_contract": "mathematical-scale RNE sat16; mapping-specific gain policy",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "gain_per_column_int32_sat16",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s9_output",
+            "offset": 12288000,
+            "length": 6144000,
+            "begin": 1500,
+            "end": 2250
+          },
+          {
+            "buffer_id": "s10_gain_u32",
+            "offset": 6000,
+            "length": 3000,
+            "begin": 1500,
+            "end": 2250
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s10_output",
+            "offset": 12288000,
+            "length": 6144000,
+            "begin": 1500,
+            "end": 2250
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S10_2",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S10_2",
+      "node_type": "FFT_BATCH",
+      "stage": "S10",
+      "batch_index": 2,
+      "range": {
+        "axis": "column",
+        "begin": 1500,
+        "end": 2250
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 160,
+      "function_id": "fft.s10.2048.inverse.6aa",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "gain_per_column_int32_sat16",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s9_output",
+            "offset": 12288000,
+            "length": 6144000,
+            "begin": 1500,
+            "end": 2250
+          },
+          {
+            "buffer_id": "s10_gain_u32",
+            "offset": 6000,
+            "length": 3000,
+            "begin": 1500,
+            "end": 2250
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s10_output",
+            "offset": 12288000,
+            "length": 6144000,
+            "begin": 1500,
+            "end": 2250
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:fft0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S10_2",
+        "FPGA"
+      ]
+    },
+    {
+      "node_id": "S10_3",
+      "node_type": "FFT_BATCH",
+      "stage": "S10",
+      "batch_index": 3,
+      "range": {
+        "axis": "column",
+        "begin": 2250,
+        "end": 3000
+      },
+      "resource": "CPU",
+      "backend": "CPU-FFT",
+      "function_number": 160,
+      "function_id": "fft.s10.2048.inverse.6aa",
+      "available": true,
+      "numerical_contract": "mathematical-scale RNE sat16; mapping-specific gain policy",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "gain_per_column_int32_sat16",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s9_output",
+            "offset": 18432000,
+            "length": 6144000,
+            "begin": 2250,
+            "end": 3000
+          },
+          {
+            "buffer_id": "s10_gain_u32",
+            "offset": 9000,
+            "length": 3000,
+            "begin": 2250,
+            "end": 3000
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s10_output",
+            "offset": 18432000,
+            "length": 6144000,
+            "begin": 2250,
+            "end": 3000
+          }
+        ]
+      },
+      "serialization_domain": "synchronous CPU executor",
+      "physical_compatibility": [
+        "cpu"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S10_3",
+        "CPU"
+      ]
+    },
+    {
+      "node_id": "S10_3",
+      "node_type": "FFT_BATCH",
+      "stage": "S10",
+      "batch_index": 3,
+      "range": {
+        "axis": "column",
+        "begin": 2250,
+        "end": 3000
+      },
+      "resource": "FPGA",
+      "backend": "FPGA",
+      "function_number": 160,
+      "function_id": "fft.s10.2048.inverse.6aa",
+      "available": true,
+      "numerical_contract": "fixed-point/layout contract",
+      "acceptance_scope": "mapping/config/ELF-specific; consult accepted execution evidence",
+      "fused_prepare": "gain_per_column_int32_sat16",
+      "buffers": {
+        "inputs": [
+          {
+            "buffer_id": "s9_output",
+            "offset": 18432000,
+            "length": 6144000,
+            "begin": 2250,
+            "end": 3000
+          },
+          {
+            "buffer_id": "s10_gain_u32",
+            "offset": 9000,
+            "length": 3000,
+            "begin": 2250,
+            "end": 3000
+          }
+        ],
+        "outputs": [
+          {
+            "buffer_id": "s10_output",
+            "offset": 18432000,
+            "length": 6144000,
+            "begin": 2250,
+            "end": 3000
+          }
+        ]
+      },
+      "serialization_domain": "static-pl:shared-dma-session",
+      "physical_compatibility": [
+        "static-pl:fft0"
+      ],
+      "physical_rp": null,
+      "timing_profile_key": [
+        "S10_3",
+        "FPGA"
+      ]
+    }
+  ],
+  "mapping_counts": {
+    "M1": {
+      "cpu": 10,
+      "fpga": 20,
+      "assignments": {
+        "S2_0": "FPGA",
+        "S2_1": "FPGA",
+        "S2_2": "FPGA",
+        "S2_3": "FPGA",
+        "S3_0": "FPGA",
+        "S3_1": "FPGA",
+        "S3_2": "FPGA",
+        "S3_3": "FPGA",
+        "S4_global": "CPU",
+        "S5_0": "FPGA",
+        "S5_1": "FPGA",
+        "S5_2": "FPGA",
+        "S5_3": "FPGA",
+        "S6_0": "CPU",
+        "S6_1": "CPU",
+        "S6_2": "CPU",
+        "S6_3": "CPU",
+        "S7_0": "FPGA",
+        "S7_1": "FPGA",
+        "S7_2": "FPGA",
+        "S7_3": "FPGA",
+        "S8_global": "CPU",
+        "S9_0": "CPU",
+        "S9_1": "CPU",
+        "S9_2": "CPU",
+        "S9_3": "CPU",
+        "S10_0": "FPGA",
+        "S10_1": "FPGA",
+        "S10_2": "FPGA",
+        "S10_3": "FPGA"
+      }
+    },
+    "M2": {
+      "cpu": 2,
+      "fpga": 28,
+      "assignments": {
+        "S2_0": "FPGA",
+        "S2_1": "FPGA",
+        "S2_2": "FPGA",
+        "S2_3": "FPGA",
+        "S3_0": "FPGA",
+        "S3_1": "FPGA",
+        "S3_2": "FPGA",
+        "S3_3": "FPGA",
+        "S4_global": "CPU",
+        "S5_0": "FPGA",
+        "S5_1": "FPGA",
+        "S5_2": "FPGA",
+        "S5_3": "FPGA",
+        "S6_0": "FPGA",
+        "S6_1": "FPGA",
+        "S6_2": "FPGA",
+        "S6_3": "FPGA",
+        "S7_0": "FPGA",
+        "S7_1": "FPGA",
+        "S7_2": "FPGA",
+        "S7_3": "FPGA",
+        "S8_global": "CPU",
+        "S9_0": "FPGA",
+        "S9_1": "FPGA",
+        "S9_2": "FPGA",
+        "S9_3": "FPGA",
+        "S10_0": "FPGA",
+        "S10_1": "FPGA",
+        "S10_2": "FPGA",
+        "S10_3": "FPGA"
+      }
+    },
+    "M3": {
+      "cpu": 30,
+      "fpga": 0,
+      "assignments": {
+        "S2_0": "CPU",
+        "S2_1": "CPU",
+        "S2_2": "CPU",
+        "S2_3": "CPU",
+        "S3_0": "CPU",
+        "S3_1": "CPU",
+        "S3_2": "CPU",
+        "S3_3": "CPU",
+        "S4_global": "CPU",
+        "S5_0": "CPU",
+        "S5_1": "CPU",
+        "S5_2": "CPU",
+        "S5_3": "CPU",
+        "S6_0": "CPU",
+        "S6_1": "CPU",
+        "S6_2": "CPU",
+        "S6_3": "CPU",
+        "S7_0": "CPU",
+        "S7_1": "CPU",
+        "S7_2": "CPU",
+        "S7_3": "CPU",
+        "S8_global": "CPU",
+        "S9_0": "CPU",
+        "S9_1": "CPU",
+        "S9_2": "CPU",
+        "S9_3": "CPU",
+        "S10_0": "CPU",
+        "S10_1": "CPU",
+        "S10_2": "CPU",
+        "S10_3": "CPU"
+      }
+    }
+  },
+  "source_authority": {
+    "experimental/csa_typed_dag/src/csa_typed_dag.c": "65888368e1a931f57d4c28e2987051c2aab7bb823031b5941eb1b160f5ae5097",
+    "experimental/csa_typed_dag/include/csa_typed_dag.h": "349ff36440ad66d8c3147d4f178ded93c2eba83e5d54e2c2530b3e54980afc02"
+  }
+}

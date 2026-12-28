@@ -1,0 +1,66 @@
+# Localized DAGTest EO node implementation
+
+Imported from the user's local `/home/fmsh/DAGTest` snapshot on 2026-12-27.
+That directory is not a Git repository. `SOURCE_SHA256SUMS` identifies source
+bytes; `SHA256SUMS` identifies this local snapshot, including SDK dependencies.
+No upstream files were modified. The external project's README and
+`docs/EO_DAG_V2_BOARD_REVIEW.md` describe its own acceptance evidence, not
+acceptance of the new mainline-2 executable.
+
+## Second inference task: soft EO 640x352
+
+This is not another input image for the 640x640 model. Its graph and capabilities
+are copied separately under config/applications/soft_eo. Its full device adapter
+is not imported: soft_eo/main.c requires its original four-PR preamble before
+the NPU Session. That procedure cannot be silently skipped or folded into SUBMIT.
+
+For the real CPU operators only, soft_cpu/src/numeric.c and three headers were
+copied from the RPTest dependencies named in DAGTest soft_eo/SOURCE_ORIGIN.json.
+The actual numeric.c and v2/src/data.c hashes match that frozen origin list.
+soft_cpu/src/quantize.c is exactly data.c lines 11-21 plus the existing header
+include. CMake namespaces its exported numeric/quantization symbols; algorithms
+are unchanged. A local error logger is the only support implementation added.
+soft_cpu/SOURCE_SHA256SUMS records the original complete files. No CMake path
+references RPTest, DAGTest or their build trees. No soft-EO hardware/calibration
+loop, four-PR loader or unused second-model dataset is copied into the runtime.
+
+## Required closure
+
+- `dag/runtime.cpp` exposes synchronous individual-node APIs, ticket ownership,
+  persistent model/buffers, Prepare, CPU/FPGA ImageMake, Join/Transfer, static
+  YOLOv5, CPU Decode and CPU/FPGA NMS. It contains no DAG scheduling loop.
+- `src/main.cpp`, `src/device.hpp`, `src/post.hpp`, `imagemake/main.cpp` supply
+  its original Model/Frame/SDK helpers. A local `HC_EO_NODE_LIBRARY` guard omits
+  the old baseline executable entry. No upstream CLI is called or parsed.
+- `hw/`, `imagemake/{linux,protocol,image_hw}.c` and `dag/{linux,image_hw,nms,
+  nms_hw,io,trace}.c` retain the original MMIO, guarded buffers, cache, mailbox,
+  NPU policy, transport and completion sequence. The root Linux/protocol/trace
+  objects are included through the original specialized translation units.
+- `generated/model.hpp` is the unchanged upstream `build/model.hpp`, not a
+  dependency on its build directory. It fixes YOLO model IDs, scales and anchors.
+- The original DPR loader and main/dpr_main application loops are NOT imported.
+  `dag/resident_only.c` is a local fail-closed DPR stub plus the existing live
+  identity formatting with constant resident generations. No config writes.
+- Link-time wrapping of cache/DMA calls is unchanged. To coexist with the older
+  CSA C modules, local compile definitions namespace only duplicate utility
+  symbols: now_ms, read_num/read_text/write_text, jget/jnum and sha256_fd.
+  No hardware sequence or numerical algorithm is replaced.
+
+## SDK / ABI / distribution
+
+`deps/include`, `deps/a` and `lib` are necessary local copies from the accepted
+EO build, not downloaded or rebuilt versions. They are AArch64 binaries and
+must never be linked into x86_64 host regression.
+
+- Icraft XRT: `3.6.2.0-06264b2(2409111903)`.
+- Icraft XIR: `3.6.2.0-ac71183(2409111903)`.
+- OpenCV headers/static libraries and their codec dependencies come from the
+  same DAGTest `deps` snapshot. Runtime uses the copied Icraft shared libraries
+  and standard AArch64 Linux glibc/libstdc++/pthread/dl dependencies.
+- Deployed `DagDetection` is 40 bytes (u32 row, f32 score, four f64 coordinates).
+  The public task Buffer wraps it in a u64 count plus capacity 25200.
+
+No blanket project/SDK redistribution license was found in the provided
+snapshot. Preserve notices in the included headers; this localization is for
+the owner's thesis environment. Confirm SDK, OpenCV/codec and dataset rights
+before any external redistribution. SHA lists do not grant a license.

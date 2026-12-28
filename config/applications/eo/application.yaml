@@ -1,0 +1,27 @@
+application_id: eo_yolov5s
+contract_version: dagtest-eo-v2
+graph: graph.json
+node_count: 7
+edge_count: 7
+max_active_jobs: 1
+timing: ../sar_eo.conf
+data_root: data/eo
+implementation: src/applications/eo.cpp
+functions:
+  Prepare: 300
+  ImageMake_0: 310
+  ImageMake_1: 310
+  JoinTransfer: 320
+  NPU: 330
+  Decode: 340
+  NMS: 350
+resources:
+  CPU_0: {resource_id: 0, topology_slot: compute_core_0}
+  CPU_1: {resource_id: 1, topology_slot: compute_core_1}
+  RP1: {resource_id: 40, rp_id: 1, function_id: 310, configuration_id: 1}
+  RP0: {resource_id: 41, rp_id: 0, function_id: 350, configuration_id: 1}
+  NPU: {resource_id: 50, static: true, nonpreemptable: true, occupies_Rec: false}
+  Rec: {resource_id: 60, capacity: 1, enabled_in_resident_EO_session: false}
+physical_exclusion_domain: eo.shared-session-dma-cdma-npu
+configuration_policy: resident_only_no_DPR_after_NPU_initialization
+board_validation_status: NOT_RUN_IN_MAINLINE2

@@ -1,0 +1,75 @@
+{
+  "schema": "soft-eo-capabilities-v1",
+  "graph_id": "soft-eo-rptest-640x352-v1",
+  "node_capabilities": [
+    {
+      "node_id": "E0_PREPARE",
+      "resource": "CPU",
+      "status": "PENDING",
+      "node_time_metric": "normal_node_ns"
+    },
+    {
+      "node_id": "E1_IMAGEMake",
+      "resource": "CPU",
+      "status": "PENDING",
+      "node_time_metric": "normal_node_ns"
+    },
+    {
+      "node_id": "E1_IMAGEMake",
+      "resource": "RP1",
+      "status": "PENDING",
+      "node_time_metric": "normal_node_ns"
+    },
+    {
+      "node_id": "E2_NPU",
+      "resource": "NPU",
+      "status": "PENDING",
+      "node_time_metric": "normal_node_ns"
+    },
+    {
+      "node_id": "E3_DECODE",
+      "resource": "CPU",
+      "status": "PENDING",
+      "node_time_metric": "normal_node_ns"
+    },
+    {
+      "node_id": "E4_NMS",
+      "resource": "CPU",
+      "status": "PENDING",
+      "node_time_metric": "normal_node_ns"
+    },
+    {
+      "node_id": "E4_NMS",
+      "resource": "RP0",
+      "status": "PENDING",
+      "node_time_metric": "normal_node_ns"
+    }
+  ],
+  "resources": {
+    "CPU": "synchronous scalar CPU paths",
+    "RP1": "ImageMake; shared AXI DMA/Writer/control exclusive",
+    "RP0": "NMS; shared AXI DMA/control exclusive",
+    "NPU": "static NPU; persistent Session and five Runtime buffers"
+  },
+  "constraints": {
+    "node_calls_serial": true,
+    "DPR_after_NPU_Session_allowed": false,
+    "physical_buffer_free_allowed": false,
+    "DPR_source_target_pairs": [
+      [
+        "imagemake",
+        "imagemake"
+      ],
+      [
+        "nms",
+        "nms"
+      ]
+    ],
+    "DPR_preamble": [
+      "RP0 FFT",
+      "RP1 M2",
+      "RP0 NMS",
+      "RP1 ImageMake"
+    ]
+  }
+}

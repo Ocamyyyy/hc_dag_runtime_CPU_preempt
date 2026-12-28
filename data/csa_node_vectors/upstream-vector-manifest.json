@@ -1,0 +1,104 @@
+{
+  "schema": "csa-typed-dag-frozen-vectors-v1",
+  "created": "2026-12-05",
+  "format": {
+    "sample": "complex signed int16",
+    "packing": "I bits[15:0], Q bits[31:16]",
+    "endianness": "little",
+    "bytes_per_sample": 4
+  },
+  "policy": "Copied or byte-range-extracted from repository snapshots; no expected output was synthesized by this prototype.",
+  "vectors": [
+    {
+      "id": "fft_2048_forward_impulse",
+      "operator": "FFT",
+      "samples": 2048,
+      "configuration": {"stage":"S2","mode_sel":1,"config_tdata":"0x0D550B","scale_schedule":"0x6AA","direction":"forward","order":"natural"},
+      "input": {"path":"fft_2048_forward/input.bin","bytes":8192,"sha256":"49e81a27be2fd1344ef7cea91044ada40db62d1a843e06251aedadb890f331b4","source":"references/fft/vectors/impulse/fft_input.bin"},
+      "expected": null,
+      "expected_status": "MISSING_RAW_OUTPUT",
+      "note": "The local snapshot has board history but no frozen raw output file suitable for a self-contained bit-exact test."
+    },
+    {
+      "id": "fft_4096_forward_s5",
+      "operator": "FFT",
+      "samples": 4096,
+      "configuration": {"stage":"S5","mode_sel":3,"config_tdata":"0x15550C","scale_schedule":"0xAAA","direction":"forward","order":"natural"},
+      "input": {"path":"fft_4096_forward/input.bin","bytes":16384,"sha256":"ce1933ac7fa1b18a2a2eba588d4efeb742e4d7735d59494990470b9f23b7ed34","source":"references/fft_modes/S5/input.bin"},
+      "expected": null,
+      "expected_status": "MISSING_RAW_OUTPUT",
+      "note": "reference.mat is not converted into a fabricated raw C Model output."
+    },
+    {
+      "id": "ifft_2048_s10",
+      "operator": "FFT",
+      "samples": 2048,
+      "configuration": {"stage":"S10","mode_sel":0,"config_tdata":"0x0D540B","scale_schedule":"0x6AA","direction":"inverse","order":"natural"},
+      "input": {"path":"ifft_2048/input.bin","bytes":8192,"sha256":"5e11ce5f95c12e194d86a82cae809e5e52f07c3bb8ffa48a0f5167871cdb7a6d","source":"references/fft_modes/S10/input.bin"},
+      "expected": null,
+      "expected_status": "MISSING_RAW_OUTPUT",
+      "note": "The full historical C Model matrix is not used to invent a new standalone expected vector."
+    },
+    {
+      "id": "ifft_4096_aa9_max_output_rms_gain32",
+      "operator": "FFT",
+      "samples": 4096,
+      "configuration": {"stage":"S7","mode_sel":2,"config_tdata":"0x15520C","scale_schedule":"0xAA9","direction":"inverse","order":"natural"},
+      "input": {"path":"ifft_4096_aa9/input.bin","bytes":16384,"sha256":"473440a0dfe50ad3c71adc46e68a1b193603c05124a2769e9842c4d4071af1bd","source":"archive/historical_references/csa_b5_s7_aa9_reference/max_output_rms_gain32/input.bin"},
+      "expected": {"path":"ifft_4096_aa9/expected.bin","bytes":16384,"sha256":"8695e1bc887c2b7549bc03451df7fcd4372b05769f694bb6986eec72f1e17cad","source":"archive/historical_references/csa_b5_s7_aa9_reference/max_output_rms_gain32/expected_cmodel.bin","kind":"Xilinx FFT v9.1 bit-accurate C Model"},
+      "expected_status": "AVAILABLE_FROZEN"
+    },
+    {
+      "id": "m2_2048_boundary",
+      "operator": "M2",
+      "samples": 2048,
+      "configuration": {"coefficient":"Q1.15","rounding":"round-to-nearest ties-to-even","saturation":"signed-int16"},
+      "input": {"path":"m2_2048_boundary/input.bin","bytes":8192,"sha256":"34133e601d2cc2e59d6d552ea33aff8cd7ca23a8900ac5c864bd339503169dee","source":"references/m2_phase_axis/boundary_values_n2048/m2_input.bin"},
+      "coefficient": {"path":"m2_2048_boundary/coeff.bin","bytes":8192,"sha256":"0fcaaa866192f5f5fbdd6a284d7a95a5a5448ba1b7930ce67e1e3df9d3ead115","source":"references/m2_phase_axis/boundary_values_n2048/m2_coeff.bin"},
+      "expected": {"path":"m2_2048_boundary/expected.bin","bytes":8192,"sha256":"e3f8bc70b646b7e6a969090e14f69e757b5c3312d87e5b16197f7eb50848f0bd","source":"references/m2_phase_axis/boundary_values_n2048/m2_expected.bin","kind":"MATLAB independent integer reference"},
+      "expected_status": "AVAILABLE_FROZEN"
+    },
+    {
+      "id": "m2_4096_s6_row0",
+      "operator": "M2",
+      "samples": 4096,
+      "configuration": {"coefficient":"Q1.15","rounding":"round-to-nearest ties-to-even","saturation":"signed-int16"},
+      "input": {"path":"m2_4096_s6_row0/input.bin","bytes":16384,"sha256":"bfc589fb014c250bce22c12d1259b939a39b82dfc4caece3bebd56ee5a610b25","source":"archive/historical_references/csa_b5_s6_s7_aa9_reference/s6_input_row_major.bin","source_byte_offset":0},
+      "coefficient": {"path":"m2_4096_s6_row0/coeff.bin","bytes":16384,"sha256":"4a0919966eaada6b8d2ba3a1780d4ebdb7ba0ee0f4a2f833034437ab95874695","source":"archive/historical_references/csa_b5_s6_s7_aa9_reference/s6_phase2_q15_row_major.bin","source_byte_offset":0},
+      "expected": {"path":"m2_4096_s6_row0/expected.bin","bytes":16384,"sha256":"9ed529dc44f6706c0d623ca471f714ec1e529b625428c6cc5794472f1ef7cb10","source":"archive/historical_references/csa_b5_s6_s7_aa9_reference/s6_expected_row_major.bin","source_byte_offset":0,"kind":"frozen MATLAB integer M2 reference"},
+      "expected_status": "AVAILABLE_FROZEN"
+    },
+    {
+      "id": "fft_2048_forward_b6_column0",
+      "operator": "FFT",
+      "samples": 2048,
+      "configuration": {"stage":"S2","mode_sel":1,"config_tdata":"0x0D550B","scale_schedule":"0x6AA","direction":"forward","order":"natural"},
+      "input": {"path":"fft_2048_forward_b6_column0/input.bin","bytes":8192,"sha256":"02a9752168f6527964f29643b12d7d826aec7d94a60aeb19965a337a2e100a6f","source":"data/radarsat1/s2_input_column_major.bin","source_frame_index_zero_based":0,"source_full_sha256":"63456507de09d90d0a95f56f4221bbb5ca83e706fcddddde7e8e16ecb3608775"},
+      "expected": null,
+      "expected_status": "BOARD_FULL_SHA_REPORTED_RAW_ARTIFACT_MISSING",
+      "board_verification": {"status":"FPGA_BOARD_VERIFIED_FULL_FILE_SHA_ONLY","reported_full_output_sha256":"7e57c2d6b40d6e7d4f9bbbb043017c90b7db0e1fdb9539d59a23068dbb483984","direct_board_output_artifact_local":false},
+      "note": "No per-frame raw S2 board output exists locally; output was not reconstructed from Gain24 data."
+    },
+    {
+      "id": "fft_4096_forward_b6_row0",
+      "operator": "FFT",
+      "samples": 4096,
+      "configuration": {"stage":"S5","mode_sel":3,"config_tdata":"0x15550C","scale_schedule":"0xAAA","direction":"forward","order":"natural"},
+      "input": {"path":"fft_4096_forward_b6_row0/input.bin","bytes":16384,"sha256":"d82b314150f2c29e45ff70fb083aa53abc154720314a6673dafa3d7c2f60b130","source":"archive/historical_references/csa_b4_gain24_reference/gain24_s4_expected_row_padded.bin","source_frame_index_zero_based":0,"source_full_sha256":"ec0f6c58882355dd65f4c08c33b55fd67b000cf6996189605fca404a11374555"},
+      "expected": {"path":"fft_4096_forward_b6_row0/expected.bin","bytes":16384,"sha256":"bfc589fb014c250bce22c12d1259b939a39b82dfc4caece3bebd56ee5a610b25","source":"archive/historical_references/csa_b5_s6_s7_aa9_reference/s6_input_row_major.bin","source_frame_index_zero_based":0,"source_full_sha256":"7907c6680414cf4fea1be8386bffc6bec3720d118ccf15adee3ec34040b50eb7","kind":"B4 S5 actual copied as the frozen S6 input"},
+      "expected_status": "FPGA_BOARD_VERIFIED_SOURCE",
+      "board_verification": {"status":"FPGA_BOARD_VERIFIED_FULL_FILE_SHA","reported_s4_input_full_sha256":"ec0f6c58882355dd65f4c08c33b55fd67b000cf6996189605fca404a11374555","reported_s5_output_full_sha256":"7907c6680414cf4fea1be8386bffc6bec3720d118ccf15adee3ec34040b50eb7","direct_board_output_copy_preserved_as_s6_input":true}
+    },
+    {
+      "id": "ifft_2048_b6_column0",
+      "operator": "FFT",
+      "samples": 2048,
+      "configuration": {"stage":"S10","mode_sel":0,"config_tdata":"0x0D540B","scale_schedule":"0x6AA","direction":"inverse","order":"natural"},
+      "input": {"path":"ifft_2048_b6_column0/input.bin","bytes":8192,"sha256":"e4c4d48f7ff91afb5ca200c03c00d6cfea38581b0be31ef943c647e0d4ff06ec","source":"archive/historical_references/csa_b6_s8_s10_reference/s10_gain_input_column_major.bin","source_frame_index_zero_based":0,"source_full_sha256":"6446c43acb2b82c0324595a2dfaf5be0740751ff274979e2cb2099a056d61e02"},
+      "expected": {"path":"ifft_2048_b6_column0/expected.bin","bytes":8192,"sha256":"d45234ccebc3989a8306c6eef8700ff757e3d778254f47e5c00e467dd27ee542","source":"archive/historical_references/csa_b6_s8_s10_reference/s10_expected_cmodel_column_major.bin","source_frame_index_zero_based":0,"source_full_sha256":"cd36dd374344efe848f38c50d92e16ce3087516cc8d85ab3f75479410e2cc90d","kind":"Xilinx C Model bytes whose full-file SHA matched the accepted FPGA output"},
+      "expected_status": "FPGA_BOARD_VERIFIED_BY_FULL_SHA_EQUIVALENCE",
+      "board_verification": {"status":"FPGA_BOARD_VERIFIED_FULL_FILE_SHA_EQUIVALENCE","reported_board_output_full_sha256":"cd36dd374344efe848f38c50d92e16ce3087516cc8d85ab3f75479410e2cc90d","direct_board_output_artifact_local":false,"local_expected_origin":"Xilinx C Model frozen file"},
+      "note": "Not represented as a direct board capture; provenance retains both C Model origin and accepted board full-SHA equality."
+    }
+  ]
+}

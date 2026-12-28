@@ -1,0 +1,39 @@
+#pragma once
+#include "backend/execution_registry.h"
+#include "fpga_types.h"
+#include <array>
+
+enum class EoFunction { PREPARE = 300, IMAGE_MAKE = 310, JOIN_TRANSFER = 320,
+                        YOLOV5 = 330, DECODE = 340, NMS = 350 };
+
+struct EoMapping {
+    std::array<int, 2> cpu_resources{{0, 1}};
+    std::array<int, 2> cpu_cores{{1, 2}};
+    std::array<bool, 2> fpga_image{{false, false}};
+    bool fpga_nms{false};
+    int image_resource{40}, nms_resource{41}, npu_resource{50};
+    int64_t period_us{30000000}, deadline_us{30000000}, offset_us{0};
+};
+
+class EoSession {
+public:
+    explicit EoSession(std::string new_output_directory);
+    ~EoSession();
+    bool initialize();
+    void shutdown();
+    bool healthy() const;
+    ExecutionResult execute(const ExecutionRequest& request);
+private:
+    class Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+bool eo_sdk_available();
+bool register_eo_functions(ExecutionRegistry& registry, const EoMapping& mapping,
+                            std::shared_ptr<EoSession> session);
+TaskTemplate build_eo_task(const EoMapping& mapping);
+TaskTemplate build_soft_eo_task(const EoMapping& mapping);
+bool register_soft_eo_cpu_functions(ExecutionRegistry& registry, const EoMapping& mapping);
+std::vector<RpCompatibilityEntry> eo_resident_compatibility(const EoMapping& mapping);
+std::unordered_map<std::string, std::shared_ptr<const ExecutionPayload>>
+    bind_eo_payloads(unsigned image_index);

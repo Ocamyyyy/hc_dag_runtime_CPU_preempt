@@ -1,0 +1,166 @@
+{
+  "schema": "soft-eo-graph-v1",
+  "graph_id": "soft-eo-rptest-640x352-v1",
+  "task": "SOFT_REALTIME_EO",
+  "source": "/home/fmsh/RPTest",
+  "nodes": [
+    {
+      "id": "E0_PREPARE",
+      "operation": "JPEG decode + crop(0,12), stride3 + B/G/R/0 LE16 pack",
+      "input": {
+        "shape": [
+          1080,
+          1920,
+          3
+        ],
+        "encoded_bytes": 552730
+      },
+      "output": {
+        "shape": [
+          352,
+          640,
+          4
+        ],
+        "dtype": "int16_le",
+        "bytes": 1802240
+      },
+      "resources": [
+        "CPU"
+      ]
+    },
+    {
+      "id": "E1_IMAGEMake",
+      "operation": "original signed16 mean/Q10 -> signed8 NCHWc4",
+      "input": {
+        "bytes": 1802240
+      },
+      "output": {
+        "shape": [
+          1,
+          1,
+          352,
+          640,
+          4
+        ],
+        "dtype": "int8",
+        "bytes": 901120
+      },
+      "resources": [
+        "CPU",
+        "RP1"
+      ]
+    },
+    {
+      "id": "E2_NPU",
+      "operation": "original Icraft 3.6.2 BUYI model resident inference + INPUT transfer/readback + three head snapshots",
+      "input": {
+        "bytes": 901120
+      },
+      "output": {
+        "layout": "NCHWc32",
+        "bytes": [
+          1351680,
+          337920,
+          84480
+        ],
+        "head_spatial": [
+          [
+            44,
+            80
+          ],
+          [
+            22,
+            40
+          ],
+          [
+            11,
+            20
+          ]
+        ],
+        "padded_channels": 384
+      },
+      "resources": [
+        "NPU"
+      ]
+    },
+    {
+      "id": "E3_DECODE",
+      "operation": "original dequantize, YOLO anchors, confidence filter, stable descending score/index sort, integer box conversion",
+      "input": {
+        "bytes": 1774080
+      },
+      "output": {
+        "max_candidates": 8192,
+        "scene_A_candidates": 121,
+        "cpu_box_bytes": 10,
+        "wire_box_bytes": 12
+      },
+      "resources": [
+        "CPU"
+      ]
+    },
+    {
+      "id": "E4_NMS",
+      "operation": "class-aware integer Q15 suppression and retained detections",
+      "input": {
+        "candidates": "1..8192",
+        "wire_bytes": "24+12*n",
+        "scene_A_wire_bytes": 1476
+      },
+      "output": {
+        "mask_wire_bytes": "32+4*ceil(n/32)",
+        "scene_A_mask_wire_bytes": 48,
+        "scene_A_kept": 10
+      },
+      "resources": [
+        "CPU",
+        "RP0"
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "source": "E0_PREPARE",
+      "target": "E1_IMAGEMake"
+    },
+    {
+      "source": "E1_IMAGEMake",
+      "target": "E2_NPU"
+    },
+    {
+      "source": "E2_NPU",
+      "target": "E3_DECODE"
+    },
+    {
+      "source": "E3_DECODE",
+      "target": "E4_NMS"
+    }
+  ],
+  "parameters": {
+    "input_width": 640,
+    "input_height": 352,
+    "classes": 80,
+    "confidence": 0.25,
+    "iou": 0.5,
+    "iou_q15": 16384,
+    "class_agnostic": false,
+    "sort": "descending score; tie original_index ascending",
+    "mean_s16": [
+      128,
+      128,
+      128,
+      0
+    ],
+    "scale_q10": [
+      1016,
+      1016,
+      1016,
+      0
+    ],
+    "pad": 0
+  },
+  "semantics": {
+    "NMS": "inter > ((union*16384)>>15); half-open clipped integer boxes; n0 hardware request forbidden",
+    "golden": "RPTest original independent scene A heads, not 640x640 EO"
+  }
+}

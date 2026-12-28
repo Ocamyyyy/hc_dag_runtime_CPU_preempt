@@ -6,6 +6,8 @@
 #include <errno.h>
 #include <string.h>
 #define SYS "/sys/class/u-dma-buf/udmabuf0/"
+static int sync_logging=1;
+int ubuf_set_sync_logging(int enabled){int old=sync_logging;sync_logging=!!enabled;return old;}
 int ubuf_info(struct ubuf *u){
  memset(u,0,sizeof *u);u->fd=-1;
  if(read_num(SYS "phys_addr",&u->phys)||read_num(SYS "size",&u->size)||read_num(SYS "sync_mode",&u->mode))return fail("cannot read udmabuf phys_addr/size/sync_mode: %s",strerror(errno));
@@ -30,7 +32,9 @@ int ubuf_sync(uint64_t off,uint64_t len,int direction,int cpu){
  snprintf(b,sizeof b,"%llu",(unsigned long long)len);if(write_text(SYS "sync_size",b))return -1;
  snprintf(b,sizeof b,"%d",direction);if(write_text(SYS "sync_direction",b))return -1;
  if(write_text(cpu?SYS "sync_for_cpu":SYS "sync_for_device","1"))return -1;
- logmsg("sync %s offset=%llu size=%llu direction=%d\n",cpu?"CPU":"device",(unsigned long long)off,(unsigned long long)len,direction);return 0;
+ if(sync_logging)
+  logmsg("sync %s offset=%llu size=%llu direction=%d\n",cpu?"CPU":"device",(unsigned long long)off,(unsigned long long)len,direction);
+ return 0;
 }
 void ubuf_close(struct ubuf *u){if(u->map)munmap(u->map,u->mapped);if(u->fd>=0)close(u->fd);}
 
@@ -47,4 +51,15 @@ void ubuf_zero_frame(void *dst){
 void ubuf_read_frame(unsigned char *dst,const void *src){
  const volatile uint32_t *s=src;
  for(unsigned i=0;i<FRAME/4;i++){uint32_t word=s[i];memcpy(dst+4*i,&word,4);}
+}
+
+/* Variable packets for M2, using the same aligned scalar-access policy. */
+void ubuf_write_bytes(void *dst,const unsigned char *src,size_t bytes){
+ volatile uint32_t *d=dst;
+ for(size_t i=0;i<bytes/4;i++){uint32_t word;memcpy(&word,src+i*4,4);d[i]=word;}
+}
+void ubuf_zero_bytes(void *dst,size_t bytes){volatile uint32_t *d=dst;for(size_t i=0;i<bytes/4;i++)d[i]=0;}
+void ubuf_read_bytes(unsigned char *dst,const void *src,size_t bytes){
+ const volatile uint32_t *s=src;
+ for(size_t i=0;i<bytes/4;i++){uint32_t word=s[i];memcpy(dst+i*4,&word,4);}
 }

@@ -1,0 +1,23 @@
+{
+  "schema": "hc-eo-resident-catalog-v1",
+  "profile": "try9_B/D_native",
+  "automatic_configuration_allowed": false,
+  "entries": [
+    {
+      "resource_id": 40,
+      "rp_id": 1,
+      "function_id": 310,
+      "configuration_id": 1,
+      "firmware_basename": "rp1_inst_rp1_imagemake_partial.bin",
+      "sha256": "268bc04edc623aef6a44c1899d5ce9a0ec669ae39eb363fcdde6a523f23c5bb5"
+    },
+    {
+      "resource_id": 41,
+      "rp_id": 0,
+      "function_id": 350,
+      "configuration_id": 1,
+      "firmware_basename": "rp0_inst_rm_nms_partial.bin",
+      "sha256": "b07d25c2d228b1743687c6f68fb8dd53c62610841c51b433038c7ec239a3c3ed"
+    }
+  ]
+}

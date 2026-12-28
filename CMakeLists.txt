@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.13)
 
 project(hc_dag_runtime LANGUAGES C CXX)
 
@@ -15,16 +15,60 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 find_package(Threads REQUIRED)
+option(HC_BUILD_EO_DEVICE "Build localized AArch64 EO/Icraft hardware adapter" OFF)
+if(HC_BUILD_EO_DEVICE)
+    if(NOT CMAKE_CXX_COMPILER MATCHES "aarch64")
+        message(FATAL_ERROR "Localized EO SDK is AArch64 only; never link it into a host build")
+    endif()
+    set(EO_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/vendor/dagtest)
+    file(GLOB EO_HW_SOURCES ${EO_ROOT}/hw/*.c)
+    list(REMOVE_ITEM EO_HW_SOURCES ${EO_ROOT}/hw/linux_w3.c
+        ${EO_ROOT}/hw/protocol.c ${EO_ROOT}/hw/trace.c)
+    add_library(eo_native_nodes STATIC ${EO_HW_SOURCES}
+        ${EO_ROOT}/imagemake/protocol.c ${EO_ROOT}/dag/linux.c
+        ${EO_ROOT}/dag/image_hw.c ${EO_ROOT}/dag/runtime.cpp
+        ${EO_ROOT}/dag/nms.c ${EO_ROOT}/dag/nms_hw.c
+        ${EO_ROOT}/dag/io.c ${EO_ROOT}/dag/trace.c ${EO_ROOT}/dag/resident_only.c)
+    set_target_properties(eo_native_nodes PROPERTIES C_EXTENSIONS YES CXX_EXTENSIONS YES)
+    target_compile_definitions(eo_native_nodes PRIVATE
+        RPTEST_FLEX_DMA_POOL=1 _FILE_OFFSET_BITS=64 HC_EO_NODE_LIBRARY=1
+        now_ms=eo_native_now_ms read_num=eo_native_read_num
+        read_text=eo_native_read_text write_text=eo_native_write_text
+        jget=eo_native_jget jnum=eo_native_jnum sha256_fd=eo_native_sha256_fd)
+    target_compile_options(eo_native_nodes PRIVATE -ffunction-sections -fdata-sections)
+    target_include_directories(eo_native_nodes PRIVATE ${EO_ROOT}/hw ${EO_ROOT}/dag
+        ${EO_ROOT}/imagemake ${EO_ROOT}/generated)
+    target_include_directories(eo_native_nodes SYSTEM PRIVATE ${EO_ROOT}/deps/include)
+    file(GLOB EO_OPENCV_ARCHIVES ${EO_ROOT}/deps/a/*.a)
+    target_link_libraries(eo_native_nodes PUBLIC
+        ${EO_ROOT}/lib/libicraft_xir.so ${EO_ROOT}/lib/libicraft_xrt.so
+        ${EO_ROOT}/lib/libicraft_buyibackend.so ${EO_ROOT}/lib/libicraft_utils.so
+        ${EO_ROOT}/lib/libicraft_ir.so ${EO_ROOT}/lib/libicraft_hostbackend.so
+        -Wl,--start-group ${EO_OPENCV_ARCHIVES} -Wl,--end-group dl Threads::Threads rt)
+    target_link_options(eo_native_nodes INTERFACE -Wl,--gc-sections
+        -Wl,--wrap=cache_sync,--wrap=dma_submit,--wrap=dma_wait
+        "-Wl,-rpath-link,${EO_ROOT}/lib")
+    add_executable(eo_cpu_adapter_check EXCLUDE_FROM_ALL validation/host/eo_cpu_adapter_check.cpp)
+    target_include_directories(eo_cpu_adapter_check PRIVATE ${EO_ROOT}/dag)
+    target_link_libraries(eo_cpu_adapter_check PRIVATE eo_native_nodes)
+endif()
 
 add_library(task_model_layer
-    src/task_model.cpp
+    src/model/task_model.cpp
 )
 target_include_directories(task_model_layer PUBLIC include)
 
 add_library(execution_backend
-    src/mock_backend.cpp
-    src/rp_state_manager.cpp
-    src/fake_fpga_device_driver.cpp
+    src/backend/cpu_topology.cpp
+    src/backend/npu_backend.cpp
+    src/backend/mock_backend.cpp
+    src/backend/rp_state_manager.cpp
+    src/backend/execution_payload.cpp
+    src/backend/execution_registry.cpp
+    src/backend/cpu_worker.cpp
+    src/backend/cpu_backend.cpp
+    src/device/fake_fpga_device_driver.cpp
+    src/device/fpga_session_guard.c
     src/device/linux_fpga_manager_driver.cpp
     src/device/sar_fft_device_driver.cpp
     src/device/ffttest_hardware_executor.cpp
@@ -32,28 +76,76 @@ add_library(execution_backend
     vendor/ffttest/src/dma_mmio.c
     vendor/ffttest/src/udmabuf.c
     vendor/ffttest/src/gpio_ctrl.c
-    src/fpga_backend.cpp
+    vendor/ffttest/src/csa_2d_hw.c
+    vendor/ffttest/src/fft_modes.c
+    vendor/ffttest/src/fft_m2.c
+    vendor/ffttest/src/m2.c
+    vendor/ffttest/src/m2_gpio.c
+    vendor/ffttest/src/axis_switch.c
+    vendor/ffttest/src/batch_json.c
+    vendor/ffttest/src/sha256.c
+    src/backend/fpga_backend.cpp
 )
 target_include_directories(execution_backend
     PUBLIC include
     PRIVATE vendor/ffttest/include)
 target_link_libraries(execution_backend PUBLIC Threads::Threads)
 
+add_library(scheduling_layer src/scheduling/scheduler.cpp)
+target_include_directories(scheduling_layer PUBLIC include)
+target_link_libraries(scheduling_layer PUBLIC task_model_layer Threads::Threads)
+
 add_library(runtime_layer
-    src/runtime_manager.cpp
-    src/scheduler.cpp
-    src/dispatcher.cpp
+    src/runtime/runtime_manager.cpp
+    src/runtime/dispatcher.cpp
 )
 target_include_directories(runtime_layer PUBLIC include)
 target_link_libraries(runtime_layer
-    PUBLIC execution_backend task_model_layer Threads::Threads)
+    PUBLIC execution_backend scheduling_layer task_model_layer Threads::Threads)
+
+add_library(csa_cpu_operators
+    vendor/csa/src/csa_typed_dag.c
+    vendor/csa/src/csa_cpu_fft.c
+    vendor/csa/src/csa_kiss_fft.c
+    vendor/csa/src/csa_cpu_m2.c
+    vendor/csa/src/csa_cpu_gain.c
+    vendor/csa/src/csa_gain16.c
+    vendor/csa/src/csa_layout_core.c)
+target_include_directories(csa_cpu_operators PUBLIC vendor/csa/include PRIVATE vendor/ffttest/include)
+target_link_libraries(csa_cpu_operators PUBLIC m)
+
+add_library(csa_fpga_adapter
+    vendor/csa/src/csa_fpga_backend.c
+    vendor/csa/src/csa_fpga_formal_bridge.c
+    src/device/csa_fpga_device_driver.cpp)
+target_include_directories(csa_fpga_adapter PUBLIC include
+    PRIVATE vendor/csa/include vendor/ffttest/include)
+target_link_libraries(csa_fpga_adapter PUBLIC execution_backend csa_cpu_operators)
+
+add_library(soft_eo_cpu_operators STATIC vendor/dagtest/soft_cpu/src/numeric.c
+    vendor/dagtest/soft_cpu/src/quantize.c vendor/dagtest/soft_cpu/src/error.c)
+target_include_directories(soft_eo_cpu_operators PRIVATE vendor/dagtest/soft_cpu/include)
+target_compile_definitions(soft_eo_cpu_operators PRIVATE errorf=soft_numeric_errorf
+    b1_decode=soft_b1_decode b1_nms_oracle=soft_b1_nms_oracle
+    imagemake_quantize=soft_imagemake_quantize b1_le32=soft_b1_le32 b1_put32=soft_b1_put32
+    b1_nms_encode=soft_b1_nms_encode b1_nms_validate=soft_b1_nms_validate
+    b1_cdma_range=soft_b1_cdma_range b1_cdma_status=soft_b1_cdma_status)
+target_link_libraries(soft_eo_cpu_operators PUBLIC m)
 
 add_library(satellite_applications
     src/applications/radarsat1_fft.cpp
+    src/applications/csa.cpp
+    src/applications/eo.cpp
+    src/device/eo_device_driver.cpp
 )
-target_include_directories(satellite_applications PUBLIC include)
+target_include_directories(satellite_applications PUBLIC include PRIVATE vendor/dagtest/soft_cpu/include)
 target_link_libraries(satellite_applications
-    PUBLIC task_model_layer execution_backend)
+    PUBLIC task_model_layer execution_backend csa_cpu_operators csa_fpga_adapter soft_eo_cpu_operators)
+if(HC_BUILD_EO_DEVICE)
+    target_compile_definitions(satellite_applications PRIVATE HC_HAS_EO_SDK=1)
+    target_include_directories(satellite_applications PRIVATE ${EO_ROOT}/dag)
+    target_link_libraries(satellite_applications PUBLIC eo_native_nodes)
+endif()
 
 add_executable(fpga_backend_board_test
     test/fpga_backend_board_test.cpp
@@ -65,3 +157,39 @@ add_executable(sar_fft_runtime_board_test
 )
 target_link_libraries(sar_fft_runtime_board_test
     PRIVATE runtime_layer satellite_applications)
+
+add_executable(csa_fpga_node_board_test test/csa_fpga_node_board_test.cpp)
+target_link_libraries(csa_fpga_node_board_test PRIVATE satellite_applications)
+add_executable(sar_eo_runtime_board_test test/sar_eo_runtime_board_test.cpp)
+target_link_libraries(sar_eo_runtime_board_test PRIVATE runtime_layer satellite_applications)
+if(HC_BUILD_EO_DEVICE)
+    set_target_properties(sar_eo_runtime_board_test PROPERTIES
+        BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN/../lib")
+    target_link_options(sar_eo_runtime_board_test PRIVATE -Wl,--disable-new-dtags)
+    install(TARGETS sar_eo_runtime_board_test RUNTIME DESTINATION bin)
+    install(DIRECTORY vendor/dagtest/lib/ DESTINATION lib FILES_MATCHING PATTERN "*.so*")
+    install(DIRECTORY data/eo data/sar DESTINATION data)
+    install(DIRECTORY config/ DESTINATION config)
+    install(FILES docs/sar_eo_runtime.md DESTINATION . RENAME README.md)
+endif()
+
+option(HC_BUILD_HOST_TESTS "Build isolated software-only regression tests" OFF)
+if(HC_BUILD_HOST_TESTS)
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64" OR CMAKE_CXX_COMPILER MATCHES "aarch64")
+        message(FATAL_ERROR "Configure host regression separately under build/host with native compilers")
+    endif()
+    enable_testing()
+    add_executable(execution_foundation_test validation/host/execution_foundation_test.cpp)
+    target_link_libraries(execution_foundation_test PRIVATE runtime_layer)
+    add_test(NAME execution_foundation COMMAND execution_foundation_test)
+    add_executable(csa_cpu_adapter_test validation/host/csa_cpu_adapter_test.cpp)
+    target_link_libraries(csa_cpu_adapter_test PRIVATE runtime_layer satellite_applications)
+    add_test(NAME csa_cpu_adapter COMMAND csa_cpu_adapter_test)
+    add_executable(csa_fpga_adapter_test validation/host/csa_fpga_adapter_test.cpp)
+    target_include_directories(csa_fpga_adapter_test PRIVATE vendor/csa/include vendor/ffttest/include)
+    target_link_libraries(csa_fpga_adapter_test PRIVATE runtime_layer satellite_applications)
+    add_test(NAME csa_fpga_adapter COMMAND csa_fpga_adapter_test)
+    add_executable(sar_eo_runtime_test validation/host/sar_eo_runtime_test.cpp)
+    target_link_libraries(sar_eo_runtime_test PRIVATE runtime_layer satellite_applications)
+    add_test(NAME sar_eo_runtime COMMAND sar_eo_runtime_test ${CMAKE_CURRENT_SOURCE_DIR})
+endif()

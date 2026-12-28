@@ -1,4 +1,6 @@
 #include "device/linux_fpga_manager_driver.h"
+#include "device/fpga_session_guard.h"
+#include "runtime/cpu_topology.h"
 
 #include <cerrno>
 #include <chrono>
@@ -13,9 +15,12 @@
 #include <thread>
 #include <unordered_set>
 #include <utility>
+#include <iostream>
+#include <stdexcept>
 #include <unistd.h>
 
 namespace {
+thread_local const void* current_configuration_driver = nullptr;
 
 int64_t monotonic_time_us() {
     using namespace std::chrono;
@@ -87,7 +92,7 @@ public:
           paths(std::move(configured_paths)) {}
 
     bool initialize() {
-        std::lock_guard<std::mutex> lock(mutex);
+        std::unique_lock<std::mutex> lock(mutex);
         if (closed) return false;
         if (initialized) return true;
         if (!validate_configuration()) return false;
@@ -95,6 +100,13 @@ public:
         try {
             worker = std::thread([this] { worker_loop(); });
         } catch (...) {
+            return false;
+        }
+        condition.wait(lock, [this] { return worker_ready; });
+        if (affinity_error) {
+            closed = true;
+            lock.unlock();
+            worker.join();
             return false;
         }
         initialized = true;
@@ -113,10 +125,12 @@ public:
         std::lock_guard<std::mutex> lock(mutex);
         if (!initialized || closing || closed) return false;
         const FpgaFirmwareMapping* mapping = find_mapping(request);
-        if (!mapping) return false;
+        if (!mapping || identities.count(request.configuration_request_id) || ffttest_session_claim()) return false;
+        auto session_lease = std::shared_ptr<void>(this, [](void*) { ffttest_session_release(); });
+        identities.insert(request.configuration_request_id);
         pending.push_back(
             {std::move(request), mapping->firmware_basename,
-             std::move(callback)});
+             std::move(callback), std::move(session_lease)});
         condition.notify_one();
         return true;
     }
@@ -128,6 +142,9 @@ public:
     bool reset_rp(int, int) { return false; }
 
     void shutdown() {
+        if (current_configuration_driver == this)
+            throw std::logic_error("FPGA Manager shutdown requires a control thread");
+        std::lock_guard<std::mutex> join(join_mutex);
         {
             std::lock_guard<std::mutex> lock(mutex);
             if (closed) return;
@@ -147,6 +164,7 @@ private:
         ReconfigurationRequest request;
         std::string firmware_basename;
         CompletionCallback callback;
+        std::shared_ptr<void> session_lease;
     };
 
     bool validate_configuration() const {
@@ -239,6 +257,19 @@ private:
     }
 
     void worker_loop() {
+        current_configuration_driver = this;
+        CpuBinding binding;
+        if (paths.device_cpu_core >= 0) binding = bind_current_thread(paths.device_cpu_core);
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            affinity_error = binding.error;
+            worker_ready = true;
+        }
+        condition.notify_all();
+        if (paths.device_cpu_core >= 0)
+            std::cout << "[FpgaManager] target_core=" << binding.target << " actual_core=" << binding.actual
+                      << " affinity_error=" << binding.error << '\n';
+        if (binding.error) { current_configuration_driver = nullptr; return; }
         for (;;) {
             PendingConfiguration operation;
             {
@@ -246,14 +277,30 @@ private:
                 condition.wait(lock,
                                [&] { return closing || !pending.empty(); });
                 if (pending.empty()) {
-                    if (closing) return;
+                    if (closing) { current_configuration_driver = nullptr; return; }
                     continue;
                 }
                 operation = std::move(pending.front());
                 pending.pop_front();
             }
 
-            FpgaDriverResult result = perform_configuration(operation);
+            FpgaDriverResult result;
+            const auto started = monotonic_time_us();
+            try { result = perform_configuration(operation); }
+            catch (const std::exception& error) {
+                result.error_code = static_cast<int>(LinuxFpgaManagerErrorCode::IO_EXCEPTION);
+                result.error_message = error.what();
+                result.start_time_us = started;
+                result.end_time_us = monotonic_time_us();
+            } catch (...) {
+                result.error_code = static_cast<int>(LinuxFpgaManagerErrorCode::IO_EXCEPTION);
+                result.error_message = "unexpected FPGA Manager I/O exception";
+                result.start_time_us = started;
+                result.end_time_us = monotonic_time_us();
+            }
+            if (!result.success && result.error_code != static_cast<int>(LinuxFpgaManagerErrorCode::FIRMWARE_NOT_FOUND))
+                ffttest_session_quarantine();
+            operation.session_lease.reset();
             try {
                 operation.callback(std::move(result));
             } catch (...) {
@@ -264,9 +311,13 @@ private:
     std::vector<FpgaFirmwareMapping> firmware_mappings;
     LinuxFpgaManagerPaths paths;
     mutable std::mutex mutex;
+    std::mutex join_mutex;
     std::condition_variable condition;
     std::deque<PendingConfiguration> pending;
     std::thread worker;
+    std::unordered_set<uint64_t> identities;
+    bool worker_ready{false};
+    int affinity_error{0};
     bool initialized{false};
     bool closing{false};
     bool closed{false};
@@ -297,3 +348,4 @@ bool LinuxFpgaManagerDriver::reset_rp(int resource_id, int rp_id) {
 }
 
 void LinuxFpgaManagerDriver::shutdown() { impl_->shutdown(); }
+bool LinuxFpgaManagerDriver::is_callback_thread() const { return current_configuration_driver == impl_.get(); }

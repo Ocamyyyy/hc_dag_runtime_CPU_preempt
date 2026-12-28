@@ -8,6 +8,7 @@ extern "C" {
 }
 
 #include <chrono>
+#include <atomic>
 #include <climits>
 #include <cstring>
 #include <memory>
@@ -43,7 +44,6 @@ public:
 #ifndef __aarch64__
         return false;
 #else
-        stopped = 0;
         struct json contract_json;
         struct json manifest_json;
         if (load_json(options.contract_path.c_str(), &contract_json) ||
@@ -53,6 +53,9 @@ public:
             cleanup(false);
             return false;
         }
+        if (ffttest_session_claim()) return false;
+        session_claimed = true;
+        stopped = 0;
         if (dma_unbound() || ubuf_info(&buffer)) {
             cleanup(false);
             return false;
@@ -155,7 +158,7 @@ public:
         return result;
     }
 
-    void request_stop() override { stopped = 1; }
+    void request_stop() override { if (session_claimed.load()) stopped = 1; }
 
     void shutdown() override {
         std::lock_guard<std::mutex> lock(mutex);
@@ -173,6 +176,7 @@ private:
                 ubuf_sync(output_offset, FRAME, 0, 1);
                 device_owned = false;
             } else if (!safe) {
+                ffttest_session_quarantine();
                 result.error_message += "; DMA buffer must be quarantined";
             }
         }
@@ -180,11 +184,13 @@ private:
 
     void cleanup(bool abort_dma) {
         if (abort_dma && dma_opened && dma_touched) {
-            dma_abort(&dma, options.timeout_ms);
+            if (dma_abort(&dma, options.timeout_ms)) ffttest_session_quarantine();
         }
         if (gpio_acquired) gpio_release(&gpio);
         if (dma_opened) dma_close(&dma);
         if (buffer_open) ubuf_close(&buffer);
+        if (session_claimed) ffttest_session_release();
+        session_claimed = false;
         gpio_acquired = false;
         dma_opened = false;
         buffer_open = false;
@@ -199,6 +205,7 @@ private:
     struct gpio gpio{};
     uint64_t output_offset{0};
     bool buffer_open{false};
+    std::atomic<bool> session_claimed{false};
     bool gpio_acquired{false};
     bool dma_opened{false};
     bool dma_touched{false};

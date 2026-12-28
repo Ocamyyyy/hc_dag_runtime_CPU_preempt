@@ -144,6 +144,36 @@ int fft_configure(struct gpio *g,const struct contract *c,unsigned timeout){
  logmsg("FFT configured mode_sel=%u; fresh done observed, req=0; done remains sticky high\n",c->mode);
  return 0;
 }
+int fft_configure_csa(struct gpio *g,const struct contract *c,unsigned timeout){
+ /* Reconfigurable RTL handshake:
+  *   mode stable, req=1 -> observe this request's done=0;
+  *   req=0 -> observe this request's new done=1.
+  * Keep req asserted while waiting for low.  The setup delay after assertion
+  * prevents an already-low first-use baseline from being sampled before RTL
+  * has had an opportunity to accept the request. */
+ if(stopped)return fail("configuration interrupted before request");
+ g->mode=c->mode;
+ if(setout(g,c->mode,0))return -1;
+ gpio_delay(g,c->setup);
+ int initial=getdone(g);
+ logmsg("GPIO config baseline: mode_sel=%u req=0 done=%d\n",c->mode,initial);
+ if(initial<0)return fail("GPIO config_done read failed");
+ if(g->configured&&initial!=1)return fail("previous FFT configuration completion is not high before reconfiguration");
+ if(stopped)return fail("configuration interrupted before request assertion");
+ if(setout(g,c->mode,1))return -1;
+ gpio_delay(g,c->setup);
+ logmsg("GPIO config request asserted; waiting done=0 while req remains high\n");
+ int low=waitdone(g,0,timeout);
+ int lower=setout(g,c->mode,0);
+ if(low||lower)return -1;
+ logmsg("GPIO config request released after done=0; waiting new done=1\n");
+ if(waitdone(g,1,timeout))return -1;
+ /* Keep the accepted configuration separated from frame data. */
+ gpio_delay(g,c->setup);
+ g->configured=1;
+ logmsg("FFT configured mode_sel=%u; observed done 0->1 with req high->low\n",c->mode);
+ return 0;
+}
 void gpio_release(struct gpio *g){
  if(g->out>=0){
   struct gpiohandle_data v={{g->mode&1,(g->mode>>1)&1,0}};

@@ -1,0 +1,126 @@
+#include "backend/execution_payload.h"
+#include <algorithm>
+#include <cerrno>
+#include <cstring>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+BufferStorage::~BufferStorage() { if (descriptor_ >= 0) ::close(descriptor_); }
+
+std::shared_ptr<BufferStorage> BufferStorage::from_file(int descriptor) {
+    struct stat info{};
+    if (::fstat(descriptor, &info) || !S_ISREG(info.st_mode) || info.st_size < 0) return {};
+    const int copy = ::fcntl(descriptor, F_DUPFD_CLOEXEC, 0);
+    if (copy < 0) return {};
+    auto buffer = std::make_shared<BufferStorage>(0);
+    buffer->descriptor_ = copy;
+    buffer->file_size_ = static_cast<uint64_t>(info.st_size);
+    return buffer;
+}
+
+uint64_t BufferStorage::capacity() const { return descriptor_ < 0 ? bytes.size() : file_size_; }
+
+bool BufferStorage::read(uint64_t offset, void* output, std::size_t size) const {
+    if (offset > capacity() || size > capacity() - offset) return false;
+    if (descriptor_ < 0) { std::memcpy(output, bytes.data() + offset, size); return true; }
+    std::size_t completed = 0;
+    while (completed < size) {
+        const auto count = ::pread(descriptor_, static_cast<uint8_t*>(output) + completed,
+                                   size - completed, static_cast<off_t>(offset + completed));
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) return false;
+        completed += static_cast<std::size_t>(count);
+    }
+    return true;
+}
+
+bool BufferStorage::write(uint64_t offset, const void* input, std::size_t size) {
+    if (offset > capacity() || size > capacity() - offset) return false;
+    if (descriptor_ < 0) { std::memcpy(bytes.data() + offset, input, size); return true; }
+    std::size_t completed = 0;
+    while (completed < size) {
+        const auto count = ::pwrite(descriptor_, static_cast<const uint8_t*>(input) + completed,
+                                    size - completed, static_cast<off_t>(offset + completed));
+        if (count < 0 && errno == EINTR) continue;
+        if (count <= 0) return false;
+        completed += static_cast<std::size_t>(count);
+    }
+    return true;
+}
+
+SubmitStatus BufferLease::acquire(const InvocationPayload& payload) {
+    if (!storage_.empty()) return SubmitStatus::INVALID_REQUEST;
+    std::vector<std::shared_ptr<BufferStorage>> buffers;
+    for (const auto* views : {&payload.inputs, &payload.outputs}) {
+        for (const auto& view : *views) {
+            if (!view.storage) return SubmitStatus::INVALID_REQUEST;
+            buffers.push_back(view.storage);
+        }
+    }
+    std::sort(buffers.begin(), buffers.end(),
+              std::owner_less<std::shared_ptr<BufferStorage>>{});
+    buffers.erase(std::unique(buffers.begin(), buffers.end()), buffers.end());
+    std::vector<std::unique_lock<std::mutex>> locks;
+    for (const auto& buffer : buffers) locks.emplace_back(buffer->mutex);
+    for (const auto& buffer : buffers) {
+        if (buffer->leased) return SubmitStatus::RESOURCE_BUSY;
+        if (buffer->validity == BufferValidity::QUARANTINED)
+            return SubmitStatus::INVALID_REQUEST;
+    }
+    for (const auto& view : payload.inputs) {
+        const bool partial_valid = std::any_of(view.storage->valid_ranges.begin(),
+            view.storage->valid_ranges.end(), [&](const auto& range) {
+                return range.first <= view.offset && range.second >= view.offset + view.length;
+            });
+        if (view.storage->validity != BufferValidity::VALID && !partial_valid)
+            return SubmitStatus::INVALID_REQUEST;
+    }
+    storage_ = std::move(buffers);
+    outputs_ = payload.outputs;
+    for (const auto& buffer : storage_) buffer->leased = true;
+    return SubmitStatus::ACCEPTED;
+}
+
+void BufferLease::finish(bool success, bool quarantine) {
+    for (const auto& buffer : storage_) {
+        std::lock_guard<std::mutex> lock(buffer->mutex);
+        if (quarantine) buffer->validity = BufferValidity::QUARANTINED;
+        else {
+            bool is_output = false;
+            for (const auto& view : outputs_) {
+                if (view.storage != buffer) continue;
+                is_output = true;
+                if (success) buffer->valid_ranges.emplace_back(view.offset, view.offset + view.length);
+            }
+            if (is_output && !success) {
+                buffer->validity = BufferValidity::INVALID;
+                buffer->valid_ranges.clear();
+            } else if (is_output) {
+                std::sort(buffer->valid_ranges.begin(), buffer->valid_ranges.end());
+                std::vector<std::pair<uint64_t,uint64_t>> merged;
+                for (const auto& range : buffer->valid_ranges) {
+                    if (merged.empty() || merged.back().second < range.first) merged.push_back(range);
+                    else merged.back().second = std::max(merged.back().second, range.second);
+                }
+                buffer->valid_ranges = std::move(merged);
+                if (buffer->valid_ranges.size() == 1 && buffer->valid_ranges[0].first == 0 &&
+                    buffer->valid_ranges[0].second == buffer->capacity()) buffer->validity = BufferValidity::VALID;
+            }
+        }
+        buffer->leased = false;
+    }
+    storage_.clear();
+    outputs_.clear();
+}
+
+void BufferLease::abandon() {
+    for (const auto& buffer : storage_) {
+        std::lock_guard<std::mutex> lock(buffer->mutex);
+        buffer->leased = false;
+    }
+    storage_.clear();
+    outputs_.clear();
+}
+
+BufferLease::~BufferLease() { abandon(); }

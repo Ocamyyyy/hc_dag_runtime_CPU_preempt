@@ -98,6 +98,7 @@ public:
     }
 
     void shutdown() {
+        std::lock_guard<std::mutex> shutdown_lock(shutdown_mutex);
         {
             std::lock_guard<std::mutex> lock(mutex);
             if (closed) return;
@@ -116,6 +117,7 @@ public:
 private:
     std::shared_ptr<ISarFftHardwareExecutor> executor;
     std::mutex mutex;
+    std::mutex shutdown_mutex;
     std::thread worker;
     bool initialized{false};
     bool busy{false};

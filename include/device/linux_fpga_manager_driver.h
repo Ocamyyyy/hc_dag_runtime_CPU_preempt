@@ -17,6 +17,7 @@ struct FpgaFirmwareMapping {
 struct LinuxFpgaManagerPaths {
     std::string manager_root{"/sys/class/fpga_manager/fpga0"};
     std::string firmware_root{"/lib/firmware"};
+    int device_cpu_core{-1};
 };
 
 enum class LinuxFpgaManagerErrorCode {
@@ -25,7 +26,8 @@ enum class LinuxFpgaManagerErrorCode {
     FLAGS_WRITE_FAILED = 1201,
     FIRMWARE_WRITE_FAILED = 1202,
     STATE_READ_FAILED = 1203,
-    STATE_NOT_OPERATING = 1204
+    STATE_NOT_OPERATING = 1204,
+    IO_EXCEPTION = 1205
 };
 
 class LinuxFpgaManagerDriver final : public IFpgaDeviceDriver {
@@ -45,6 +47,7 @@ public:
                        CompletionCallback callback) override;
     bool reset_rp(int resource_id, int rp_id) override;
     void shutdown() override;
+    bool is_callback_thread() const override;
 
 private:
     class Impl;

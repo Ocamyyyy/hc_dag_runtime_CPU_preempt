@@ -1,0 +1,6 @@
+{
+  "source": "/home/fmsh/RPTest/b1/manual/fullrm_w3/fourcase/dfx_transport.c",
+  "sha256": "12c18f7f9f744770c4b897a1864a21b15ef8f113bd3eb11f17cdc7dcba363bed",
+  "source_modified": false,
+  "scope": "Unchanged loader, namespace/timing observation wrappers in ../dpr.c; recover_writer never called"
+}

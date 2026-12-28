@@ -11,6 +11,10 @@ struct FpgaDriverResult {
     int64_t end_time_us{0};
     int error_code{0};
     std::string error_message;
+    uint64_t completed_frames{0};
+    bool buffers_quarantined{false};
+    bool cancelled{false};
+    int actual_cpu_core{-1};
 };
 
 class IFpgaDeviceDriver {
@@ -30,6 +34,9 @@ public:
                                CompletionCallback callback) = 0;
     virtual bool reset_rp(int resource_id, int rp_id) = 0;
     virtual void shutdown() = 0;
+    virtual bool cancel(uint64_t request_id) { (void)request_id; return false; }
+    virtual bool is_callback_thread() const { return false; }
+    virtual bool resident_configuration(const ExecutionTarget&) const { return false; }
 };
 
 class FakeFpgaDeviceDriver final : public IFpgaDeviceDriver {

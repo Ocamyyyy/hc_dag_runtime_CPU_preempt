@@ -1,0 +1,56 @@
+#pragma once
+
+#include "backend/backend.h"
+#include <map>
+#include <mutex>
+#include <vector>
+
+enum class BufferValidity { EMPTY, VALID, INVALID, QUARANTINED };
+enum class BufferAccess { READ, WRITE };
+
+struct BufferStorage {
+    explicit BufferStorage(std::size_t size) : bytes(size) {}
+    ~BufferStorage();
+    static std::shared_ptr<BufferStorage> from_file(int descriptor);
+    uint64_t capacity() const;
+    int file_descriptor() const { return descriptor_; }
+    bool read(uint64_t offset, void* output, std::size_t size) const;
+    bool write(uint64_t offset, const void* input, std::size_t size);
+    std::vector<uint8_t> bytes;
+    mutable std::mutex mutex;
+    BufferValidity validity{BufferValidity::EMPTY};
+    std::vector<std::pair<uint64_t, uint64_t>> valid_ranges;
+    bool leased{false};
+private:
+    int descriptor_{-1};
+    uint64_t file_size_{0};
+};
+
+struct BufferView {
+    std::string buffer_id;
+    std::string format;
+    std::shared_ptr<BufferStorage> storage;
+    uint64_t offset{0};
+    uint64_t length{0};
+    BufferAccess access{BufferAccess::READ};
+};
+
+struct InvocationPayload final : ExecutionPayload {
+    std::string contract_version;
+    std::map<std::string, int64_t> parameters;
+    uint64_t begin{0};
+    uint64_t end{1};
+    std::vector<BufferView> inputs;
+    std::vector<BufferView> outputs;
+};
+
+class BufferLease {
+public:
+    SubmitStatus acquire(const InvocationPayload& payload);
+    void finish(bool success, bool quarantine);
+    void abandon();
+    ~BufferLease();
+private:
+    std::vector<std::shared_ptr<BufferStorage>> storage_;
+    std::vector<BufferView> outputs_;
+};

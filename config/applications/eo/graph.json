@@ -1,0 +1,187 @@
+{
+  "schema": "dagtest-eo-v2",
+  "model": "EO_YOLOv5s_640x640_RawHeads",
+  "baseline": "eo640-lut-v1",
+  "nodes": [
+    {
+      "id": "Prepare",
+      "implementations": [
+        "CPU"
+      ],
+      "output": "RGB uint8 [640,640,3], letterbox=114"
+    },
+    {
+      "id": "ImageMake_0",
+      "implementations": [
+        "CPU",
+        "RP1"
+      ],
+      "input": "RGB uint8 rows 0..319, 614400 B",
+      "output": "signed INT8 NCHWc4 [1,1,320,640,4], 819200 B"
+    },
+    {
+      "id": "ImageMake_1",
+      "implementations": [
+        "CPU",
+        "RP1"
+      ],
+      "input": "RGB uint8 rows 320..639, 614400 B",
+      "output": "signed INT8 NCHWc4 [1,1,320,640,4], 819200 B"
+    },
+    {
+      "id": "JoinTransfer",
+      "implementations": [
+        "CPU+CDMA"
+      ],
+      "input": "two independently owned C4 halves, 819200 B each",
+      "output": "1638400 B resident SDK INPUT",
+      "timing_components": [
+        "Stitch",
+        "Transfer"
+      ],
+      "exclusive_transport": "CDMA"
+    },
+    {
+      "id": "NPU",
+      "implementations": [
+        "NPU"
+      ],
+      "output": "C32 raw heads 204800 / 51200 / 12800 B; output readback timed separately"
+    },
+    {
+      "id": "Decode",
+      "implementations": [
+        "CPU"
+      ],
+      "output": "ship confidence >=0.44, up to 25200 floating original-image boxes"
+    },
+    {
+      "id": "NMS",
+      "implementations": [
+        "CPU",
+        "RP0"
+      ],
+      "output": "original floating boxes/scores selected by CPU or FPGA keep mask"
+    }
+  ],
+  "edges": [
+    [
+      "Prepare",
+      "ImageMake_0"
+    ],
+    [
+      "Prepare",
+      "ImageMake_1"
+    ],
+    [
+      "ImageMake_0",
+      "JoinTransfer"
+    ],
+    [
+      "ImageMake_1",
+      "JoinTransfer"
+    ],
+    [
+      "JoinTransfer",
+      "NPU"
+    ],
+    [
+      "NPU",
+      "Decode"
+    ],
+    [
+      "Decode",
+      "NMS"
+    ]
+  ],
+  "resources": [
+    {
+      "id": "CPU",
+      "capacity": "host controlled",
+      "note": "reference control API is single-control-thread; logical siblings may be scheduled independently"
+    },
+    {
+      "id": "RP1",
+      "capacity": 1,
+      "uses": [
+        "AXI_DMA",
+        "Router",
+        "Writer",
+        "PS_arena",
+        "GPIO"
+      ]
+    },
+    {
+      "id": "RP0",
+      "capacity": 1,
+      "uses": [
+        "AXI_DMA",
+        "Router",
+        "PS_arena",
+        "GPIO"
+      ]
+    },
+    {
+      "id": "NPU",
+      "capacity": 1,
+      "uses": [
+        "PLDDR",
+        "MMU",
+        "GPIO",
+        "CDMA"
+      ]
+    },
+    {
+      "id": "CDMA",
+      "capacity": 1,
+      "uses": [
+        "PS_arena",
+        "PLDDR"
+      ]
+    }
+  ],
+  "driver_exclusion_group": [
+    "RP1",
+    "RP0",
+    "NPU",
+    "CDMA"
+  ],
+  "image_siblings_have_no_dependency": true,
+  "dpr": {
+    "executed": false,
+    "latency_ns": null,
+    "policy": "Pinned existing D_native RMs; real load every trial; no active hardware; pre-NPU only; completed task outputs retained, pending FPGA tickets cancelled; original loader reinitialization/health readmission; failure retains isolation and buffers"
+  },
+  "nms": {
+    "cpu_iou": 0.45,
+    "fpga_q15": 14746,
+    "cpu_rule": ">=",
+    "fpga_rule": "intersection > floor(union*q15/32768)",
+    "coordinates": "original pixels, floor lower and ceil upper; area <=0x7fffff",
+    "cpu_capacity": 25200,
+    "fpga_capacity": 8192,
+    "class_id": 0,
+    "sort": "score descending then original prediction row ascending"
+  },
+  "timing_stage_to_node": {
+    "Stitch": "JoinTransfer",
+    "Transfer": "JoinTransfer"
+  },
+  "buffer_contract": {
+    "half_RGB_bytes": 614400,
+    "FPGA_wire_half_bytes": 1638400,
+    "half_C4_bytes": 819200,
+    "NPU_input_bytes": 1638400,
+    "raw_heads_C32_bytes": [
+      204800,
+      51200,
+      12800
+    ],
+    "task_input": "copy on submit into independent resident slot",
+    "task_output": "owned per slot; valid until resubmission/destruction; completed CPU output preserved across successful DPR",
+    "DPR_pending": "cancel all pending FPGA tickets; submit anew after readmission",
+    "cache": "explicit BIDIRECTIONAL ownership transitions; DMA/Writer/header checks retained",
+    "allocation": "one runtime; no DPR node buffer reallocation",
+    "NPU_input_address": "derive from new SDK model; never hardcode"
+  }
+}

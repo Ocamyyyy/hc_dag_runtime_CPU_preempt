@@ -3,3 +3,12 @@ applications:
   - id: radarsat1_fft
     prototype: radarsat1_fft.yaml
     implementation: src/applications/radarsat1_fft.cpp
+  - id: csa_typed_dag
+    prototype: csa/application.yaml
+    implementation: src/applications/csa.cpp
+  - id: eo_yolov5s
+    prototype: eo/application.yaml
+    implementation: src/applications/eo.cpp
+  - id: soft_eo_352
+    prototype: soft_eo/application.yaml
+    implementation: src/applications/eo.cpp

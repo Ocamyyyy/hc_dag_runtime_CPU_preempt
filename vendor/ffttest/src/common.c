@@ -17,6 +17,7 @@ int fail(const char *fmt, ...) {
  logmsg("ERROR: %s\n",s); return -1;
 }
 uint64_t now_ms(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return (uint64_t)t.tv_sec*1000+t.tv_nsec/1000000; }
+uint64_t now_us(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return (uint64_t)t.tv_sec*1000000+t.tv_nsec/1000;}
 int read_text(const char *p,char *b,size_t n){
  FILE *f=fopen(p,"r"); if(!f)return -1;
  size_t z=fread(b,1,n-1,f); int e=ferror(f); fclose(f); b[z]=0;

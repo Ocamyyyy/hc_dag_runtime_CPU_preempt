@@ -1,5 +1,40 @@
 # FFTTest Userspace Core Provenance
 
+## Stage-5 CSA hardware extension (2026-12-08)
+
+The original snapshot below remains the provenance of the legacy single-frame
+profile. The hardware module now contains one extended DMA implementation,
+localized from the current mainline-3 snapshot, shared by legacy and CSA paths.
+
+Imported unchanged: `dma_mmio.c`, `udmabuf.c`, `fft_modes.c`, `fft_m2.c`,
+`m2.c`, `m2_gpio.c`, `axis_switch.c`, `batch_json.c`, `sha256.c` and the
+corresponding `csa_2d.h`, `fft_modes.h`, `fft_m2.h`, `m2.h` headers.
+`csa_2d_hw.c` is unchanged except that its FFT handshake call explicitly selects
+`fft_configure_csa` instead of the legacy entry point.
+
+Local compatibility edits:
+
+- `ffttest.h`: current upstream ABI plus declarations of the explicit CSA
+  handshake and the process-wide session guard.
+- `common.c`: original legacy contract validator retained; the upstream
+  monotonic `now_us` helper added. Legacy JSON/handshake requirements are not
+  silently replaced with the newer protocol.
+- `gpio_ctrl.c`: original module retained; the current upstream `fft_configure`
+  body is added as `fft_configure_csa`. Both profiles use the same existing
+  GPIO discovery/access helpers. No MMIO or DMA algorithm is duplicated.
+- `dma_transfer` and its original helpers are byte-identical to the legacy
+  source prefix; upstream additions supply the formal multi-frame packet API.
+
+`SOURCE_SHA256SUMS` records the mainline-3 source bytes and `SHA256SUMS` the local
+snapshot. Upstream HEAD is `c25bebcd7be7444a2d3a17d371043201036a8d01`.
+The imported working tree has local changes in `include/csa_2d.h`,
+`include/fft_modes.h`, `src/csa_2d_hw.c` and `src/fft_modes.c`; therefore HEAD
+alone does not identify the imported snapshot. The source hashes are authoritative.
+Source location is the mainline-3 project documented in AGENTS.md, not a CMake
+dependency. No hardware JSON was re-reviewed or upgraded.
+
+## Original legacy snapshot
+
 The files under `vendor/ffttest/include` and `vendor/ffttest/src` were copied byte-for-byte from the locally validated project at `/home/fmsh/FFTTest_UserSpace` on 2026-11-11.
 
 Only the minimum hardware execution core is included:

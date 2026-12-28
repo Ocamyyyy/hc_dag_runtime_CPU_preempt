@@ -1,0 +1,7 @@
+{
+  "schema": "csa-mapping-v1",
+  "mapping_id": "M1",
+  "types": {"FFT_BATCH": "FPGA", "M2_BATCH": "CPU", "LAYOUT_GLOBAL": "CPU"},
+  "stages": {"S3": "FPGA"},
+  "nodes": {}
+}

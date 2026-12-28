@@ -1,0 +1,7 @@
+{
+  "schema": "csa-mapping-v1",
+  "mapping_id": "M3",
+  "types": {"FFT_BATCH": "CPU", "M2_BATCH": "CPU", "LAYOUT_GLOBAL": "CPU"},
+  "stages": {},
+  "nodes": {}
+}

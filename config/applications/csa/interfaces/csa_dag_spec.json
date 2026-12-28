@@ -1,0 +1,1779 @@
+{
+  "schema": "csa-typed-dag-v1",
+  "graph_id": "radarsat1-csa-s2-s10-4batch-v1",
+  "node_count": 30,
+  "edge_count": 32,
+  "dimensions": {
+    "azimuth": 2048,
+    "range": 3000,
+    "padded_range": 4096,
+    "left_pad": 548,
+    "right_pad": 548
+  },
+  "nodes": [
+    {
+      "id": "S2_0",
+      "type": "fft_batch",
+      "stage": "S2",
+      "batch_index": 0,
+      "range": {
+        "axis": "column",
+        "begin": 0,
+        "end": 750
+      },
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "bytes_per_frame": 8192,
+      "input_prepare": "none",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 100,
+        "function_id": "fft.s2.2048.forward.6aa",
+        "physical_compatibility": "static-pl:fft0",
+        "physical_rp": null
+      },
+      "predecessors": [],
+      "successors": [
+        "S3_0"
+      ],
+      "inputs": [
+        {
+          "buffer": "s2_input",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 0,
+          "end": 750,
+          "byte_offset": 0,
+          "byte_length": 6144000
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s2_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 0,
+          "end": 750,
+          "byte_offset": 0,
+          "byte_length": 6144000
+        }
+      ]
+    },
+    {
+      "id": "S2_1",
+      "type": "fft_batch",
+      "stage": "S2",
+      "batch_index": 1,
+      "range": {
+        "axis": "column",
+        "begin": 750,
+        "end": 1500
+      },
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "bytes_per_frame": 8192,
+      "input_prepare": "none",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 100,
+        "function_id": "fft.s2.2048.forward.6aa",
+        "physical_compatibility": "static-pl:fft0",
+        "physical_rp": null
+      },
+      "predecessors": [],
+      "successors": [
+        "S3_1"
+      ],
+      "inputs": [
+        {
+          "buffer": "s2_input",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 750,
+          "end": 1500,
+          "byte_offset": 6144000,
+          "byte_length": 6144000
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s2_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 750,
+          "end": 1500,
+          "byte_offset": 6144000,
+          "byte_length": 6144000
+        }
+      ]
+    },
+    {
+      "id": "S2_2",
+      "type": "fft_batch",
+      "stage": "S2",
+      "batch_index": 2,
+      "range": {
+        "axis": "column",
+        "begin": 1500,
+        "end": 2250
+      },
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "bytes_per_frame": 8192,
+      "input_prepare": "none",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 100,
+        "function_id": "fft.s2.2048.forward.6aa",
+        "physical_compatibility": "static-pl:fft0",
+        "physical_rp": null
+      },
+      "predecessors": [],
+      "successors": [
+        "S3_2"
+      ],
+      "inputs": [
+        {
+          "buffer": "s2_input",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 1500,
+          "end": 2250,
+          "byte_offset": 12288000,
+          "byte_length": 6144000
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s2_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 1500,
+          "end": 2250,
+          "byte_offset": 12288000,
+          "byte_length": 6144000
+        }
+      ]
+    },
+    {
+      "id": "S2_3",
+      "type": "fft_batch",
+      "stage": "S2",
+      "batch_index": 3,
+      "range": {
+        "axis": "column",
+        "begin": 2250,
+        "end": 3000
+      },
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "bytes_per_frame": 8192,
+      "input_prepare": "none",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 100,
+        "function_id": "fft.s2.2048.forward.6aa",
+        "physical_compatibility": "static-pl:fft0",
+        "physical_rp": null
+      },
+      "predecessors": [],
+      "successors": [
+        "S3_3"
+      ],
+      "inputs": [
+        {
+          "buffer": "s2_input",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 2250,
+          "end": 3000,
+          "byte_offset": 18432000,
+          "byte_length": 6144000
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s2_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 2250,
+          "end": 3000,
+          "byte_offset": 18432000,
+          "byte_length": 6144000
+        }
+      ]
+    },
+    {
+      "id": "S3_0",
+      "type": "m2_batch",
+      "stage": "S3",
+      "batch_index": 0,
+      "range": {
+        "axis": "column",
+        "begin": 0,
+        "end": 750
+      },
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "bytes_per_frame": 8192,
+      "input_prepare": "gain24_int32_sat16",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 110,
+        "function_id": "m2.s3.q15.2048",
+        "physical_compatibility": "static-pl:m2_0",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S2_0"
+      ],
+      "successors": [
+        "S4_global"
+      ],
+      "inputs": [
+        {
+          "buffer": "s2_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 0,
+          "end": 750,
+          "byte_offset": 0,
+          "byte_length": 6144000
+        },
+        {
+          "buffer": "phase1_q15",
+          "format": "phase_q15_column_2048",
+          "axis": "column",
+          "begin": 0,
+          "end": 750,
+          "byte_offset": 0,
+          "byte_length": 6144000
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s3_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 0,
+          "end": 750,
+          "byte_offset": 0,
+          "byte_length": 6144000
+        }
+      ]
+    },
+    {
+      "id": "S3_1",
+      "type": "m2_batch",
+      "stage": "S3",
+      "batch_index": 1,
+      "range": {
+        "axis": "column",
+        "begin": 750,
+        "end": 1500
+      },
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "bytes_per_frame": 8192,
+      "input_prepare": "gain24_int32_sat16",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 110,
+        "function_id": "m2.s3.q15.2048",
+        "physical_compatibility": "static-pl:m2_0",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S2_1"
+      ],
+      "successors": [
+        "S4_global"
+      ],
+      "inputs": [
+        {
+          "buffer": "s2_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 750,
+          "end": 1500,
+          "byte_offset": 6144000,
+          "byte_length": 6144000
+        },
+        {
+          "buffer": "phase1_q15",
+          "format": "phase_q15_column_2048",
+          "axis": "column",
+          "begin": 750,
+          "end": 1500,
+          "byte_offset": 6144000,
+          "byte_length": 6144000
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s3_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 750,
+          "end": 1500,
+          "byte_offset": 6144000,
+          "byte_length": 6144000
+        }
+      ]
+    },
+    {
+      "id": "S3_2",
+      "type": "m2_batch",
+      "stage": "S3",
+      "batch_index": 2,
+      "range": {
+        "axis": "column",
+        "begin": 1500,
+        "end": 2250
+      },
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "bytes_per_frame": 8192,
+      "input_prepare": "gain24_int32_sat16",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 110,
+        "function_id": "m2.s3.q15.2048",
+        "physical_compatibility": "static-pl:m2_0",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S2_2"
+      ],
+      "successors": [
+        "S4_global"
+      ],
+      "inputs": [
+        {
+          "buffer": "s2_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 1500,
+          "end": 2250,
+          "byte_offset": 12288000,
+          "byte_length": 6144000
+        },
+        {
+          "buffer": "phase1_q15",
+          "format": "phase_q15_column_2048",
+          "axis": "column",
+          "begin": 1500,
+          "end": 2250,
+          "byte_offset": 12288000,
+          "byte_length": 6144000
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s3_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 1500,
+          "end": 2250,
+          "byte_offset": 12288000,
+          "byte_length": 6144000
+        }
+      ]
+    },
+    {
+      "id": "S3_3",
+      "type": "m2_batch",
+      "stage": "S3",
+      "batch_index": 3,
+      "range": {
+        "axis": "column",
+        "begin": 2250,
+        "end": 3000
+      },
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "bytes_per_frame": 8192,
+      "input_prepare": "gain24_int32_sat16",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 110,
+        "function_id": "m2.s3.q15.2048",
+        "physical_compatibility": "static-pl:m2_0",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S2_3"
+      ],
+      "successors": [
+        "S4_global"
+      ],
+      "inputs": [
+        {
+          "buffer": "s2_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 2250,
+          "end": 3000,
+          "byte_offset": 18432000,
+          "byte_length": 6144000
+        },
+        {
+          "buffer": "phase1_q15",
+          "format": "phase_q15_column_2048",
+          "axis": "column",
+          "begin": 2250,
+          "end": 3000,
+          "byte_offset": 18432000,
+          "byte_length": 6144000
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s3_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 2250,
+          "end": 3000,
+          "byte_offset": 18432000,
+          "byte_length": 6144000
+        }
+      ]
+    },
+    {
+      "id": "S4_global",
+      "type": "layout_global",
+      "stage": "S4",
+      "batch_index": -1,
+      "range": {
+        "axis": "global",
+        "begin": 0,
+        "end": 1
+      },
+      "frames": 1,
+      "samples_per_frame": 0,
+      "bytes_per_frame": 0,
+      "input_prepare": "none",
+      "capability": {
+        "cpu": "available",
+        "fpga": "unsupported"
+      },
+      "hardware": {
+        "function_number": 200,
+        "function_id": "cpu.layout.s4.transpose.pad548",
+        "physical_compatibility": "cpu",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S3_0",
+        "S3_1",
+        "S3_2",
+        "S3_3"
+      ],
+      "successors": [
+        "S5_0",
+        "S5_1",
+        "S5_2",
+        "S5_3"
+      ],
+      "inputs": [
+        {
+          "buffer": "s3_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 0,
+          "end": 3000,
+          "byte_offset": 0,
+          "byte_length": 24576000
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s4_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 0,
+          "end": 2048,
+          "byte_offset": 0,
+          "byte_length": 33554432
+        }
+      ],
+      "layout_access": {
+        "kind": "tiled_strided",
+        "tile": [
+          32,
+          32
+        ],
+        "input_column_offset": "4*(rg*2048+az)",
+        "padded_row_offset": "4*(az*4096+548+rg)",
+        "crop": [
+          548,
+          3547
+        ],
+        "range_is_file_extent_not_contiguous_tile_access": true
+      }
+    },
+    {
+      "id": "S5_0",
+      "type": "fft_batch",
+      "stage": "S5",
+      "batch_index": 0,
+      "range": {
+        "axis": "row",
+        "begin": 0,
+        "end": 512
+      },
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "bytes_per_frame": 16384,
+      "input_prepare": "none",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 120,
+        "function_id": "fft.s5.4096.forward.aaa",
+        "physical_compatibility": "static-pl:fft0",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S4_global"
+      ],
+      "successors": [
+        "S6_0"
+      ],
+      "inputs": [
+        {
+          "buffer": "s4_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 0,
+          "end": 512,
+          "byte_offset": 0,
+          "byte_length": 8388608
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s5_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 0,
+          "end": 512,
+          "byte_offset": 0,
+          "byte_length": 8388608
+        }
+      ]
+    },
+    {
+      "id": "S5_1",
+      "type": "fft_batch",
+      "stage": "S5",
+      "batch_index": 1,
+      "range": {
+        "axis": "row",
+        "begin": 512,
+        "end": 1024
+      },
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "bytes_per_frame": 16384,
+      "input_prepare": "none",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 120,
+        "function_id": "fft.s5.4096.forward.aaa",
+        "physical_compatibility": "static-pl:fft0",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S4_global"
+      ],
+      "successors": [
+        "S6_1"
+      ],
+      "inputs": [
+        {
+          "buffer": "s4_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 512,
+          "end": 1024,
+          "byte_offset": 8388608,
+          "byte_length": 8388608
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s5_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 512,
+          "end": 1024,
+          "byte_offset": 8388608,
+          "byte_length": 8388608
+        }
+      ]
+    },
+    {
+      "id": "S5_2",
+      "type": "fft_batch",
+      "stage": "S5",
+      "batch_index": 2,
+      "range": {
+        "axis": "row",
+        "begin": 1024,
+        "end": 1536
+      },
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "bytes_per_frame": 16384,
+      "input_prepare": "none",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 120,
+        "function_id": "fft.s5.4096.forward.aaa",
+        "physical_compatibility": "static-pl:fft0",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S4_global"
+      ],
+      "successors": [
+        "S6_2"
+      ],
+      "inputs": [
+        {
+          "buffer": "s4_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 1024,
+          "end": 1536,
+          "byte_offset": 16777216,
+          "byte_length": 8388608
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s5_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 1024,
+          "end": 1536,
+          "byte_offset": 16777216,
+          "byte_length": 8388608
+        }
+      ]
+    },
+    {
+      "id": "S5_3",
+      "type": "fft_batch",
+      "stage": "S5",
+      "batch_index": 3,
+      "range": {
+        "axis": "row",
+        "begin": 1536,
+        "end": 2048
+      },
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "bytes_per_frame": 16384,
+      "input_prepare": "none",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 120,
+        "function_id": "fft.s5.4096.forward.aaa",
+        "physical_compatibility": "static-pl:fft0",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S4_global"
+      ],
+      "successors": [
+        "S6_3"
+      ],
+      "inputs": [
+        {
+          "buffer": "s4_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 1536,
+          "end": 2048,
+          "byte_offset": 25165824,
+          "byte_length": 8388608
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s5_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 1536,
+          "end": 2048,
+          "byte_offset": 25165824,
+          "byte_length": 8388608
+        }
+      ]
+    },
+    {
+      "id": "S6_0",
+      "type": "m2_batch",
+      "stage": "S6",
+      "batch_index": 0,
+      "range": {
+        "axis": "row",
+        "begin": 0,
+        "end": 512
+      },
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "bytes_per_frame": 16384,
+      "input_prepare": "none",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 130,
+        "function_id": "m2.s6.q15.4096",
+        "physical_compatibility": "static-pl:m2_0",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S5_0"
+      ],
+      "successors": [
+        "S7_0"
+      ],
+      "inputs": [
+        {
+          "buffer": "s5_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 0,
+          "end": 512,
+          "byte_offset": 0,
+          "byte_length": 8388608
+        },
+        {
+          "buffer": "phase2_q15",
+          "format": "phase_q15_row_4096",
+          "axis": "row",
+          "begin": 0,
+          "end": 512,
+          "byte_offset": 0,
+          "byte_length": 8388608
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s6_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 0,
+          "end": 512,
+          "byte_offset": 0,
+          "byte_length": 8388608
+        }
+      ]
+    },
+    {
+      "id": "S6_1",
+      "type": "m2_batch",
+      "stage": "S6",
+      "batch_index": 1,
+      "range": {
+        "axis": "row",
+        "begin": 512,
+        "end": 1024
+      },
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "bytes_per_frame": 16384,
+      "input_prepare": "none",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 130,
+        "function_id": "m2.s6.q15.4096",
+        "physical_compatibility": "static-pl:m2_0",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S5_1"
+      ],
+      "successors": [
+        "S7_1"
+      ],
+      "inputs": [
+        {
+          "buffer": "s5_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 512,
+          "end": 1024,
+          "byte_offset": 8388608,
+          "byte_length": 8388608
+        },
+        {
+          "buffer": "phase2_q15",
+          "format": "phase_q15_row_4096",
+          "axis": "row",
+          "begin": 512,
+          "end": 1024,
+          "byte_offset": 8388608,
+          "byte_length": 8388608
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s6_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 512,
+          "end": 1024,
+          "byte_offset": 8388608,
+          "byte_length": 8388608
+        }
+      ]
+    },
+    {
+      "id": "S6_2",
+      "type": "m2_batch",
+      "stage": "S6",
+      "batch_index": 2,
+      "range": {
+        "axis": "row",
+        "begin": 1024,
+        "end": 1536
+      },
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "bytes_per_frame": 16384,
+      "input_prepare": "none",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 130,
+        "function_id": "m2.s6.q15.4096",
+        "physical_compatibility": "static-pl:m2_0",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S5_2"
+      ],
+      "successors": [
+        "S7_2"
+      ],
+      "inputs": [
+        {
+          "buffer": "s5_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 1024,
+          "end": 1536,
+          "byte_offset": 16777216,
+          "byte_length": 8388608
+        },
+        {
+          "buffer": "phase2_q15",
+          "format": "phase_q15_row_4096",
+          "axis": "row",
+          "begin": 1024,
+          "end": 1536,
+          "byte_offset": 16777216,
+          "byte_length": 8388608
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s6_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 1024,
+          "end": 1536,
+          "byte_offset": 16777216,
+          "byte_length": 8388608
+        }
+      ]
+    },
+    {
+      "id": "S6_3",
+      "type": "m2_batch",
+      "stage": "S6",
+      "batch_index": 3,
+      "range": {
+        "axis": "row",
+        "begin": 1536,
+        "end": 2048
+      },
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "bytes_per_frame": 16384,
+      "input_prepare": "none",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 130,
+        "function_id": "m2.s6.q15.4096",
+        "physical_compatibility": "static-pl:m2_0",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S5_3"
+      ],
+      "successors": [
+        "S7_3"
+      ],
+      "inputs": [
+        {
+          "buffer": "s5_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 1536,
+          "end": 2048,
+          "byte_offset": 25165824,
+          "byte_length": 8388608
+        },
+        {
+          "buffer": "phase2_q15",
+          "format": "phase_q15_row_4096",
+          "axis": "row",
+          "begin": 1536,
+          "end": 2048,
+          "byte_offset": 25165824,
+          "byte_length": 8388608
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s6_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 1536,
+          "end": 2048,
+          "byte_offset": 25165824,
+          "byte_length": 8388608
+        }
+      ]
+    },
+    {
+      "id": "S7_0",
+      "type": "fft_batch",
+      "stage": "S7",
+      "batch_index": 0,
+      "range": {
+        "axis": "row",
+        "begin": 0,
+        "end": 512
+      },
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "bytes_per_frame": 16384,
+      "input_prepare": "gain32_int32_sat16",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 140,
+        "function_id": "fft.s7.4096.inverse.aa9",
+        "physical_compatibility": "static-pl:fft0",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S6_0"
+      ],
+      "successors": [
+        "S8_global"
+      ],
+      "inputs": [
+        {
+          "buffer": "s6_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 0,
+          "end": 512,
+          "byte_offset": 0,
+          "byte_length": 8388608
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s7_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 0,
+          "end": 512,
+          "byte_offset": 0,
+          "byte_length": 8388608
+        }
+      ]
+    },
+    {
+      "id": "S7_1",
+      "type": "fft_batch",
+      "stage": "S7",
+      "batch_index": 1,
+      "range": {
+        "axis": "row",
+        "begin": 512,
+        "end": 1024
+      },
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "bytes_per_frame": 16384,
+      "input_prepare": "gain32_int32_sat16",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 140,
+        "function_id": "fft.s7.4096.inverse.aa9",
+        "physical_compatibility": "static-pl:fft0",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S6_1"
+      ],
+      "successors": [
+        "S8_global"
+      ],
+      "inputs": [
+        {
+          "buffer": "s6_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 512,
+          "end": 1024,
+          "byte_offset": 8388608,
+          "byte_length": 8388608
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s7_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 512,
+          "end": 1024,
+          "byte_offset": 8388608,
+          "byte_length": 8388608
+        }
+      ]
+    },
+    {
+      "id": "S7_2",
+      "type": "fft_batch",
+      "stage": "S7",
+      "batch_index": 2,
+      "range": {
+        "axis": "row",
+        "begin": 1024,
+        "end": 1536
+      },
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "bytes_per_frame": 16384,
+      "input_prepare": "gain32_int32_sat16",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 140,
+        "function_id": "fft.s7.4096.inverse.aa9",
+        "physical_compatibility": "static-pl:fft0",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S6_2"
+      ],
+      "successors": [
+        "S8_global"
+      ],
+      "inputs": [
+        {
+          "buffer": "s6_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 1024,
+          "end": 1536,
+          "byte_offset": 16777216,
+          "byte_length": 8388608
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s7_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 1024,
+          "end": 1536,
+          "byte_offset": 16777216,
+          "byte_length": 8388608
+        }
+      ]
+    },
+    {
+      "id": "S7_3",
+      "type": "fft_batch",
+      "stage": "S7",
+      "batch_index": 3,
+      "range": {
+        "axis": "row",
+        "begin": 1536,
+        "end": 2048
+      },
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "bytes_per_frame": 16384,
+      "input_prepare": "gain32_int32_sat16",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 140,
+        "function_id": "fft.s7.4096.inverse.aa9",
+        "physical_compatibility": "static-pl:fft0",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S6_3"
+      ],
+      "successors": [
+        "S8_global"
+      ],
+      "inputs": [
+        {
+          "buffer": "s6_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 1536,
+          "end": 2048,
+          "byte_offset": 25165824,
+          "byte_length": 8388608
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s7_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 1536,
+          "end": 2048,
+          "byte_offset": 25165824,
+          "byte_length": 8388608
+        }
+      ]
+    },
+    {
+      "id": "S8_global",
+      "type": "layout_global",
+      "stage": "S8",
+      "batch_index": -1,
+      "range": {
+        "axis": "global",
+        "begin": 0,
+        "end": 1
+      },
+      "frames": 1,
+      "samples_per_frame": 0,
+      "bytes_per_frame": 0,
+      "input_prepare": "none",
+      "capability": {
+        "cpu": "available",
+        "fpga": "unsupported"
+      },
+      "hardware": {
+        "function_number": 210,
+        "function_id": "cpu.layout.s8.crop548.transpose",
+        "physical_compatibility": "cpu",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S7_0",
+        "S7_1",
+        "S7_2",
+        "S7_3"
+      ],
+      "successors": [
+        "S9_0",
+        "S9_1",
+        "S9_2",
+        "S9_3"
+      ],
+      "inputs": [
+        {
+          "buffer": "s7_output",
+          "format": "row_4096_iq16",
+          "axis": "row",
+          "begin": 0,
+          "end": 2048,
+          "byte_offset": 0,
+          "byte_length": 33554432
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s8_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 0,
+          "end": 3000,
+          "byte_offset": 0,
+          "byte_length": 24576000
+        }
+      ],
+      "layout_access": {
+        "kind": "tiled_strided",
+        "tile": [
+          32,
+          32
+        ],
+        "input_column_offset": "4*(rg*2048+az)",
+        "padded_row_offset": "4*(az*4096+548+rg)",
+        "crop": [
+          548,
+          3547
+        ],
+        "range_is_file_extent_not_contiguous_tile_access": true
+      }
+    },
+    {
+      "id": "S9_0",
+      "type": "m2_batch",
+      "stage": "S9",
+      "batch_index": 0,
+      "range": {
+        "axis": "column",
+        "begin": 0,
+        "end": 750
+      },
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "bytes_per_frame": 8192,
+      "input_prepare": "none",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 150,
+        "function_id": "m2.s9.q15.2048",
+        "physical_compatibility": "static-pl:m2_0",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S8_global"
+      ],
+      "successors": [
+        "S10_0"
+      ],
+      "inputs": [
+        {
+          "buffer": "s8_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 0,
+          "end": 750,
+          "byte_offset": 0,
+          "byte_length": 6144000
+        },
+        {
+          "buffer": "phase3_q15",
+          "format": "phase_q15_column_2048",
+          "axis": "column",
+          "begin": 0,
+          "end": 750,
+          "byte_offset": 0,
+          "byte_length": 6144000
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s9_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 0,
+          "end": 750,
+          "byte_offset": 0,
+          "byte_length": 6144000
+        }
+      ]
+    },
+    {
+      "id": "S9_1",
+      "type": "m2_batch",
+      "stage": "S9",
+      "batch_index": 1,
+      "range": {
+        "axis": "column",
+        "begin": 750,
+        "end": 1500
+      },
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "bytes_per_frame": 8192,
+      "input_prepare": "none",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 150,
+        "function_id": "m2.s9.q15.2048",
+        "physical_compatibility": "static-pl:m2_0",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S8_global"
+      ],
+      "successors": [
+        "S10_1"
+      ],
+      "inputs": [
+        {
+          "buffer": "s8_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 750,
+          "end": 1500,
+          "byte_offset": 6144000,
+          "byte_length": 6144000
+        },
+        {
+          "buffer": "phase3_q15",
+          "format": "phase_q15_column_2048",
+          "axis": "column",
+          "begin": 750,
+          "end": 1500,
+          "byte_offset": 6144000,
+          "byte_length": 6144000
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s9_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 750,
+          "end": 1500,
+          "byte_offset": 6144000,
+          "byte_length": 6144000
+        }
+      ]
+    },
+    {
+      "id": "S9_2",
+      "type": "m2_batch",
+      "stage": "S9",
+      "batch_index": 2,
+      "range": {
+        "axis": "column",
+        "begin": 1500,
+        "end": 2250
+      },
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "bytes_per_frame": 8192,
+      "input_prepare": "none",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 150,
+        "function_id": "m2.s9.q15.2048",
+        "physical_compatibility": "static-pl:m2_0",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S8_global"
+      ],
+      "successors": [
+        "S10_2"
+      ],
+      "inputs": [
+        {
+          "buffer": "s8_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 1500,
+          "end": 2250,
+          "byte_offset": 12288000,
+          "byte_length": 6144000
+        },
+        {
+          "buffer": "phase3_q15",
+          "format": "phase_q15_column_2048",
+          "axis": "column",
+          "begin": 1500,
+          "end": 2250,
+          "byte_offset": 12288000,
+          "byte_length": 6144000
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s9_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 1500,
+          "end": 2250,
+          "byte_offset": 12288000,
+          "byte_length": 6144000
+        }
+      ]
+    },
+    {
+      "id": "S9_3",
+      "type": "m2_batch",
+      "stage": "S9",
+      "batch_index": 3,
+      "range": {
+        "axis": "column",
+        "begin": 2250,
+        "end": 3000
+      },
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "bytes_per_frame": 8192,
+      "input_prepare": "none",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 150,
+        "function_id": "m2.s9.q15.2048",
+        "physical_compatibility": "static-pl:m2_0",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S8_global"
+      ],
+      "successors": [
+        "S10_3"
+      ],
+      "inputs": [
+        {
+          "buffer": "s8_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 2250,
+          "end": 3000,
+          "byte_offset": 18432000,
+          "byte_length": 6144000
+        },
+        {
+          "buffer": "phase3_q15",
+          "format": "phase_q15_column_2048",
+          "axis": "column",
+          "begin": 2250,
+          "end": 3000,
+          "byte_offset": 18432000,
+          "byte_length": 6144000
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s9_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 2250,
+          "end": 3000,
+          "byte_offset": 18432000,
+          "byte_length": 6144000
+        }
+      ]
+    },
+    {
+      "id": "S10_0",
+      "type": "fft_batch",
+      "stage": "S10",
+      "batch_index": 0,
+      "range": {
+        "axis": "column",
+        "begin": 0,
+        "end": 750
+      },
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "bytes_per_frame": 8192,
+      "input_prepare": "gain_per_column_int32_sat16",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 160,
+        "function_id": "fft.s10.2048.inverse.6aa",
+        "physical_compatibility": "static-pl:fft0",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S9_0"
+      ],
+      "successors": [],
+      "inputs": [
+        {
+          "buffer": "s9_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 0,
+          "end": 750,
+          "byte_offset": 0,
+          "byte_length": 6144000
+        },
+        {
+          "buffer": "s10_gain_u32",
+          "format": "gain_u32_column",
+          "axis": "column",
+          "begin": 0,
+          "end": 750,
+          "byte_offset": 0,
+          "byte_length": 3000
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s10_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 0,
+          "end": 750,
+          "byte_offset": 0,
+          "byte_length": 6144000
+        }
+      ]
+    },
+    {
+      "id": "S10_1",
+      "type": "fft_batch",
+      "stage": "S10",
+      "batch_index": 1,
+      "range": {
+        "axis": "column",
+        "begin": 750,
+        "end": 1500
+      },
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "bytes_per_frame": 8192,
+      "input_prepare": "gain_per_column_int32_sat16",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 160,
+        "function_id": "fft.s10.2048.inverse.6aa",
+        "physical_compatibility": "static-pl:fft0",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S9_1"
+      ],
+      "successors": [],
+      "inputs": [
+        {
+          "buffer": "s9_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 750,
+          "end": 1500,
+          "byte_offset": 6144000,
+          "byte_length": 6144000
+        },
+        {
+          "buffer": "s10_gain_u32",
+          "format": "gain_u32_column",
+          "axis": "column",
+          "begin": 750,
+          "end": 1500,
+          "byte_offset": 3000,
+          "byte_length": 3000
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s10_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 750,
+          "end": 1500,
+          "byte_offset": 6144000,
+          "byte_length": 6144000
+        }
+      ]
+    },
+    {
+      "id": "S10_2",
+      "type": "fft_batch",
+      "stage": "S10",
+      "batch_index": 2,
+      "range": {
+        "axis": "column",
+        "begin": 1500,
+        "end": 2250
+      },
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "bytes_per_frame": 8192,
+      "input_prepare": "gain_per_column_int32_sat16",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 160,
+        "function_id": "fft.s10.2048.inverse.6aa",
+        "physical_compatibility": "static-pl:fft0",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S9_2"
+      ],
+      "successors": [],
+      "inputs": [
+        {
+          "buffer": "s9_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 1500,
+          "end": 2250,
+          "byte_offset": 12288000,
+          "byte_length": 6144000
+        },
+        {
+          "buffer": "s10_gain_u32",
+          "format": "gain_u32_column",
+          "axis": "column",
+          "begin": 1500,
+          "end": 2250,
+          "byte_offset": 6000,
+          "byte_length": 3000
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s10_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 1500,
+          "end": 2250,
+          "byte_offset": 12288000,
+          "byte_length": 6144000
+        }
+      ]
+    },
+    {
+      "id": "S10_3",
+      "type": "fft_batch",
+      "stage": "S10",
+      "batch_index": 3,
+      "range": {
+        "axis": "column",
+        "begin": 2250,
+        "end": 3000
+      },
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "bytes_per_frame": 8192,
+      "input_prepare": "gain_per_column_int32_sat16",
+      "capability": {
+        "cpu": "available",
+        "fpga": "available"
+      },
+      "hardware": {
+        "function_number": 160,
+        "function_id": "fft.s10.2048.inverse.6aa",
+        "physical_compatibility": "static-pl:fft0",
+        "physical_rp": null
+      },
+      "predecessors": [
+        "S9_3"
+      ],
+      "successors": [],
+      "inputs": [
+        {
+          "buffer": "s9_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 2250,
+          "end": 3000,
+          "byte_offset": 18432000,
+          "byte_length": 6144000
+        },
+        {
+          "buffer": "s10_gain_u32",
+          "format": "gain_u32_column",
+          "axis": "column",
+          "begin": 2250,
+          "end": 3000,
+          "byte_offset": 9000,
+          "byte_length": 3000
+        }
+      ],
+      "outputs": [
+        {
+          "buffer": "s10_output",
+          "format": "column_2048_iq16",
+          "axis": "column",
+          "begin": 2250,
+          "end": 3000,
+          "byte_offset": 18432000,
+          "byte_length": 6144000
+        }
+      ]
+    }
+  ],
+  "source_authority": {
+    "experimental/csa_typed_dag/src/csa_typed_dag.c": "65888368e1a931f57d4c28e2987051c2aab7bb823031b5941eb1b160f5ae5097",
+    "experimental/csa_typed_dag/include/csa_typed_dag.h": "349ff36440ad66d8c3147d4f178ded93c2eba83e5d54e2c2530b3e54980afc02"
+  },
+  "sample_format": "little-endian packed signed-int16 I-low/Q-high",
+  "function_id_note": "Logical function IDs are not DFX physical RP numbers."
+}

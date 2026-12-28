@@ -1,0 +1,14 @@
+application_id: soft_eo_352
+contract_version: soft-eo-graph-v1
+graph: graph.json
+capabilities_reference: node_capabilities.json
+model: YoloV5_s_352x640_8_BY
+node_count: 5
+edge_count: 4
+max_active_jobs: 1
+functions: {E0_PREPARE: 400, E1_IMAGEMake: 410, E2_NPU: 420, E3_DECODE: 430, E4_NMS: 440}
+bound_cpu_operators: [410, 430, 440]
+unbound_native_adapters: [400, 410_FPGA, 420_NPU, 440_FPGA]
+native_blocker: independent_352_model_session_and_pre_NPU_four_PR_admission_not_ported
+must_not_alias: eo_yolov5s_640x640
+board_validation_status: NOT_RUN_IN_MAINLINE2

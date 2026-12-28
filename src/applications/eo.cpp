@@ -1,0 +1,468 @@
+#include "applications/eo.h"
+#include <cstring>
+#include <mutex>
+#include <stdexcept>
+#include <iostream>
+#include <cmath>
+#ifdef _GNU_SOURCE
+#undef _GNU_SOURCE
+#endif
+extern "C" {
+#include "b1.h"
+int soft_b1_decode(const int8_t* const[3], B1Detection*, size_t, size_t*, float);
+int soft_b1_nms_oracle(const B1Box*, size_t, unsigned, int, uint32_t*);
+int soft_imagemake_quantize(int, unsigned, unsigned);
+}
+#ifdef HC_HAS_EO_SDK
+#include "api.h"
+#include "device/fpga_session_guard.h"
+#endif
+
+namespace {
+constexpr const char* contract = "dagtest-eo-v2";
+constexpr const char* rgb = "eo.rgb.u8.half";
+constexpr const char* c4 = "eo.c4.i8.half";
+constexpr const char* token = "eo.resident.input.token";
+constexpr const char* detections = "eo.detections.abi1";
+const std::array<const char*, 3> heads{{"eo.head.c32.80", "eo.head.c32.40", "eo.head.c32.20"}};
+constexpr std::array<uint64_t, 3> head_bytes{{204800, 51200, 12800}};
+ExecutionResult failure(const std::string& message, bool quarantine = false) {
+    ExecutionResult result;
+    result.error_code = static_cast<int>(ExecutionError::OPERATOR_FAILED);
+    result.error_message = message;
+    result.buffers_quarantined = quarantine;
+    return result;
+}
+}
+
+class EoSession::Impl {
+public:
+    explicit Impl(std::string path) : output(std::move(path)) {}
+    bool initialize() {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (closed || poisoned) return false;
+        if (ready) return true;
+#ifdef HC_HAS_EO_SDK
+        if (ffttest_session_claim()) return false;
+        owns_hardware = true;
+        char error[512]{};
+        const DagConfig config{output.c_str(), 1, 1};
+        native = dag_create(&config, error, sizeof(error));
+        if (!native) {
+            std::cerr << "[EO] native initialization failed: " << error << '\n';
+            poisoned = true;
+            ffttest_session_quarantine();
+            ffttest_session_release();
+            owns_hardware = false;
+            return false;
+        }
+        ready = true;
+#endif
+        return ready;
+    }
+    void shutdown() {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (closed) return;
+#ifdef HC_HAS_EO_SDK
+        if (native) {
+            if (!poisoned) dag_destroy(native);
+            else std::cerr << "[EO] quarantined native Session/context retained until process exit; no physical reuse\n";
+            native = nullptr;
+        }
+        if (owns_hardware) {
+            ffttest_session_quarantine();
+            ffttest_session_release();
+            owns_hardware = false;
+        }
+#endif
+        ready = false;
+        closed = true;
+    }
+    ExecutionResult execute(const ExecutionRequest& request) {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (!ready || closed || poisoned) return failure("EO SDK/session unavailable or quarantined", poisoned);
+#ifdef HC_HAS_EO_SDK
+        const auto payload = std::dynamic_pointer_cast<const InvocationPayload>(request.payload);
+        if (!payload || payload->begin != 0 || payload->end != 1)
+            return failure("EO nodes represent one image, not CSA Batch ranges");
+        const auto read = [&](std::size_t index) {
+            const auto& view = payload->inputs.at(index);
+            std::vector<uint8_t> data(view.length);
+            if (!view.storage->read(view.offset, data.data(), data.size())) throw std::runtime_error("EO input read");
+            return data;
+        };
+        const auto write = [&](std::size_t index, const void* data, std::size_t bytes) {
+            const auto& view = payload->outputs.at(index);
+            if (view.length != bytes || !view.storage->write(view.offset, data, bytes))
+                throw std::runtime_error("EO output extent/write");
+        };
+        const auto checked = [&](int result) { if (result) throw std::runtime_error(dag_error(native)); };
+        const auto function = static_cast<EoFunction>(request.target.function_id);
+        try {
+            if (function == EoFunction::PREPARE) {
+                if (!job.empty() && !finished) return failure("one EO image may own the persistent session at a time");
+                job = request.job_id;
+                finished = false;
+                checked(dag_job_begin(native, ++epoch, 0, 0));
+                const unsigned char* data = nullptr;
+                std::size_t bytes = 0;
+                checked(dag_prepare(native, static_cast<unsigned>(payload->parameters.at("image_index")), &data, &bytes));
+                if (bytes != 1228800) throw std::runtime_error("EO RGB extent");
+                write(0, data, 614400);
+                write(1, data + 614400, 614400);
+            } else {
+                if (request.job_id != job || finished) return failure("EO job/session identity mismatch");
+                if (function == EoFunction::IMAGE_MAKE) {
+                    const auto half = static_cast<unsigned>(payload->parameters.at("half"));
+                    auto input = read(0);
+                    checked(dag_image_submit(native, half, request.target.node_type == NodeType::FPGA,
+                                             epoch, input.data(), input.size(), &tickets.at(half)));
+                    checked(dag_execute(native, tickets.at(half)));
+                    const void* data = nullptr;
+                    std::size_t bytes = 0;
+                    checked(dag_output(native, tickets.at(half), &data, &bytes));
+                    write(0, data, bytes);
+                } else if (function == EoFunction::JOIN_TRANSFER) {
+                    const unsigned char* joined = nullptr;
+                    std::size_t bytes = 0;
+                    checked(dag_join(native, tickets[0], tickets[1], &joined, &bytes));
+                    auto upper = read(0), lower = read(1);
+                    if (upper.size() != 819200 || lower.size() != 819200 || bytes != 1638400 ||
+                        std::memcmp(joined, upper.data(), upper.size()) ||
+                        std::memcmp(joined + upper.size(), lower.data(), lower.size()))
+                        throw std::runtime_error("EO join Buffer/ticket identity differs");
+                    checked(dag_upload_input(native, joined, bytes));
+                    const uint64_t resident[2]{epoch, bytes};
+                    write(0, resident, sizeof(resident));
+                } else if (function == EoFunction::YOLOV5) {
+                    auto input = read(0);
+                    uint64_t resident[2]{};
+                    if (input.size() != sizeof(resident)) throw std::runtime_error("EO resident token extent");
+                    std::memcpy(resident, input.data(), sizeof(resident));
+                    if (resident[0] != epoch || resident[1] != 1638400) throw std::runtime_error("EO resident token is stale");
+                    checked(dag_run_npu(native));
+                    const int8_t* raw[3]{};
+                    std::size_t sizes[3]{};
+                    checked(dag_heads(native, raw, sizes));
+                    for (unsigned index = 0; index < 3; ++index) write(index, raw[index], sizes[index]);
+                } else if (function == EoFunction::DECODE) {
+                    const int8_t* raw[3]{};
+                    std::size_t sizes[3]{};
+                    checked(dag_heads(native, raw, sizes));
+                    for (unsigned index = 0; index < 3; ++index) {
+                        auto input = read(index);
+                        if (input.size() != sizes[index] || std::memcmp(input.data(), raw[index], sizes[index]))
+                            throw std::runtime_error("EO Decode Buffer differs from actual session output");
+                    }
+                    const DagDetection* boxes = nullptr;
+                    std::size_t count = 0;
+                    checked(dag_decode(native, &boxes, &count));
+                    write_detections(*payload, boxes, count);
+                } else if (function == EoFunction::NMS) {
+                    auto input = read(0);
+                    uint64_t count = 0;
+                    if (input.size() < 8) throw std::runtime_error("EO candidates header");
+                    std::memcpy(&count, input.data(), 8);
+                    if (count > 25200 || input.size() != 8 + 25200 * sizeof(DagDetection))
+                        throw std::runtime_error("EO candidate capacity");
+                    std::vector<DagDetection> boxes(count);
+                    if (count) std::memcpy(boxes.data(), input.data() + 8, count * sizeof(DagDetection));
+                    DagTicket ticket = 0;
+                    checked(dag_nms_submit(native, request.target.node_type == NodeType::FPGA,
+                                          boxes.data(), boxes.size(), &ticket));
+                    checked(dag_execute(native, ticket));
+                    const void* data = nullptr;
+                    std::size_t bytes = 0;
+                    checked(dag_output(native, ticket, &data, &bytes));
+                    write_detections(*payload, static_cast<const DagDetection*>(data), bytes / sizeof(DagDetection));
+                    finished = true;
+                } else return failure("unknown EO function");
+            }
+        } catch (const std::exception& error) {
+            poisoned = true;
+            return failure(error.what(), true);
+        } catch (...) {
+            poisoned = true;
+            return failure("unexpected native EO operation failure; Session quarantined", true);
+        }
+        ExecutionResult result;
+        result.status = ExecutionStatus::SUCCEEDED;
+        result.completed_frames = 1;
+        return result;
+#else
+        (void)request;
+        return failure("EO SDK not compiled");
+#endif
+    }
+#ifdef HC_HAS_EO_SDK
+    void write_detections(const InvocationPayload& payload, const DagDetection* boxes, uint64_t count) {
+        static_assert(sizeof(DagDetection) == 40, "EO AArch64 detection ABI");
+        const auto& view = payload.outputs.at(0);
+        std::vector<uint8_t> data(8 + 25200 * sizeof(DagDetection));
+        if (count > 25200 || view.length != data.size()) throw std::runtime_error("EO detections extent");
+        std::memcpy(data.data(), &count, 8);
+        if (count) std::memcpy(data.data() + 8, boxes, count * sizeof(DagDetection));
+        if (!view.storage->write(view.offset, data.data(), data.size())) throw std::runtime_error("EO detections write");
+    }
+    DagRuntime* native{nullptr};
+    std::array<DagTicket, 2> tickets{};
+#endif
+    std::string output, job;
+    uint64_t epoch{0};
+    mutable std::mutex mutex;
+    bool ready{false}, closed{false}, poisoned{false}, owns_hardware{false}, finished{true};
+};
+
+EoSession::EoSession(std::string output) : impl_(std::make_unique<Impl>(std::move(output))) {}
+EoSession::~EoSession() { shutdown(); }
+bool EoSession::initialize() { return impl_->initialize(); }
+void EoSession::shutdown() { impl_->shutdown(); }
+bool EoSession::healthy() const {
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    return impl_->ready && !impl_->poisoned && !impl_->closed;
+}
+ExecutionResult EoSession::execute(const ExecutionRequest& request) { return impl_->execute(request); }
+bool eo_sdk_available() {
+#ifdef HC_HAS_EO_SDK
+    return true;
+#else
+    return false;
+#endif
+}
+
+bool register_eo_functions(ExecutionRegistry& registry, const EoMapping& mapping,
+                            std::shared_ptr<EoSession> session) {
+    struct Definition { int function; const char* name; std::vector<std::string> inputs, outputs; };
+    const std::vector<Definition> definitions{
+        {300, "eo.prepare", {}, {rgb, rgb}}, {310, "eo.imagemake", {rgb}, {c4}},
+        {320, "eo.join_transfer", {c4, c4}, {token}},
+        {330, "eo.yolov5s.rawheads", {token}, {heads[0], heads[1], heads[2]}},
+        {340, "eo.decode", {heads[0], heads[1], heads[2]}, {detections}},
+        {350, "eo.nms", {detections}, {detections}}};
+    for (const auto& definition : definitions) {
+        std::vector<ParameterConstraint> parameters;
+        if (definition.function == 300) parameters.push_back({"image_index", 0, 1});
+        if (definition.function == 310) parameters.push_back({"half", 0, 1});
+        if (!registry.add_function({definition.function, definition.name, contract, parameters,
+                                    definition.inputs, definition.outputs})) return false;
+    }
+    if (!eo_sdk_available() || !session) return true;
+    for (int function : {300, 310, 320, 340, 350}) {
+        if (!registry.add_implementation({function, NodeType::CPU, "dagtest-real-node-api",
+            [session](const ExecutionRequest& request) { return session->execute(request); }})) return false;
+        for (unsigned index = 0; index < 2; ++index)
+            if (!registry.add_capability({mapping.cpu_resources[index], ResourceKind::CPU,
+                    mapping.cpu_cores[index], -1, function, -1, "eo.shared-session-dma-cdma-npu", {}})) return false;
+    }
+    for (const auto& entry : eo_resident_compatibility(mapping)) {
+        if (!registry.add_implementation({entry.function_id, NodeType::FPGA, "dagtest-resident-rp", {}}) ||
+            !registry.add_capability({entry.resource_id, ResourceKind::DFX_RP, -1, entry.rp_id,
+                entry.function_id, entry.bitstream_id, "eo.shared-session-dma-cdma-npu", {}})) return false;
+    }
+    return registry.add_implementation({330, NodeType::NPU, "icraft-3.6.2-static-buyi", {}}) &&
+        registry.add_capability({mapping.npu_resource, ResourceKind::STATIC_NPU, -1, -1,
+            330, -1, "eo.shared-session-dma-cdma-npu", {}});
+}
+
+std::vector<RpCompatibilityEntry> eo_resident_compatibility(const EoMapping& mapping) {
+    return {{mapping.image_resource, 1, 310, 1}, {mapping.nms_resource, 0, 350, 1}};
+}
+
+TaskTemplate build_eo_task(const EoMapping& mapping) {
+    TaskTemplate task{};
+    task.task_id = "eo-yolov5s-seven-node-v2";
+    task.task_priority = 2;
+    task.criticality = Criticality::HI;
+    task.period_us = mapping.period_us;
+    task.deadline_us = mapping.deadline_us;
+    task.offset_us = mapping.offset_us;
+    task.max_active_jobs = 1;
+    const std::array<const char*, 7> names{{"Prepare", "ImageMake_0", "ImageMake_1", "JoinTransfer", "NPU", "Decode", "NMS"}};
+    const std::array<int, 7> functions{{300,310,310,320,330,340,350}};
+    for (unsigned index = 0; index < names.size(); ++index) {
+        NodeTemplate node{};
+        node.task_id = task.task_id;
+        node.node_id = names[index];
+        node.function_id = functions[index];
+        const unsigned worker = index == 2 ? 1 : 0;
+        node.node_type = NodeType::CPU;
+        node.assigned_resource_id = mapping.cpu_resources[worker];
+        node.assigned_cpu_core = mapping.cpu_cores[worker];
+        if (index == 4) { node.node_type = NodeType::NPU; node.assigned_resource_id = mapping.npu_resource; }
+        else if ((index == 1 && mapping.fpga_image[0]) || (index == 2 && mapping.fpga_image[1])) {
+            node.node_type = NodeType::FPGA; node.assigned_resource_id = mapping.image_resource;
+            node.assigned_region_id = 1; node.configuration_id = 1;
+        } else if (index == 6 && mapping.fpga_nms) {
+            node.node_type = NodeType::FPGA; node.assigned_resource_id = mapping.nms_resource;
+            node.assigned_region_id = 0; node.configuration_id = 1;
+        }
+        task.nodes.push_back(std::move(node));
+    }
+    for (const auto& edge : std::vector<std::pair<unsigned, unsigned>>{{0,1},{0,2},{1,3},{2,3},{3,4},{4,5},{5,6}}) {
+        task.edges.emplace_back(names[edge.first], names[edge.second]);
+        task.nodes[edge.first].successors.push_back(names[edge.second]);
+        task.nodes[edge.second].predecessors.push_back(names[edge.first]);
+    }
+    return task;
+}
+
+std::unordered_map<std::string, std::shared_ptr<const ExecutionPayload>> bind_eo_payloads(unsigned image_index) {
+    if (image_index > 1) throw std::invalid_argument("EO supports frozen image indices 0 and 1");
+    std::unordered_map<std::string, std::shared_ptr<BufferStorage>> storage;
+    const auto buffer = [&](const std::string& name, uint64_t bytes, const std::string& format, BufferAccess access) {
+        auto& value = storage[name];
+        if (!value) value = std::make_shared<BufferStorage>(bytes);
+        return BufferView{name, format, value, 0, bytes, access};
+    };
+    const auto create = [&] {
+        auto payload = std::make_shared<InvocationPayload>();
+        payload->contract_version = contract;
+        return payload;
+    };
+    std::unordered_map<std::string, std::shared_ptr<const ExecutionPayload>> result;
+    auto prepare = create();
+    prepare->parameters["image_index"] = image_index;
+    for (unsigned half = 0; half < 2; ++half) {
+        const auto name = "rgb" + std::to_string(half);
+        prepare->outputs.push_back(buffer(name, 614400, rgb, BufferAccess::WRITE));
+        auto image = create();
+        image->parameters["half"] = half;
+        image->inputs.push_back(buffer(name, 614400, rgb, BufferAccess::READ));
+        image->outputs.push_back(buffer("c4-" + std::to_string(half), 819200, c4, BufferAccess::WRITE));
+        result["ImageMake_" + std::to_string(half)] = image;
+    }
+    result["Prepare"] = prepare;
+    auto join = create();
+    for (unsigned half = 0; half < 2; ++half)
+        join->inputs.push_back(buffer("c4-" + std::to_string(half), 819200, c4, BufferAccess::READ));
+    join->outputs.push_back(buffer("resident", 16, token, BufferAccess::WRITE));
+    result["JoinTransfer"] = join;
+    auto npu = create(), decode = create(), nms = create();
+    npu->inputs.push_back(buffer("resident", 16, token, BufferAccess::READ));
+    for (unsigned index = 0; index < 3; ++index) {
+        const auto name = "head" + std::to_string(index);
+        npu->outputs.push_back(buffer(name, head_bytes[index], heads[index], BufferAccess::WRITE));
+        decode->inputs.push_back(buffer(name, head_bytes[index], heads[index], BufferAccess::READ));
+    }
+    decode->outputs.push_back(buffer("candidates", 1008008, detections, BufferAccess::WRITE));
+    nms->inputs.push_back(buffer("candidates", 1008008, detections, BufferAccess::READ));
+    nms->outputs.push_back(buffer("kept", 1008008, detections, BufferAccess::WRITE));
+    result["NPU"] = npu; result["Decode"] = decode; result["NMS"] = nms;
+    return result;
+}
+
+namespace {
+constexpr const char* soft_contract = "soft-eo-graph-v1";
+constexpr const char* soft_detections = "soft-eo.b1.detections.abi1";
+ExecutionResult soft_cpu_execute(const ExecutionRequest& request) {
+    static_assert(sizeof(B1Detection)==20,"soft EO detection ABI");
+    const auto data = std::dynamic_pointer_cast<const InvocationPayload>(request.payload);
+    if (!data || data->begin!=0 || data->end!=1) return failure("soft EO is a single image, not a hard-EO half or CSA Batch");
+    const auto read = [&](unsigned index) {
+        const auto& view=data->inputs.at(index);
+        std::vector<uint8_t> bytes(view.length);
+        if (!view.storage->read(view.offset,bytes.data(),bytes.size())) throw std::runtime_error("soft EO Buffer read");
+        return bytes;
+    };
+    const auto write = [&](const void* bytes,std::size_t length) {
+        const auto& view=data->outputs.at(0);
+        if (view.length!=length || !view.storage->write(view.offset,bytes,length)) throw std::runtime_error("soft EO output extent/write");
+    };
+    if (request.target.function_id==410) {
+        auto input=read(0);
+        if (input.size()!=1802240) return failure("soft ImageMake requires 640x352 B/G/R/0 signed16, not 640x640 RGB halves");
+        std::vector<uint8_t> tensor(901120);
+        for (std::size_t index=0;index<tensor.size();++index) {
+            const unsigned lane=index%4;
+            const auto value=static_cast<int16_t>(input[2*index]|static_cast<unsigned>(input[2*index+1])<<8);
+            tensor[index]=static_cast<uint8_t>(soft_imagemake_quantize(value,lane==3?0:128,lane==3?0:1016));
+        }
+        write(tensor.data(),tensor.size());
+    } else {
+        std::vector<B1Detection> boxes(8192);
+        std::size_t count=0;
+        if (request.target.function_id==430) {
+            std::array<std::vector<uint8_t>,3> raw{{read(0),read(1),read(2)}};
+            if (raw[0].size()!=1351680 || raw[1].size()!=337920 || raw[2].size()!=84480)
+                return failure("soft EO requires the 80-class 384-channel C32 heads, not hard-EO heads");
+            const int8_t* heads_in[3]{reinterpret_cast<const int8_t*>(raw[0].data()),
+                reinterpret_cast<const int8_t*>(raw[1].data()),reinterpret_cast<const int8_t*>(raw[2].data())};
+            if (soft_b1_decode(heads_in,boxes.data(),boxes.size(),&count,.25f) || !count)
+                return failure("soft EO frozen decode failed or empty set has no legal native NMS request");
+        } else if (request.target.function_id==440) {
+            auto input=read(0);
+            uint64_t candidates=0;
+            if (input.size()!=8+8192*sizeof(B1Detection)) return failure("soft EO candidates Buffer extent");
+            std::memcpy(&candidates,input.data(),8);
+            if (!candidates || candidates>8192) return failure("soft EO NMS requires 1..8192 candidates; no truncation");
+            count=static_cast<std::size_t>(candidates);
+            std::memcpy(boxes.data(),input.data()+8,count*sizeof(B1Detection));
+            for (std::size_t index=0;index<count;++index)
+                if (!std::isfinite(boxes[index].score) || boxes[index].score<.25f ||
+                    (index && (boxes[index].score>boxes[index-1].score ||
+                     (boxes[index].score==boxes[index-1].score && boxes[index].index<=boxes[index-1].index))))
+                    return failure("soft EO candidates must retain frozen score/index ordering");
+            std::vector<B1Box> geometry(count);
+            for (std::size_t index=0;index<count;++index) geometry[index]=boxes[index].box;
+            std::vector<uint32_t> mask((count+31)/32);
+            if (soft_b1_nms_oracle(geometry.data(),count,16384,0,mask.data())) return failure("soft EO class-aware integer NMS failed");
+            std::vector<B1Detection> kept;
+            for (std::size_t index=0;index<count;++index) if (mask[index/32]&(1u<<(index%32))) kept.push_back(boxes[index]);
+            boxes=std::move(kept);
+            count=boxes.size();
+        } else return failure("soft EO function is not a bound CPU implementation");
+        std::vector<uint8_t> output(8+8192*sizeof(B1Detection));
+        const uint64_t stored_count=count;
+        std::memcpy(output.data(),&stored_count,8);
+        if (count) std::memcpy(output.data()+8,boxes.data(),count*sizeof(B1Detection));
+        write(output.data(),output.size());
+    }
+    ExecutionResult result;
+    result.status=ExecutionStatus::SUCCEEDED;
+    result.completed_frames=1;
+    return result;
+}
+}
+
+bool register_soft_eo_cpu_functions(ExecutionRegistry& registry,const EoMapping& mapping) {
+    const std::vector<FunctionDefinition> definitions{
+        {400,"soft-eo.prepare",soft_contract,{}, {"soft-eo.jpeg"},{"soft-eo.bgrx.s16"}},
+        {410,"soft-eo.imagemake",soft_contract,{}, {"soft-eo.bgrx.s16"},{"soft-eo.c4.i8"}},
+        {420,"soft-eo.yolov5s.352",soft_contract,{}, {"soft-eo.c4.i8"},
+            {"soft-eo.c32.44x80","soft-eo.c32.22x40","soft-eo.c32.11x20"}},
+        {430,"soft-eo.decode",soft_contract,{}, {"soft-eo.c32.44x80","soft-eo.c32.22x40","soft-eo.c32.11x20"},{soft_detections}},
+        {440,"soft-eo.nms",soft_contract,{}, {soft_detections},{soft_detections}}};
+    for (const auto& definition:definitions) if (!registry.add_function(definition)) return false;
+    for (int function:{410,430,440}) {
+        if (!registry.add_implementation({function,NodeType::CPU,"frozen-soft-eo-cpu",soft_cpu_execute})) return false;
+        for (unsigned slot=0;slot<2;++slot)
+            if (!registry.add_capability({mapping.cpu_resources[slot],ResourceKind::CPU,mapping.cpu_cores[slot],
+                -1,function,-1,"cpu:"+std::to_string(mapping.cpu_cores[slot]),{}})) return false;
+    }
+    return true;
+}
+
+TaskTemplate build_soft_eo_task(const EoMapping& mapping) {
+    TaskTemplate task{};
+    task.task_id="soft-eo-rptest-640x352-v1";
+    task.task_priority=3;
+    task.criticality=Criticality::LO;
+    task.period_us=mapping.period_us;task.deadline_us=mapping.deadline_us;task.offset_us=mapping.offset_us;
+    task.max_active_jobs=1;
+    const std::array<const char*,5> names{{"E0_PREPARE","E1_IMAGEMake","E2_NPU","E3_DECODE","E4_NMS"}};
+    for (unsigned index=0;index<names.size();++index) {
+        NodeTemplate node{};
+        node.node_id=names[index];node.task_id=task.task_id;node.function_id=400+10*static_cast<int>(index);
+        const unsigned slot=index%2;
+        node.node_type=NodeType::CPU;node.assigned_resource_id=mapping.cpu_resources[slot];node.assigned_cpu_core=mapping.cpu_cores[slot];
+        if (index==2) { node.node_type=NodeType::NPU;node.assigned_resource_id=mapping.npu_resource; }
+        else if ((index==1&&mapping.fpga_image[0])||(index==4&&mapping.fpga_nms)) {
+            node.node_type=NodeType::FPGA;node.assigned_resource_id=index==1?mapping.image_resource:mapping.nms_resource;
+            node.assigned_region_id=index==1?1:0;node.configuration_id=1;
+        }
+        if (index) { node.predecessors.push_back(names[index-1]);task.edges.emplace_back(names[index-1],names[index]); }
+        if (index+1<names.size()) node.successors.push_back(names[index+1]);
+        task.nodes.push_back(std::move(node));
+    }
+    return task;
+}

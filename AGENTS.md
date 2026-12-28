@@ -6,7 +6,12 @@
 
 本项目负责星载 CPU/FPGA 异构 DAG 的运行时执行中间件：接受静态任务图及固定映射，衔接既有调度器，执行实际 CPU/FPGA 功能，处理异步事件、失败、资源状态及执行轨迹。研究内容一提供节能静态映射；研究内容二提供 RTA/Hard-Safe 算法。**不得重新开发、替换或偷偷修改独立维护的 Hard-Safe/RTA/完整调度算法。**
 
-## 2. 清晰的三层架构
+## 2. 清晰的五层架构（第五阶段起）
+
+- Model：`include/model`、`src/model`；Scheduling：`include/scheduling`、`src/scheduling`。
+- Runtime：`include/runtime`、`src/runtime`；Backend：`include/backend`、`src/backend`。
+- Device/Application Adapters：保留 `include/device`、`src/device`、`include/applications`、`src/applications`。
+- 原根目录公共头保留转发兼容入口；不复制第二套调度器或 Runtime。以下三层职责描述继续适用，Scheduling/Runtime 和 Backend/Adapter 进一步拆分。
 
 1. **任务模型层**：以现有 `task_model.h/.cpp` 和 `config/` 为基础，描述 TaskTemplate、NodeTemplate、JobInstance、节点依赖、静态映射及应用参数。禁止直接操作 FPGA Manager、DMA/GPIO 寄存器。
 2. **调度与运行时执行层**：复用 `scheduler.*`、`runtime_manager.*`、`dispatcher.*`，负责调度器对接、就绪/完成事件、请求提交、节点状态、后继推进、失败终止与 Trace。不得耦合特定星载算法的寄存器和数据转换。
@@ -61,11 +66,11 @@
 ## 7. test/ 仅保留板端验收工程
 
 - `test/` 只保存必须部署到 JFMQL100TAI900 / PCIE715 板端运行的硬件验收程序；不在该目录新增本机 Mock、Fake、纯接口单元测试、历史 day 测试或仅供 CTest 使用的工程。
-- CMake 只为 `test/` 中的板端程序建立可执行目标，不注册本机 CTest；本机侧只做必要的交叉编译和静态构建检查。
+- `test/` 仅建立板端可执行目标。第五阶段用户已授权必要的主机回归：放在 `validation/host/`，由默认 OFF 的 `HC_BUILD_HOST_TESTS` 独立启用并注册 CTest，不混入板端程序。
 - 板端程序必须验证真实 FPGA Manager、DMA/GPIO、u-dma-buf 或实际 CPU→FPGA→CPU 闭环，不能用 sleep、Fake Driver、预存输出或日志解析代替硬件完成。
 - 板端程序默认只读检查，必须显式 `--run` 才允许写 FPGA Manager 或启动 DMA；危险操作还应要求必要的二次确认参数。
 - 板端程序必须在失败时返回非零退出码，并明确区分环境检查、CONFIG 成功、SUBMIT 成功、数值检查和 DAG 完成；未实际上板时不得宣称硬件通过。
-- 若以后确需恢复本机自动化测试，应先取得用户明确同意，并放入独立于 `test/` 的目录和构建选项，不得默认混入板端交付物。
+- 主机回归只能验证软件接口、真实 CPU 算子及 Mock 生命周期，不得据此宣称 FPGA 实测通过。构建产物统一放在 `build/` 下，本机配置放 `build/host/`，避免覆盖 AArch64 缓存。
 
 ## 8. 修改和验收工作流
 

@@ -1,0 +1,10 @@
+application_id: csa_typed_dag
+contract_version: csa-typed-dag-v1
+dag_spec: interfaces/csa_dag_spec.json
+capabilities: interfaces/csa_node_capabilities.json
+timing_profile: interfaces/csa_timing_profile.json
+mapping_M1: mappings/mapping_M1.json
+mapping_M2: mappings/mapping_M2.json
+mapping_M3: mappings/mapping_M3.json
+runtime_binding_status: CPU_OPERATOR_MILESTONE
+board_validation_status: NOT_RUN

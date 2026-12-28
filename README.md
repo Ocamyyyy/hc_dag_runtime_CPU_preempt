@@ -1,61 +1,82 @@
 # HC DAG Runtime CPU/FPGA Middleware
 
-本仓库实现异构 DAG 的任务模型、调度与运行时执行、异步 FPGA Backend，以及面向具体星载应用的设备适配。当前真实应用原型是 RADARSAT-1 第 2017 列的 2048 点正向 FFT。
+本仓库实现异构 DAG 的任务模型、调度与运行时执行、CPU/FPGA/NPU Backend，以及面向具体星载应用的设备适配。保留单帧 FFT，区分 SAR CSA（30 节点/32 边）、硬实时 EO 640×640（7 节点/7 边）和软实时 EO 640×352（5 节点/4 边）。硬 EO 已接节点执行适配；软 EO 目前接入真实 CPU ImageMake/Decode/NMS，完整 FPGA/NPU Session 尚未接入，明确拒绝运行而非套用硬 EO。当前二进制均未板端验收。
 
 ## 工程分层
 
 - `config/applications/`：静态任务图原型和应用注册表；真实星载应用统一从这里选择配置。
-- `include/task_model.h`、`src/task_model.cpp`：任务模板、节点实例和作业状态等任务模型。
-- `include/{scheduler,dispatcher,runtime_manager}.h`、对应 `src/`：调度与运行时执行层；负责依赖推进、资源路由和完成事件去重。
-- `include/backend.h`、`include/fpga_backend.h`、对应 `src/`：统一异步执行 Backend 与 FPGA 状态适配。
+- Model：`include/model/`、`src/model/`，任务模板、实例、映射和数据依赖。
+- Scheduling：`include/scheduling/`、`src/scheduling/`，复用原有优先级和就绪队列。
+- Runtime：`include/runtime/`、`src/runtime/`，RuntimeManager、Dispatcher、生命周期及 Busy 准入。
+- Backend：`include/backend/`、`src/backend/`，统一请求/结果、CpuBackend/FpgaBackend/NpuBackend、Registry 和 Buffer 租约。
 - `include/device/`、`src/device/`：设备驱动适配；Linux FPGA Manager 负责动态配置，SAR FFT Driver 负责静态 PL FFT 的真实 SUBMIT。
 - `include/applications/`、`src/applications/`：具体星载应用；一个应用尽量集中在一个 `.cpp` 中，负责建立任务图和 CPU 节点数据处理。
 - `test/`：仅保留板端硬件验收程序。程序默认只检查环境，必须显式传入 `--run`。
 
 兼容头 `include/linux_fpga_manager_driver.h`、`include/sar_fft_device_driver.h` 和 `include/sar_fft_payload.h` 保留旧 include 路径，新增代码应使用分层后的路径。
 
+Model/Scheduling/Runtime/Backend 的原根目录头文件也保留转发兼容入口。第五阶段实现状态与未完成项见 `docs/stage5_progress.md`；目前不能将 CPU 软件回归解释为 CSA FPGA 或完整 M1/M2/M3 板端验收。
+
+SAR/EO 接口审计、三核分工、SDK 来源、能力限制及手动部署见 `docs/sar_eo_runtime.md`。入口 `sar_eo_runtime_board_test` 默认只读，`--eo-model hard|soft` 选择不同任务模型，不是选择 test1/test2 图片。硬 EO 需 AArch64 的 `HC_BUILD_EO_DEVICE=ON`；组合模式仅允许 SAR M3（CPU）+ 驻留硬 EO。软 EO 完整运行及双模型 NPU 共存均阻塞；NPU 初始化后禁止 DPR，不自动加载位流或删除租约。
+
 ## 调度器架构
 
 ```mermaid
 flowchart TB
-    CFG["config/applications<br/>静态任务图原型"] --> APP["Satellite Application<br/>RADARSAT-1 FFT"]
+    CFG["config/applications + CPU topology<br/>SAR 30/32 · 硬EO 7/7 · 软EO 5/4"] --> APP["Application Adapters<br/>CSA / 两类EO / 单帧FFT<br/>软EO原生设备路径尚未接入"]
     APP --> MODEL["Task Model Layer<br/>TaskTemplate / NodeInstance / JobInstance"]
 
-    subgraph RUNTIME["Scheduling & Runtime Execution Layer"]
-        RM["RuntimeManager<br/>依赖推进 / 事件去重 / 作业状态"]
-        SCH["BaselineScheduler<br/>现有策略"]
-        DISP["Dispatcher<br/>CPU/FPGA 路由"]
-        CPU["CpuWorker<br/>应用 CPU 节点执行器"]
+    subgraph SCHEDULING["Scheduling Layer"]
+        SCH["BaselineScheduler<br/>现有优先级 / 就绪队列"]
+    end
+    subgraph RUNTIME["Runtime Layer"]
+        RM["RuntimeManager · 控制核<br/>依赖推进 / 身份校验 / Busy / Job context admission"]
+        DISP["Dispatcher · 控制核<br/>固定映射 CPU/FPGA/NPU 路由"]
         RM <--> SCH
         RM --> DISP
-        DISP --> CPU
-        CPU -->|NODE_FINISH| RM
     end
 
     MODEL --> RM
 
     subgraph BACKEND["Execution Backend Layer"]
         EB["ExecutionBackend"]
+        REG["Function / Implementation / Resource Registry"]
+        CB["两个 CpuBackend → 原有两个 CpuWorker<br/>计算核 1 / 2 · 实际核校验"]
+        NB["NpuBackend<br/>静态 Session · 不可抢占 · 不占 Rec"]
         MOCK["MockBackend"]
         FPGA["FpgaBackend<br/>异步回调 / RP 状态"]
         EB --> MOCK
         EB --> FPGA
+        EB --> CB
+        EB --> NB
+        REG --> CB
+        REG --> FPGA
+        REG --> NB
     end
 
     DISP -->|ExecutionRequest| EB
     FPGA -->|ExecutionResult event| RM
+    CB -->|ExecutionResult event| RM
+    NB -->|ExecutionResult event| RM
 
     subgraph DEVICE["Device Adaptation Layer"]
         IFACE["IFpgaDeviceDriver"]
         FM["LinuxFpgaManagerDriver<br/>动态 RP CONFIG"]
         FFT["SarFftDeviceDriver<br/>静态 FFT SUBMIT"]
+        EO["EoDeviceDriver · 单设备 Worker<br/>持久 EoSession / 原始节点 API"]
+        NATIVE["Icraft BUYI + RP1 ImageMake + RP0 NMS<br/>共享 DMA / Router / CDMA / PS arena"]
         CORE["vendor/ffttest core<br/>DMA / GPIO / u-dma-buf"]
+        COP["vendor/csa CPU FFT / M2 / Gain / Layout"]
         IFACE --> FM
         IFACE --> FFT
         FFT --> CORE
+        IFACE --> EO
+        EO --> NATIVE
     end
 
     FPGA --> IFACE
+    NB --> EO
+    CB --> COP
     CORE --> HW["JFMQL100TAI900 / PCIE715<br/>DMA → XFFT → DMA"]
 ```
 
@@ -86,6 +107,19 @@ cmake --build build -j
 ```
 
 `test/` 不包含本机 Mock/Fake 或 CTest 工程。`build/` 使用 AArch64 交叉编译器生成板端验收程序，不能在 x86 主机直接执行。
+
+第五阶段授权的主机回归独立位于 `validation/host/`，默认不构建：
+
+```bash
+cmake -S . -B build/host -DCMAKE_C_COMPILER=/usr/bin/gcc \
+  -DCMAKE_CXX_COMPILER=/usr/bin/g++ -DHC_BUILD_HOST_TESTS=ON
+cmake --build build/host -j2
+ctest --test-dir build/host --output-on-failure --timeout 20
+```
+
+该回归测试 Registry、异步 CPU/Mock 生命周期、Busy 准入、失败和真实 CPU 单帧算子，不打开 FPGA 设备，不运行全尺寸 CSA 实验。
+
+CSA 正式 FPGA Driver 已接入同一 FpgaBackend，支持共享长会话、重复 Batch、FFT/IFFT/M2、取消与故障隔离。新增 `csa_fpga_adapter` 软件回归仅注入硬件 ops，不代表实机通过。源码闭包、两种握手兼容说明和板端单节点命令见 `docs/csa_fpga_backend.md`。板端目标为 `build/csa_fpga_node_board_test`，默认只读，必须显式 `--run --confirm-static-design` 才初始化硬件。
 
 ## AArch64 板端运行
 

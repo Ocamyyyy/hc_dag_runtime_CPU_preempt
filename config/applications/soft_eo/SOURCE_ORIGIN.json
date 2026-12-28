@@ -1,0 +1,922 @@
+{
+  "reference_root": "/home/fmsh/RPTest",
+  "access": "READ_ONLY",
+  "build_root": "/home/fmsh/DAGTest/soft_eo/build",
+  "compiled_reference_dependencies": [
+    {
+      "path": "CMakeLists.txt",
+      "bytes": 4367,
+      "sha256": "c26f37a590f16159f650f9b2ab2c69a25b533388005fb0b91d21968c103df956"
+    },
+    {
+      "path": "b1/include/b1.h",
+      "bytes": 3224,
+      "sha256": "9199fdd3e05f0759545d02d34ee240afe677c587d87ed3b01b72ecfa871b9660"
+    },
+    {
+      "path": "b1/include/bridge.h",
+      "bytes": 1293,
+      "sha256": "be7fc9d1b17f51c84ad4fdbaf5795bd3146b25c5919d00c8722b2df1f5c24c82"
+    },
+    {
+      "path": "b1/manual/../include/b1.h",
+      "bytes": 3224,
+      "sha256": "9199fdd3e05f0759545d02d34ee240afe677c587d87ed3b01b72ecfa871b9660"
+    },
+    {
+      "path": "b1/manual/../include/bridge.h",
+      "bytes": 1293,
+      "sha256": "be7fc9d1b17f51c84ad4fdbaf5795bd3146b25c5919d00c8722b2df1f5c24c82"
+    },
+    {
+      "path": "b1/manual/../include/maintenance.h",
+      "bytes": 501,
+      "sha256": "4a4e60eec089716eef938e32161112fbe3c1312edf2a00d344441370f089930b"
+    },
+    {
+      "path": "b1/manual/../include/plddr_probe.h",
+      "bytes": 2085,
+      "sha256": "91353c677a1305e3842c4b4c3909eb0fb90a75e208f71328f6bbfe950d3078db"
+    },
+    {
+      "path": "b1/manual/b_restore/eo/npu_eo_run.c",
+      "bytes": 8656,
+      "sha256": "bb050c2fe5b80a372b7676e1c96c792c753be0b4c3f338a9422589f7876af246"
+    },
+    {
+      "path": "b1/manual/b_restore/eo/pipeline.c",
+      "bytes": 5152,
+      "sha256": "8cf86d24508ee22b52d8fb9b471f6f51e816915de7c9b15adcc993781a761418"
+    },
+    {
+      "path": "b1/manual/b_restore/persistent/reuse.c",
+      "bytes": 4577,
+      "sha256": "c6230745856f1a681494392b61181c839032b12dae66b65c39701d8313776525"
+    },
+    {
+      "path": "b1/manual/b_restore/persistent/reuse.h",
+      "bytes": 2145,
+      "sha256": "3a9c6ae51622c27221eea1024de57a61ab7280e5f19edcfa703d57b2491ed0ab"
+    },
+    {
+      "path": "b1/manual/b_restore/persistent/session.h",
+      "bytes": 1946,
+      "sha256": "8d99b9ecbb68c4ce3a5fdeaa220c1d4696abd668e460556111070465b9760653"
+    },
+    {
+      "path": "b1/manual/candidate/descriptor/npu_policy.c",
+      "bytes": 10614,
+      "sha256": "8b723cd584da21346aa821dae8d418d0e1511c67cf278900f138426f3a85c3b5"
+    },
+    {
+      "path": "b1/manual/candidate/descriptor/npu_policy.h",
+      "bytes": 685,
+      "sha256": "7e8e0ed8ff758a7c5747f01bcfb65f5779a2dd3d9fd651b0451844a0c3b29342"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/../b_restore/persistent/reuse.h",
+      "bytes": 2145,
+      "sha256": "3a9c6ae51622c27221eea1024de57a61ab7280e5f19edcfa703d57b2491ed0ab"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/../b_restore/persistent/session.h",
+      "bytes": 1946,
+      "sha256": "8d99b9ecbb68c4ce3a5fdeaa220c1d4696abd668e460556111070465b9760653"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/campaign.c",
+      "bytes": 554,
+      "sha256": "20fa0d3c67318483a85760011e4f39111ab94fd82f2e96a97fb788209415e1b5"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/control.c",
+      "bytes": 2477,
+      "sha256": "c955b06edbebbd0ddf0badad23939b8ed8f9b1f00222874d541eed6cb4ddc754"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/control.h",
+      "bytes": 1089,
+      "sha256": "86f87e9926006eff6e89aca09211d98dfaa34238e34d2622c90ec6d9e661ced1"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/cpu_image.cpp",
+      "bytes": 1046,
+      "sha256": "8342e26d01d0aa5739fdbc3f5ef79c57548888ecf6a2f41a9b73e7b43d0c0ec9"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/campaign.c",
+      "bytes": 3765,
+      "sha256": "a31b46b7e1a14b7775c24f54422a055555899bc71543bb1158bfdfbf0448a794"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/case_policy.c",
+      "bytes": 3100,
+      "sha256": "0f02f0b7445ab4c8d3454442f925d03ee3e0cd630651c252b5d772420638d202"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/checkpoint.c",
+      "bytes": 8933,
+      "sha256": "717ab9dfb854740fb78a841e1038c70a61cc41018575c2e11ddfee5114143abe"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/csa_entry.c",
+      "bytes": 3440,
+      "sha256": "9599ca72083d231cd7a20353b916f9e44d97858fac126825e58a0780f92097aa"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/csa_namespace.h",
+      "bytes": 5228,
+      "sha256": "175b60c404051fca46c19e7a2971c9483322e47ad9a0eec5de21ea95859c3d4f"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/fourcase.h",
+      "bytes": 4161,
+      "sha256": "95482b8889be5997981134e44a3f5d089c11494a6f8d681057b99334b6aa9832"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/hardware.c",
+      "bytes": 16282,
+      "sha256": "cb7dcb834774b5e84f3190eea7c821b7bc8a49f84b7ea250dc0663393d98bae2"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/mapping.c",
+      "bytes": 5196,
+      "sha256": "558a569d2c9fe14397810a4ea315414f83275ce6c62e2995b5d1ad3e8da6aafc"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/report.c",
+      "bytes": 6953,
+      "sha256": "2f93616d1f36fe447238d046c08beeaf783684df2499f731819d4b851b8fa6d2"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/retention.c",
+      "bytes": 3338,
+      "sha256": "938b201baea98185bba3f4a30e63adceda5d384c7d9f92094e3f13152bcc996b"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/s5_single.c",
+      "bytes": 6159,
+      "sha256": "b406741488f3b968aba4443c99bd23b2844c9d5e4e07fc71fc3ae96fcfbf46f2"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/sar_reference.c",
+      "bytes": 3937,
+      "sha256": "5422d177b1fd067860eac1cca100a6dad304aa931313b6863536a219dc52268d"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/try9_identity.h",
+      "bytes": 286,
+      "sha256": "723a3a25c2144eb865bde0ed2f2106abfa94d903d7166f09c320d58d0c577be7"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/vendor_csa/include/csa_2d.h",
+      "bytes": 3708,
+      "sha256": "0da569dd3ada3077bd1e21d627e440eb4ad6e2c12d642da0731de229b0428d78"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/vendor_csa/include/csa_gain16.h",
+      "bytes": 996,
+      "sha256": "6e1d224e74645591de6fb5c6965a7f02f231158f3f3f8815a39953539f2b1ce8"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/vendor_csa/include/csa_layout.h",
+      "bytes": 755,
+      "sha256": "ab5f2d50d369d2f846af21a8fc7a304bf976facf235304fd8a278e13f2a620e5"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/vendor_csa/include/csa_runtime.h",
+      "bytes": 418,
+      "sha256": "f46c642573604312bf03af6dbb1c7ce7f47accc06977f590b65b8039b92fdbff"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/vendor_csa/include/fft_m2.h",
+      "bytes": 639,
+      "sha256": "e483c8c6744d6a2e852c92fa918775842dd6bdf2c0dc64145eed557c30c7f503"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/vendor_csa/include/fft_modes.h",
+      "bytes": 1386,
+      "sha256": "6cd45cea89a965f758e1bb53161d5864d7511564d6142f9baaeb46fde202e225"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/vendor_csa/include/ffttest.h",
+      "bytes": 3944,
+      "sha256": "4d58334a86a7fd75043ac2ca0a416e9f19c41a9a23e306f117380ee5f32e07cb"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/vendor_csa/include/m2.h",
+      "bytes": 2375,
+      "sha256": "36d6011c93a4f56b15baa237d0012a8aae04878ab29779b1b4d25cc1fe498973"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/vendor_csa/src/batch_json.c",
+      "bytes": 8307,
+      "sha256": "c5eb2b13a2861f01268e51d9415f5596460d36d0618030bfb60bd7c7acbf0cff"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/vendor_csa/src/batch_manifest.c",
+      "bytes": 6283,
+      "sha256": "dc602b46ab085e0f761166dfd8d8de44a6b2fa7eccb442f979d442226219ac75"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/vendor_csa/src/common.c",
+      "bytes": 7744,
+      "sha256": "d0d6a860bf2c895abd96311d9726db59eae4fdbb2ec99067a80779bec13acba4"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/vendor_csa/src/csa_gain16.c",
+      "bytes": 2956,
+      "sha256": "11f3dca54d68cd7e23756ec3c10c812d8cda89996099c2aaaca4599f1b579c92"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/vendor_csa/src/csa_layout.c",
+      "bytes": 9980,
+      "sha256": "703fdf5d09065515bab432f9c27837bd1a3d7695a9df2ba737680e6cc520a63f"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/vendor_csa/src/csa_runtime.c",
+      "bytes": 9399,
+      "sha256": "c9a0a89b37603bb4cbfa114784935b8d14182cedf15c6a6dd990c417f3fe6813"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/vendor_csa/src/fft_modes.c",
+      "bytes": 17531,
+      "sha256": "79df7707f3d29a201434b6ee71eeb95e65a0743bf2d6b1cc4ea823e0d11f0651"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/vendor_csa/src/m2.c",
+      "bytes": 14505,
+      "sha256": "afbd1f47d01fce22daace29b7306a936942b9d6f38579849577002d09ba25cab"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/fourcase/vendor_csa/src/sha256.c",
+      "bytes": 2824,
+      "sha256": "8142d6a278a9cc5d9dc719d705c425651f33031703b2bbe89c64cb914d522a08"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/functional/cases.c",
+      "bytes": 2648,
+      "sha256": "a663222c4d422243753e35ccc9e5de1295ab29a392f12a180966b24e54ad5003"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/functional/functional.h",
+      "bytes": 1330,
+      "sha256": "f8039e0efad7ad5b524f5789296a96776c8182593eba3c89f94ffec27ed36417"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/image.c",
+      "bytes": 1837,
+      "sha256": "b0273cd33b2efdb25da3c958196aa7f5f27d253cbc7080de445e99a2ef7ddb4a"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/pack.c",
+      "bytes": 391,
+      "sha256": "7100364b3659946b534b14d0705428ee4a11a2b92c42f981adc701b3e2dd47f3"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/trace.c",
+      "bytes": 1829,
+      "sha256": "8e847ab218d1d549be4efbce2920d463a05ea914a117eb036bd8d2b09c1d45fb"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/transport.c",
+      "bytes": 3740,
+      "sha256": "2514436969aaa20259878266e22a4cef40f2dc553abebc7f636717287e9b39fd"
+    },
+    {
+      "path": "b1/manual/fullrm_w3/w3.h",
+      "bytes": 3093,
+      "sha256": "13cd0c385fc48082f59b1e5541fcae01f8b8258072149f55f516a0323c503170"
+    },
+    {
+      "path": "b1/manual/include/manual.h",
+      "bytes": 962,
+      "sha256": "43bd446e37dae2cefc7aec50d2076b11fbef56f52855149e87ac0238507e5a45"
+    },
+    {
+      "path": "b1/manual/include/npu_experiment.h",
+      "bytes": 453,
+      "sha256": "7bb9dca058c470b79e7e1399ae9a54018b87247ac21f9f599b6dc368d2d64199"
+    },
+    {
+      "path": "b1/manual/src/maintenance_r2.c",
+      "bytes": 19979,
+      "sha256": "eafb865c5444ea1821dc1a3e0656759a2364c3d02d05ab9945145f56e3e336d2"
+    },
+    {
+      "path": "b1/manual/src/manual.c",
+      "bytes": 12541,
+      "sha256": "ce0650211beffc2bec5d390cefd1043f956cccf275c1fe37e6a2a317cd61644f"
+    },
+    {
+      "path": "b1/manual/src/npu_bridge.cpp",
+      "bytes": 18316,
+      "sha256": "02eef12bcaff4efa3968a9a9e33d8ab25aa188f0e7d9d2aa236b1bd5e296d786"
+    },
+    {
+      "path": "b1/src/assets.c",
+      "bytes": 10573,
+      "sha256": "80ca84fef948c3cc12c24a47651fc33a6a736def24125800d136dbc0b22bdc52"
+    },
+    {
+      "path": "b1/src/maintenance_clients.c",
+      "bytes": 2763,
+      "sha256": "18662140a00df9bbace227401180906bfb59b837ce57cdbf47997ac47b45d1fe"
+    },
+    {
+      "path": "b1/src/numeric.c",
+      "bytes": 6505,
+      "sha256": "13571582743700b1bc8d677adb6138ac1b9de62563ba31124734a85d0e045753"
+    },
+    {
+      "path": "b1/src/plddr_probe.c",
+      "bytes": 5782,
+      "sha256": "39bd5cd9243819ae2e97d8179c4ad2da3fe3d80a5e5b0bc6e460760793c44a9b"
+    },
+    {
+      "path": "b1/src/plddr_probe_transport.c",
+      "bytes": 4008,
+      "sha256": "79c0be85ac2f9726365fa484428e84ee293a5d0e3181a6398d8ac061589a3c03"
+    },
+    {
+      "path": "cmake/aarch64-linux-gnu.cmake",
+      "bytes": 156,
+      "sha256": "a44e7b7d7f747f6169ea6ab05d9246fa98844afe96fa3f8a790ec04f9d291c85"
+    },
+    {
+      "path": "deps/include/fmt/core.h",
+      "bytes": 107187,
+      "sha256": "6ea0d62bc6723d7709ed41e184fcc71d7143779f62a5f8b60f167eeb7209cb76"
+    },
+    {
+      "path": "deps/include/fmt/format-inl.h",
+      "bytes": 104950,
+      "sha256": "74cffe7e93dafb43753089544b794cd51721e70e91d781d0d1dab3b9983ded8a"
+    },
+    {
+      "path": "deps/include/fmt/format.h",
+      "bytes": 113399,
+      "sha256": "6fd10a3e3f316452fd9c81f8aa7135faa165d14b5fd12f40b71233ba35fc5a4c"
+    },
+    {
+      "path": "deps/include/icraft-backends/buyibackend/buyibackend.h",
+      "bytes": 19213,
+      "sha256": "6ec533ac6baa2ca760dea3295ce7866af3ebcce504542133955856f4992174c2"
+    },
+    {
+      "path": "deps/include/icraft-utils/dllexport.h",
+      "bytes": 197,
+      "sha256": "e3889039a42da07b63ca1f82e2d5796a805cdab86b9932ae1053d7022f057efe"
+    },
+    {
+      "path": "deps/include/icraft-utils/logging.h",
+      "bytes": 17501,
+      "sha256": "a809b8b72ed1d2be106390b44838eeb6032a719ae1467ce875bf4a406e80276e"
+    },
+    {
+      "path": "deps/include/icraft-xir/base/any.h",
+      "bytes": 4192,
+      "sha256": "50edb9789802a109a6f886c5288792f173d4c42d5d8aeba93d25332fac8ee2e8"
+    },
+    {
+      "path": "deps/include/icraft-xir/base/array.h",
+      "bytes": 36152,
+      "sha256": "61be025c5b46c3ec5b085699308d21bc3f3f293827cf3891b3280808f76b49c1"
+    },
+    {
+      "path": "deps/include/icraft-xir/base/dllexport.h",
+      "bytes": 190,
+      "sha256": "4a5aa2efed636634f9ca3b51a02e7c05e3b56b648335c50b518cbf7829d69f46"
+    },
+    {
+      "path": "deps/include/icraft-xir/base/map.h",
+      "bytes": 9157,
+      "sha256": "3877a81aa1e9f2ab702bff6fdbee109add6c20cf3a894fa1e3c786a2f92d8d79"
+    },
+    {
+      "path": "deps/include/icraft-xir/base/object.h",
+      "bytes": 11797,
+      "sha256": "3bf2a5bc0be1549e620cddbfb4a886691efa0610bfe83ed165993263c4f5d992"
+    },
+    {
+      "path": "deps/include/icraft-xir/base/optional.h",
+      "bytes": 4952,
+      "sha256": "c7ca080771238bffa604c438255cf8d22ebcb21d6303cb06cbc9d75dbedaf87f"
+    },
+    {
+      "path": "deps/include/icraft-xir/base/string.h",
+      "bytes": 12056,
+      "sha256": "bd1a092346f0942e49080b0da102687a41d8e100e8db4effafe8e93a399000af"
+    },
+    {
+      "path": "deps/include/icraft-xir/base/version.h",
+      "bytes": 969,
+      "sha256": "818a80e4da5c8fe2844167f8878e069597bc8e261454ea2cd53ff46633229995"
+    },
+    {
+      "path": "deps/include/icraft-xir/core/attrs.h",
+      "bytes": 9272,
+      "sha256": "8fbc7defa94a2d4c5392388fec99f523b73cdbc9e7ac35f7b7b0a4b379adc914"
+    },
+    {
+      "path": "deps/include/icraft-xir/core/compile_target.h",
+      "bytes": 2153,
+      "sha256": "49c1a7c2f616580d3bc866107c8263ba296a45e5ce72d71c3cfb7187453b3ae8"
+    },
+    {
+      "path": "deps/include/icraft-xir/core/data.h",
+      "bytes": 12954,
+      "sha256": "281e2ffc151e945047ac17b3459e7f9f09173feb81021ab7b6a43405052a31d1"
+    },
+    {
+      "path": "deps/include/icraft-xir/core/data_type.h",
+      "bytes": 19705,
+      "sha256": "4ca2e563d5d5c54270f657911b06573327ebf7f1c6c419952535d804f75d718c"
+    },
+    {
+      "path": "deps/include/icraft-xir/core/data_type_attr.h",
+      "bytes": 10652,
+      "sha256": "f6fa2e1ee7d67375226c0cbd0dd2fdc5f5e941ce4fa8afbc8bc073bd27d5dd39"
+    },
+    {
+      "path": "deps/include/icraft-xir/core/functor.h",
+      "bytes": 6679,
+      "sha256": "e95a8566ca1eea3cb68e797ab88ee02b2f0acf8f21a453c1137d71f052aef776"
+    },
+    {
+      "path": "deps/include/icraft-xir/core/layout.h",
+      "bytes": 8651,
+      "sha256": "bdd6c1e47c860f6c5eafa93a23b0b1e3441c0b08f25791c4810fe95aea4aef71"
+    },
+    {
+      "path": "deps/include/icraft-xir/core/mem_type.h",
+      "bytes": 2917,
+      "sha256": "994c4887e97fbbef9d87dc9e4ca65ed7e3f232044a4d8ae50e520d7a64e14734"
+    },
+    {
+      "path": "deps/include/icraft-xir/core/network.h",
+      "bytes": 20998,
+      "sha256": "3cf59d7faf00bf95c7f6c525e6d61ffdf25ad91c863e443dfee8c9014ae75b47"
+    },
+    {
+      "path": "deps/include/icraft-xir/core/node.h",
+      "bytes": 5823,
+      "sha256": "b3c201012fa353ad87b60aaa67886fb2479027ec4e3855e168521c9ae11148f9"
+    },
+    {
+      "path": "deps/include/icraft-xir/core/operation.h",
+      "bytes": 17980,
+      "sha256": "ad3d0597ab48533d4232ab89d90c88c57f710457cc527171ed0c66a2f8d56c9c"
+    },
+    {
+      "path": "deps/include/icraft-xir/core/pattern.h",
+      "bytes": 9155,
+      "sha256": "03893c4a0112a8577a2e942b3261f9988b0d7bba4ec41537e66981d0e46a2187"
+    },
+    {
+      "path": "deps/include/icraft-xir/core/reflection.h",
+      "bytes": 11791,
+      "sha256": "aec7d70d4f60e8e89bb74f0f5fc87eed0d6cb66fb0240036dbaa23181de4bdeb"
+    },
+    {
+      "path": "deps/include/icraft-xir/core/serialize.h",
+      "bytes": 94,
+      "sha256": "90273447be91a2ab58f2e9d772d6a4752e00aa34e41702de3dc3a3f7744e9d98"
+    },
+    {
+      "path": "deps/include/icraft-xir/ops/hard_op.h",
+      "bytes": 1448,
+      "sha256": "ec7ea6e7732122bd3a09b4443be64894d744bb0e1e7fa935680ee5ff1e57cda3"
+    },
+    {
+      "path": "deps/include/icraft-xir/serialize/json.h",
+      "bytes": 6191,
+      "sha256": "3c18d6001e007ce1dc35e1c455953a488caf69a5cf744a22d9653e7ee0e975cc"
+    },
+    {
+      "path": "deps/include/icraft-xir/serialize/msgpack.h",
+      "bytes": 3317,
+      "sha256": "f99baab66907b9c832c702f2defe24726524e997f90916009c80a0adb451c386"
+    },
+    {
+      "path": "deps/include/icraft-xir/utils/json.hpp",
+      "bytes": 914638,
+      "sha256": "0d8d3e680a119c7c4e5ab45a95bc4dbd47474f69d57c7f89eab75c7d3ad3403a"
+    },
+    {
+      "path": "deps/include/icraft-xir/utils/magic_enum.hpp",
+      "bytes": 73340,
+      "sha256": "da2546c5492e7fa9e42f1da98bdf2c07e470385c0338763d93b2f8d994113268"
+    },
+    {
+      "path": "deps/include/icraft-xrt/base/dllexport.h",
+      "bytes": 201,
+      "sha256": "1d41d749c927f2e89e3ea6c9a10b3d4896b653f76922789e14f0fd15ceb60b95"
+    },
+    {
+      "path": "deps/include/icraft-xrt/core/backend.h",
+      "bytes": 8813,
+      "sha256": "3667b29a0ed9ac5df3c72ec94a4da0354f9d3086ad534e9f302473a2332699ec"
+    },
+    {
+      "path": "deps/include/icraft-xrt/core/device.h",
+      "bytes": 23269,
+      "sha256": "b396668b34b1869693170621374a147e5c1b65d9167fbde7147589e3897f4c01"
+    },
+    {
+      "path": "deps/include/icraft-xrt/core/session.h",
+      "bytes": 7371,
+      "sha256": "b07c73fa961448bfb4bff0941868202b04631a71992cbc6f8d22b282592f96c0"
+    },
+    {
+      "path": "deps/include/icraft-xrt/core/tensor.h",
+      "bytes": 7444,
+      "sha256": "cd98fa9b1e1eadb96b5bed70bb021954d991bc8ddccc76965dd15bac802b8967"
+    },
+    {
+      "path": "deps/include/icraft-xrt/dev/buyi_device.h",
+      "bytes": 8978,
+      "sha256": "e03e0d1e06d292afc03658ac1f9196417dc3a1d7a5776afa5fa6dced57243af1"
+    },
+    {
+      "path": "deps/include/icraft-xrt/dev/host_device.h",
+      "bytes": 2083,
+      "sha256": "4ccba8978f6309fedb9e7541f1708488ba3a3f234791bc740010c90051529412"
+    },
+    {
+      "path": "deps/include/icraft-xrt/utils/serialize.h",
+      "bytes": 4369,
+      "sha256": "7a869f00f5e393346c27bfde11a4bf313d398d804d7586bc18ebdc82c2e44b9e"
+    },
+    {
+      "path": "deps/include/opencv2/core/base.hpp",
+      "bytes": 26657,
+      "sha256": "31560c66dfdc85c81438a226d3d8265e8501dc207b4a259d12bf5863e82b9bf1"
+    },
+    {
+      "path": "deps/include/opencv2/core/bufferpool.hpp",
+      "bytes": 845,
+      "sha256": "fcb61a830d257ca50c45822d9918e5fb8719e4f5294ab5791ed8f9ebfa79e723"
+    },
+    {
+      "path": "deps/include/opencv2/core/check.hpp",
+      "bytes": 7079,
+      "sha256": "9a307575ec1ac0a958f78a731d8d0f235133089aaecd7ea058a3ca90e96045dc"
+    },
+    {
+      "path": "deps/include/opencv2/core/cv_cpu_dispatch.h",
+      "bytes": 8303,
+      "sha256": "845cc2a8c0aec44906b758994cf844a2efbcc25ed23ff3aa966603eb783f32d9"
+    },
+    {
+      "path": "deps/include/opencv2/core/cvdef.h",
+      "bytes": 36829,
+      "sha256": "70476d120841038c2c4da7e07b3b3c3505c781ce0d2bbc589fe83cb1b7d60731"
+    },
+    {
+      "path": "deps/include/opencv2/core/cvstd.hpp",
+      "bytes": 6092,
+      "sha256": "3021d6a142e970f139567e9fa3621d44919fd3f300b677dd58399e84fc266fee"
+    },
+    {
+      "path": "deps/include/opencv2/core/cvstd.inl.hpp",
+      "bytes": 5872,
+      "sha256": "33223f6f38d88607f3da7f02683ff91aa07279240d34084e1a0fe7b19ab5ca28"
+    },
+    {
+      "path": "deps/include/opencv2/core/cvstd_wrapper.hpp",
+      "bytes": 5725,
+      "sha256": "babed4fc9c3d804502aa053c5add427600600f080984985812d8cce716b35ffa"
+    },
+    {
+      "path": "deps/include/opencv2/core/fast_math.hpp",
+      "bytes": 13515,
+      "sha256": "eaa8bbae8eeb3d08f49914311cb956fd63a4300966544954208aa38d3c0b51a0"
+    },
+    {
+      "path": "deps/include/opencv2/core/hal/interface.h",
+      "bytes": 4787,
+      "sha256": "bd11814cfd2c331eaa93b42d80a0911a4916f6afa99907f332fe8f641098eb43"
+    },
+    {
+      "path": "deps/include/opencv2/core/mat.hpp",
+      "bytes": 164223,
+      "sha256": "cdd6a8b68c40422a68b74bd088f887702d7b39fac4431d0512f1c32870f27702"
+    },
+    {
+      "path": "deps/include/opencv2/core/mat.inl.hpp",
+      "bytes": 88981,
+      "sha256": "281b271d3b8b5ceee66e2b9d6a6853098ad188003c0913b6cabe9afe858d6f74"
+    },
+    {
+      "path": "deps/include/opencv2/core/matx.hpp",
+      "bytes": 48090,
+      "sha256": "0cc5ace98074ae1122400a4fe3c0d8dd6240f3984351e405da243d89c8de1079"
+    },
+    {
+      "path": "deps/include/opencv2/core/neon_utils.hpp",
+      "bytes": 4397,
+      "sha256": "ac4f537960e50684671ca6a4b95c1eb6db5ba05e8d9f42f66b930ac8702ae7f9"
+    },
+    {
+      "path": "deps/include/opencv2/core/operations.hpp",
+      "bytes": 22077,
+      "sha256": "0cb7d14122b5ec69b25490560e9a3d40f27ca40a27b40b61058542069fcf9eea"
+    },
+    {
+      "path": "deps/include/opencv2/core/optim.hpp",
+      "bytes": 15860,
+      "sha256": "a3c8eb7f4927f8e74aa9d54f190f7bda1cd32f1ff608d9a338ba29683b98c009"
+    },
+    {
+      "path": "deps/include/opencv2/core/ovx.hpp",
+      "bytes": 731,
+      "sha256": "e4b13bc11c14d59f640ac59963bd02670ca352d533160d539b6e790052051530"
+    },
+    {
+      "path": "deps/include/opencv2/core/persistence.hpp",
+      "bytes": 47505,
+      "sha256": "165e8b30490d54e5d4b10b7cb3a19aab69260169d5fd589da4619f206ac52580"
+    },
+    {
+      "path": "deps/include/opencv2/core/saturate.hpp",
+      "bytes": 11976,
+      "sha256": "c9ce32df5e013e5f1cd9e9519b7aa0dcdc2c71a9ee3531b6fd8960df76b5fb1e"
+    },
+    {
+      "path": "deps/include/opencv2/core/traits.hpp",
+      "bytes": 12302,
+      "sha256": "d42b16b07b48710d90aefd4a8dc1caa3e889bad5695b820a1ae09f68fb32426e"
+    },
+    {
+      "path": "deps/include/opencv2/core/types.hpp",
+      "bytes": 72308,
+      "sha256": "e01ebc61983631d4dd7f840dbf87d125650e98d759ed389bbe24c02969bd1b01"
+    },
+    {
+      "path": "deps/include/opencv2/core/utility.hpp",
+      "bytes": 39278,
+      "sha256": "2270a008a149e21c73b440602e9a792499d343e8c31fa7169d725fadb659154e"
+    },
+    {
+      "path": "deps/include/opencv2/core/version.hpp",
+      "bytes": 886,
+      "sha256": "53953f874928ad0efdebc43418356d327fb71540e6d6c8925e6756061cdc2b01"
+    },
+    {
+      "path": "deps/include/opencv2/core/vsx_utils.hpp",
+      "bytes": 51707,
+      "sha256": "1b3dc4679f2825f31c886205e94766772528315300b23eee71dfdf18ab9eb6b4"
+    },
+    {
+      "path": "deps/include/opencv2/core.hpp",
+      "bytes": 153477,
+      "sha256": "b9bfec1df0c583a2375d5083724576ef61dec320ea3214117ffd9d736eac8f2f"
+    },
+    {
+      "path": "deps/include/opencv2/imgcodecs.hpp",
+      "bytes": 19510,
+      "sha256": "f683300abea5b62ca90a1b43838dd74922bf07f98f567cc0c47fe773561f917c"
+    },
+    {
+      "path": "deps/include/opencv2/opencv_modules.hpp",
+      "bytes": 755,
+      "sha256": "26d63e9b1fa0b7f1fc21e3c7b7bf7f6213f36557b1b73b682744f9967c239bb4"
+    },
+    {
+      "path": "deps/include/spdlog/common-inl.h",
+      "bytes": 2050,
+      "sha256": "f9281baf263096bbbbec2969eea05c4704b8f5adc8c24d82f9bbc4d28eae6c27"
+    },
+    {
+      "path": "deps/include/spdlog/common.h",
+      "bytes": 11823,
+      "sha256": "3babedbe24bb3033d758454a94430550d9f07d1c43a5b029bbfa99908727bd1d"
+    },
+    {
+      "path": "deps/include/spdlog/details/backtracer-inl.h",
+      "bytes": 1884,
+      "sha256": "995e7c9f4d51c6452b97436ceed784353d863935b7a77472a203b238638041f1"
+    },
+    {
+      "path": "deps/include/spdlog/details/backtracer.h",
+      "bytes": 1139,
+      "sha256": "2e57a28770e254eb950fd3ae168a2da77fb5701cb9f42dc9ff39ca2325c90351"
+    },
+    {
+      "path": "deps/include/spdlog/details/circular_q.h",
+      "bytes": 3436,
+      "sha256": "a974cc357ea402e9f8c245298b493d4eee65cde5e97bc7e5f9863b8c35a4b1eb"
+    },
+    {
+      "path": "deps/include/spdlog/details/console_globals.h",
+      "bytes": 609,
+      "sha256": "eced1eda8e8abe003fb70b29be5df42e7b706b60d5292c1f3e842f3c888a5d66"
+    },
+    {
+      "path": "deps/include/spdlog/details/file_helper-inl.h",
+      "bytes": 4582,
+      "sha256": "394b490a3f01037514815d6b7466cd9c0f13d4c8d06521fdf1c55334bb38c613"
+    },
+    {
+      "path": "deps/include/spdlog/details/file_helper.h",
+      "bytes": 1739,
+      "sha256": "3db0b23d10028a682b06a9196ee7bd619bb16ad2f1f3808584e08f7e7c3472ad"
+    },
+    {
+      "path": "deps/include/spdlog/details/fmt_helper.h",
+      "bytes": 4567,
+      "sha256": "f5098a58e8f99809c49372eef7703fc193e17b48cb7793a59f6677557c936ef2"
+    },
+    {
+      "path": "deps/include/spdlog/details/log_msg-inl.h",
+      "bytes": 1104,
+      "sha256": "cc56ddea61fbf6d4ba6ef06aa649bd28875e3c7e632afa9f332d04b2ee59e147"
+    },
+    {
+      "path": "deps/include/spdlog/details/log_msg.h",
+      "bytes": 1154,
+      "sha256": "eda416f5e6d69541f0087c0d3dc3a2b19e06bb6378e044d3d106e0ae2289dcc4"
+    },
+    {
+      "path": "deps/include/spdlog/details/log_msg_buffer-inl.h",
+      "bytes": 1656,
+      "sha256": "9814ad90de51a780ac4ed8b37b899cecf68842b967d8b7255036785be0635b9b"
+    },
+    {
+      "path": "deps/include/spdlog/details/log_msg_buffer.h",
+      "bytes": 933,
+      "sha256": "ee20038a4d8870893276e6dcacf72801511881a6cab65a58febc9f2d79f038f8"
+    },
+    {
+      "path": "deps/include/spdlog/details/null_mutex.h",
+      "bytes": 1026,
+      "sha256": "934a63cdb046f5fad4783de2689cc1b6f3b7f55f99d03ab81133a694a5a7652b"
+    },
+    {
+      "path": "deps/include/spdlog/details/os-inl.h",
+      "bytes": 16728,
+      "sha256": "f0922ee91f0aaa6b1a503f25f67ebc3ba105798eda5c3a17c4a8acb5a39214fb"
+    },
+    {
+      "path": "deps/include/spdlog/details/os.h",
+      "bytes": 3818,
+      "sha256": "79df0b580a19f48795be9d331e5069c513e6b85cbec7a1b0d64182d011b45c23"
+    },
+    {
+      "path": "deps/include/spdlog/details/periodic_worker-inl.h",
+      "bytes": 1234,
+      "sha256": "a29d38c326b7c789b8021eacbf3ef4c77edf36611d0bbf4e70739a10e56551b9"
+    },
+    {
+      "path": "deps/include/spdlog/details/periodic_worker.h",
+      "bytes": 1133,
+      "sha256": "cd7ffccc2a90916fade3f732ee330987994be7b1b6f2300e4f8b5a2c31e83aa3"
+    },
+    {
+      "path": "deps/include/spdlog/details/registry-inl.h",
+      "bytes": 8670,
+      "sha256": "bf99e4021031daa078dcf71fd506e8ef883366bd11dae7de6f9a2bf198b1a6ed"
+    },
+    {
+      "path": "deps/include/spdlog/details/registry.h",
+      "bytes": 3652,
+      "sha256": "fd2b465c11c3ddbd660ef3b522f5dccb5ccb05f1cefeb38b49f1a4f57fab5499"
+    },
+    {
+      "path": "deps/include/spdlog/details/synchronous_factory.h",
+      "bytes": 754,
+      "sha256": "ebae494e50a66fc0f49760d8ab1f5c9cb2cdd47b0620d22950782b89b5f97930"
+    },
+    {
+      "path": "deps/include/spdlog/fmt/bundled/core.h",
+      "bytes": 107187,
+      "sha256": "6ea0d62bc6723d7709ed41e184fcc71d7143779f62a5f8b60f167eeb7209cb76"
+    },
+    {
+      "path": "deps/include/spdlog/fmt/bundled/format.h",
+      "bytes": 113399,
+      "sha256": "6fd10a3e3f316452fd9c81f8aa7135faa165d14b5fd12f40b71233ba35fc5a4c"
+    },
+    {
+      "path": "deps/include/spdlog/fmt/fmt.h",
+      "bytes": 898,
+      "sha256": "591545238a501ee158b8a9d1f2931156f370868185688faf4117eadeda9270f8"
+    },
+    {
+      "path": "deps/include/spdlog/formatter.h",
+      "bytes": 462,
+      "sha256": "48524fd1570012c2199c23a5cbd952d514e80ae76ec7075fee6a78cebb9f928e"
+    },
+    {
+      "path": "deps/include/spdlog/logger-inl.h",
+      "bytes": 7039,
+      "sha256": "4775151810b0ad7e4baf4463b8db1972263d124856e2272f65a2ffdaee143a3d"
+    },
+    {
+      "path": "deps/include/spdlog/logger.h",
+      "bytes": 15311,
+      "sha256": "dc8843d8da2a389812ef67991d513e91b2a482cb10d9a1e8dab0757e7af1db17"
+    },
+    {
+      "path": "deps/include/spdlog/pattern_formatter-inl.h",
+      "bytes": 43341,
+      "sha256": "fb330cf0bea06678cf6d17dbb02c1eb12ff0469247292a013d87b874718a72fe"
+    },
+    {
+      "path": "deps/include/spdlog/pattern_formatter.h",
+      "bytes": 3560,
+      "sha256": "e09c4a13edc89e3ee250f61f46ffc51713e88138a3c81a5028b03686a090b40b"
+    },
+    {
+      "path": "deps/include/spdlog/sinks/ansicolor_sink-inl.h",
+      "bytes": 4593,
+      "sha256": "96434a1fdf429100fb712f00f2b091a5e3a22a8ffe33c54512b848a7df5fb222"
+    },
+    {
+      "path": "deps/include/spdlog/sinks/ansicolor_sink.h",
+      "bytes": 3912,
+      "sha256": "8d62252c19656ed38fae0b8f8d16bd6b27e78c559503da2ecc9a577b1ba9fd89"
+    },
+    {
+      "path": "deps/include/spdlog/sinks/base_sink-inl.h",
+      "bytes": 1778,
+      "sha256": "d472f7c04f5d3cfe1be58c7957e97da03afa43b2e8b4350ac2eb4d894a1105a6"
+    },
+    {
+      "path": "deps/include/spdlog/sinks/base_sink.h",
+      "bytes": 1565,
+      "sha256": "9eefa1720fef73c88792a853b1e9240e69150268a7b78a13aab315142159bc80"
+    },
+    {
+      "path": "deps/include/spdlog/sinks/basic_file_sink-inl.h",
+      "bytes": 1102,
+      "sha256": "cdbeabb97de19f0aedfdf80f948d431cbe2e9e034fba397a72953d2ea74154d6"
+    },
+    {
+      "path": "deps/include/spdlog/sinks/basic_file_sink.h",
+      "bytes": 1834,
+      "sha256": "1aa556a49d87fb217b40e2ca10a87df4cdd2cef716f4e0216a907d2916895b15"
+    },
+    {
+      "path": "deps/include/spdlog/sinks/sink-inl.h",
+      "bytes": 725,
+      "sha256": "8f1eb365f5aa47ada219d562133e66971a7e7ca4221782f85c116c345beb6d25"
+    },
+    {
+      "path": "deps/include/spdlog/sinks/sink.h",
+      "bytes": 891,
+      "sha256": "612eca39db380b957538cd2dc9eec82037aad45b24a0022f8e1773434afc6882"
+    },
+    {
+      "path": "deps/include/spdlog/spdlog-inl.h",
+      "bytes": 3098,
+      "sha256": "d4c694f5b709815c2c45e494c2a240bcb65b98ea0afe7850bf255e3465cba227"
+    },
+    {
+      "path": "deps/include/spdlog/spdlog.h",
+      "bytes": 10918,
+      "sha256": "137d6a0830569082bddccbd65809f082c24c23d75e4f0bfc91f4090fa038d392"
+    },
+    {
+      "path": "deps/include/spdlog/tweakme.h",
+      "bytes": 6124,
+      "sha256": "90e4ad22d5f48446bb055b0bce6278d6a324cd84cfd4c00f97bd9a94e7c082e3"
+    },
+    {
+      "path": "deps/include/spdlog/version.h",
+      "bytes": 331,
+      "sha256": "8af20b699fdb2b62837bb4c22c131e9fb0144b6156465e9d44b414cc6e2ad6e7"
+    },
+    {
+      "path": "v2/include/v2.h",
+      "bytes": 5851,
+      "sha256": "fef57b2af7f20936ca7b15d437f59e0e8d4e49e050cb4915c7da6d4ee3d42ce5"
+    },
+    {
+      "path": "v2/src/data.c",
+      "bytes": 16799,
+      "sha256": "6f8190ac05f50877e3dd770ca05a50ef73a87875549ca3267146896c875d4798"
+    },
+    {
+      "path": "v2/src/json.c",
+      "bytes": 5940,
+      "sha256": "9a6e629c6afb3e20f5c127f2d54059a7328216c4865d1d421dbac18ac2f82614"
+    },
+    {
+      "path": "v2/src/sha256.c",
+      "bytes": 4168,
+      "sha256": "24a7f0d2b75c69295b257dbb124ee3055dba315ad98939bc15e7be1f20658052"
+    },
+    {
+      "path": "v2/src/util.c",
+      "bytes": 6065,
+      "sha256": "12820f80e15a8113339a8650beab0a465104bd66aa99776d1a402273e6c985e9"
+    }
+  ],
+  "generated_provider_adaptation": "only rename __wrap_compare_bytes to se_reference_compare_bytes for timing; all hardware steps unchanged",
+  "models_recompiled": false,
+  "FPGA_modified": false,
+  "EO640_or_SAR_artifacts_modified": false,
+  "identity_adaptation": "generated observed_core: disk BOOT file binding replaced with explicit operator declaration of initial try9_B D_native NMS+ImageMake; live boot/FDT and hardware admission unchanged"
+}
