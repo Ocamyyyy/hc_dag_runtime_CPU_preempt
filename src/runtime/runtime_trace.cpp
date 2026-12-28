@@ -82,6 +82,7 @@ void RuntimeManager::write_trace(std::ostream& output) const {
             {"monotonic_us",event.monotonic_us}, {"conservative_execution_us",event.conservative_execution_us},
             {"start_monotonic_us",event.start_monotonic_us}, {"finish_monotonic_us",event.finish_monotonic_us},
             {"actual_cpu_core",event.actual_cpu_core}, {"driver_cpu_core",event.driver_cpu_core},
+            {"tags",event.tags},
             {"actual_occupancy_us",event.actual_occupancy_us}, {"processor_service_us",event.processor_service_us},
             {"error_code",event.error_code}, {"detail",event.detail},
             {"formal_scheduler_dispatch",false}}.dump() << '\n';

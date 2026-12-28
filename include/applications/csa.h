@@ -3,6 +3,26 @@
 #include "fpga_types.h"
 
 enum class CsaMapping { M1, M2, M3 };
+enum class SarDataMode { Normal, ReferenceReplay };
+
+class SarReferenceData {
+public:
+    static std::shared_ptr<SarReferenceData> load(const std::string& manifest,
+                                                 const std::string& data_root);
+    std::shared_ptr<BufferStorage> job_view(const std::string& asset) const;
+    int64_t preload_us{0};
+    uint64_t loaded_bytes{0};
+    std::string manifest_sha256;
+private:
+    std::map<std::string,std::shared_ptr<BufferStorage>> inputs_;
+};
+
+TaskTemplate build_sar_task(CsaMapping mapping, int cpu_resource, int cpu_core,
+                            int fpga_resource, int64_t deadline_us);
+std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>>
+    bind_sar_payloads(const std::string& input_directory, const std::string& output_directory,
+                      bool peak_safe, SarDataMode mode,
+                      std::shared_ptr<const SarReferenceData> references = {});
 
 bool register_csa_cpu_functions(ExecutionRegistry& registry, int cpu_resource, int cpu_core);
 bool register_csa_fpga_functions(ExecutionRegistry& registry, int fpga_resource,

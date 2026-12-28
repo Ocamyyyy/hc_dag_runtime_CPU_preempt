@@ -6,6 +6,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <map>
 
 enum class ExecutionStatus {
     SUCCEEDED,
@@ -44,6 +45,7 @@ struct ExecutionTarget {
 
 struct ExecutionPayload {
     virtual ~ExecutionPayload() = default;
+    std::map<std::string,std::string> trace_tags;
 };
 
 struct ExecutionRequest {

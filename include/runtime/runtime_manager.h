@@ -68,6 +68,7 @@ struct RuntimeTraceRecord {
     int64_t finish_monotonic_us{0};
     int actual_cpu_core{-1};
     int driver_cpu_core{-1};
+    std::map<std::string,std::string> tags{};
 };
 
 std::vector<NodeInstance*> get_initial_ready_nodes(JobInstance&);

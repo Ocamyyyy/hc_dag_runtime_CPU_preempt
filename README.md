@@ -1,6 +1,10 @@
 # HC DAG Runtime CPU/FPGA Middleware
 
-本仓库实现异构 DAG 的任务模型、调度与运行时执行、CPU/FPGA/NPU Backend，以及面向具体星载应用的设备适配。保留单帧 FFT，区分 SAR CSA（30 节点/32 边）、硬实时 EO 640×640（7 节点/7 边）和软实时 EO 640×352（5 节点/4 边）。硬 EO 已接节点执行适配；软 EO 目前接入真实 CPU ImageMake/Decode/NMS，完整 FPGA/NPU Session 尚未接入，明确拒绝运行而非套用硬 EO。当前二进制均未板端验收。
+本仓库实现异构 DAG 的任务模型、调度与运行时执行、CPU/FPGA/NPU Backend，以及面向具体星载应用的设备适配。保留单帧 FFT和旧30/32 CSA兼容入口；SAR板端入口已扩展31节点/36边，硬实时 EO 640×640仍为7/7，软实时 EO 640×352仍为5/4。硬 EO 已接节点执行适配；软 EO 目前接入真实 CPU ImageMake/Decode/NMS，完整 FPGA/NPU Session 尚未接入，明确拒绝运行而非套用硬 EO。当前二进制均未板端验收。
+
+SAR的Normal/ReferenceReplay输入模式、49,384帧参考索引、真实S11归并、独立输出及手动部署见
+`docs/sar_reference_replay.md`。回放只改变输入，不替代真实Backend完成，不能证明端到端成像正确；
+两个模式保留相同DAG/映射及实际边Buffer租约。双RP动态驱动和正式在线分派尚未完整接通，回放不绕过硬件门禁。
 
 正式调度移植第一里程碑见 `docs/stage7_progress.md`：已导入新合同 SAR **31/36**、
 Hard EO **8/8**、Soft EO **6/5**，新增与固定交接SHA差分的C++预测/统一准入/效用内核，
@@ -29,7 +33,8 @@ SAR/EO 接口审计、三核分工、SDK 来源、能力限制及手动部署见
 
 ```mermaid
 flowchart TB
-    CFG["config/applications + CPU topology<br/>SAR 30/32 · 硬EO 7/7 · 软EO 5/4"] --> APP["Application Adapters<br/>CSA / 两类EO / 单帧FFT<br/>软EO原生设备路径尚未接入"]
+    CFG["config/applications + CPU topology<br/>SAR 31/36 · 硬EO 7/7 · 软EO 5/4"] --> APP["Application Adapters<br/>CSA / 两类EO / 单帧FFT<br/>SAR Normal / ReferenceReplay输入绑定"]
+    REF["本地冻结参考资产<br/>sealed memfd只读缓存<br/>只作输入，不作完成事件"] --> APP
     APP --> MODEL["Task Model Layer<br/>TaskTemplate / NodeInstance / JobInstance"]
 
     subgraph SCHEDULING["Scheduling Layer"]
@@ -50,7 +55,7 @@ flowchart TB
     subgraph BACKEND["Execution Backend Layer"]
         EB["ExecutionBackend"]
         REG["Function / Implementation / Resource Registry"]
-        CB["两个 CpuBackend → 原有两个 CpuWorker<br/>计算核 1 / 2 · 实际核校验"]
+        CB["两个 CpuBackend → 原有两个 CpuWorker<br/>核号由 topology 配置 · 目标/实际核校验"]
         NB["NpuBackend<br/>静态 Session · 不可抢占 · 不占 Rec"]
         MOCK["MockBackend"]
         FPGA["FpgaBackend<br/>异步回调 / RP 状态"]

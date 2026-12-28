@@ -8,3 +8,10 @@ mapping_M2: mappings/mapping_M2.json
 mapping_M3: mappings/mapping_M3.json
 runtime_binding_status: CPU_OPERATOR_MILESTONE
 board_validation_status: NOT_RUN
+sar_31_graph: ../../scheduling/chapter4/contracts/hard_sar/graph.json
+sar_31_builder: build_sar_task
+sar_data_modes: [Normal, ReferenceReplay]
+sar_reference_manifest: references/manifest.json
+sar_data_mode_cli: --sar-data-mode
+reference_replay_scope: input_only_real_backend_and_completion_required
+reference_replay_image_acceptance: NOT_CLAIMED

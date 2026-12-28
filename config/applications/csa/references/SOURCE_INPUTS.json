@@ -1,0 +1,1611 @@
+{
+  "schema": "sar-fixed-node-inputs-v1",
+  "graph_id": "radarsat1-csa-s2-s10-4batch-v1",
+  "assets": {
+    "S2_input": {
+      "path": "data/S2_input.bin",
+      "bytes": 24576000,
+      "sha256": "63456507de09d90d0a95f56f4221bbb5ca83e706fcddddde7e8e16ecb3608775",
+      "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/s2_input_column_major.bin"
+    },
+    "S4": {
+      "path": "data/S4.bin",
+      "bytes": 33554432,
+      "sha256": "ec0f6c58882355dd65f4c08c33b55fd67b000cf6996189605fca404a11374555",
+      "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b4_gain24_reference/gain24_s4_expected_row_padded.bin"
+    },
+    "S5": {
+      "path": "data/S5.bin",
+      "bytes": 33554432,
+      "sha256": "7907c6680414cf4fea1be8386bffc6bec3720d118ccf15adee3ec34040b50eb7",
+      "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_input_row_major.bin"
+    },
+    "S6": {
+      "path": "data/S6.bin",
+      "bytes": 33554432,
+      "sha256": "ee8f9621a478ce9ef61c95ed430412ee8a82993e7b2890f30cbd998c538ff51e",
+      "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_expected_row_major.bin"
+    },
+    "S7": {
+      "path": "data/S7.bin",
+      "bytes": 33554432,
+      "sha256": "59f0c4f41c45106fd04fe0c1dcc0fcdb55da5a84aeba2dfc6c3d1973318281a8",
+      "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s7_aa9_expected_row_major.bin"
+    },
+    "S8": {
+      "path": "data/S8.bin",
+      "bytes": 24576000,
+      "sha256": "6aebdeef26e3a4eb822c9f2955f9e45bb0b80a985c8202a9830b2fa1b47fb840",
+      "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s8_column_major.bin"
+    },
+    "S9": {
+      "path": "data/S9.bin",
+      "bytes": 24576000,
+      "sha256": "9b5029ced14c7780175a4914d1c13c78bcb5d306b2fae7dab9a8cbaf7346c3df",
+      "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s9_expected_column_major.bin"
+    },
+    "S10": {
+      "path": "data/S10.bin",
+      "bytes": 24576000,
+      "sha256": "cd36dd374344efe848f38c50d92e16ce3087516cc8d85ab3f75479410e2cc90d",
+      "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s10_expected_cmodel_column_major.bin"
+    },
+    "S3": {
+      "path": "data/S3.bin",
+      "bytes": 24576000,
+      "sha256": "f70a725847abf5be70f896a3f08255f6a8bca8bca7a8f2126fbabc4916742fd1",
+      "source": "lossless inverse layout/crop of accepted S4; accepted S3 SHA matched"
+    },
+    "phase1": {
+      "path": "data/phase1.bin",
+      "bytes": 24576000,
+      "sha256": "70ec54a4b3f1a5bccbae23233c4f24d9bff468fb30bc917d4cd6a1ce1259712f",
+      "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase1_q15_column_major.bin"
+    },
+    "phase2": {
+      "path": "data/phase2.bin",
+      "bytes": 33554432,
+      "sha256": "45dc7d2de312aeb4423d8da0de55d89eb37abdcc16ec080e5243319f4b36bc88",
+      "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase2_q15_row_major.bin"
+    },
+    "phase3": {
+      "path": "data/phase3.bin",
+      "bytes": 24576000,
+      "sha256": "6c2e984b597a74b95ab88081601ed856c7cc86f9b2a5057fe33958914f5f4657",
+      "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase3_q15_column_major.bin"
+    },
+    "gains": {
+      "path": "data/gains.bin",
+      "bytes": 12000,
+      "sha256": "10dfe50a2673a67411acc63215cb7ddb2625a80d770f4ad4bcc55e94d0f9f94f",
+      "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/s10_gain_per_column_u32.bin"
+    },
+    "S2": {
+      "path": "data/S2.bin",
+      "bytes": 24576000,
+      "sha256": "7e57c2d6b40d6e7d4f9bbbb043017c90b7db0e1fdb9539d59a23068dbb483984",
+      "source": "/mnt/hgfs/ubuntu_share/FFTTest_UserSpace/run/calibration-002/trial001/M2/s2_mixed.bin"
+    },
+    "S2_CPU_math": {
+      "path": "data/S2_CPU_math.bin",
+      "bytes": 24576000,
+      "sha256": "1e54122fef4d987e70270201a43e0aa64da5154393a62b90fa3bb0453e48aa14",
+      "source": "independent long-double mathematical FFT then RNE; not Xilinx fixed-point output"
+    },
+    "S5_CPU_math": {
+      "path": "data/S5_CPU_math.bin",
+      "bytes": 33554432,
+      "sha256": "acf608c75a6932e28a1a6255094efc0a42fd495b268558393ab883d53c2520f2",
+      "source": "independent long-double mathematical FFT then RNE; not Xilinx fixed-point output"
+    },
+    "S7_CPU_math": {
+      "path": "data/S7_CPU_math.bin",
+      "bytes": 33554432,
+      "sha256": "f0b8cbb30290c583950a153c5e1396904d122713e8c85d86abacf3f0b911e66f",
+      "source": "independent long-double mathematical FFT then RNE; not Xilinx fixed-point output"
+    },
+    "S10_CPU_math": {
+      "path": "data/S10_CPU_math.bin",
+      "bytes": 24576000,
+      "sha256": "53af1ce716e4fae7f507973e589c9854572db0d38437b86d23607e4bc76fe99f",
+      "source": "independent long-double mathematical FFT then RNE; not Xilinx fixed-point output"
+    }
+  },
+  "entries": [
+    {
+      "node_id": "S2_0",
+      "resource": "cpu",
+      "stage": 2,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S2_input.bin",
+        "bytes": 24576000,
+        "sha256": "63456507de09d90d0a95f56f4221bbb5ca83e706fcddddde7e8e16ecb3608775",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/s2_input_column_major.bin"
+      },
+      "golden": {
+        "path": "data/S2_CPU_math.bin",
+        "bytes": 24576000,
+        "sha256": "1e54122fef4d987e70270201a43e0aa64da5154393a62b90fa3bb0453e48aa14",
+        "source": "independent long-double mathematical FFT then RNE; not Xilinx fixed-point output"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S2_0",
+      "resource": "fpga",
+      "stage": 2,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S2_input.bin",
+        "bytes": 24576000,
+        "sha256": "63456507de09d90d0a95f56f4221bbb5ca83e706fcddddde7e8e16ecb3608775",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/s2_input_column_major.bin"
+      },
+      "golden": {
+        "path": "data/S2.bin",
+        "bytes": 24576000,
+        "sha256": "7e57c2d6b40d6e7d4f9bbbb043017c90b7db0e1fdb9539d59a23068dbb483984",
+        "source": "/mnt/hgfs/ubuntu_share/FFTTest_UserSpace/run/calibration-002/trial001/M2/s2_mixed.bin"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S2_1",
+      "resource": "cpu",
+      "stage": 2,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S2_input.bin",
+        "bytes": 24576000,
+        "sha256": "63456507de09d90d0a95f56f4221bbb5ca83e706fcddddde7e8e16ecb3608775",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/s2_input_column_major.bin"
+      },
+      "golden": {
+        "path": "data/S2_CPU_math.bin",
+        "bytes": 24576000,
+        "sha256": "1e54122fef4d987e70270201a43e0aa64da5154393a62b90fa3bb0453e48aa14",
+        "source": "independent long-double mathematical FFT then RNE; not Xilinx fixed-point output"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S2_1",
+      "resource": "fpga",
+      "stage": 2,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S2_input.bin",
+        "bytes": 24576000,
+        "sha256": "63456507de09d90d0a95f56f4221bbb5ca83e706fcddddde7e8e16ecb3608775",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/s2_input_column_major.bin"
+      },
+      "golden": {
+        "path": "data/S2.bin",
+        "bytes": 24576000,
+        "sha256": "7e57c2d6b40d6e7d4f9bbbb043017c90b7db0e1fdb9539d59a23068dbb483984",
+        "source": "/mnt/hgfs/ubuntu_share/FFTTest_UserSpace/run/calibration-002/trial001/M2/s2_mixed.bin"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S2_2",
+      "resource": "cpu",
+      "stage": 2,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S2_input.bin",
+        "bytes": 24576000,
+        "sha256": "63456507de09d90d0a95f56f4221bbb5ca83e706fcddddde7e8e16ecb3608775",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/s2_input_column_major.bin"
+      },
+      "golden": {
+        "path": "data/S2_CPU_math.bin",
+        "bytes": 24576000,
+        "sha256": "1e54122fef4d987e70270201a43e0aa64da5154393a62b90fa3bb0453e48aa14",
+        "source": "independent long-double mathematical FFT then RNE; not Xilinx fixed-point output"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S2_2",
+      "resource": "fpga",
+      "stage": 2,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S2_input.bin",
+        "bytes": 24576000,
+        "sha256": "63456507de09d90d0a95f56f4221bbb5ca83e706fcddddde7e8e16ecb3608775",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/s2_input_column_major.bin"
+      },
+      "golden": {
+        "path": "data/S2.bin",
+        "bytes": 24576000,
+        "sha256": "7e57c2d6b40d6e7d4f9bbbb043017c90b7db0e1fdb9539d59a23068dbb483984",
+        "source": "/mnt/hgfs/ubuntu_share/FFTTest_UserSpace/run/calibration-002/trial001/M2/s2_mixed.bin"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S2_3",
+      "resource": "cpu",
+      "stage": 2,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S2_input.bin",
+        "bytes": 24576000,
+        "sha256": "63456507de09d90d0a95f56f4221bbb5ca83e706fcddddde7e8e16ecb3608775",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/s2_input_column_major.bin"
+      },
+      "golden": {
+        "path": "data/S2_CPU_math.bin",
+        "bytes": 24576000,
+        "sha256": "1e54122fef4d987e70270201a43e0aa64da5154393a62b90fa3bb0453e48aa14",
+        "source": "independent long-double mathematical FFT then RNE; not Xilinx fixed-point output"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S2_3",
+      "resource": "fpga",
+      "stage": 2,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S2_input.bin",
+        "bytes": 24576000,
+        "sha256": "63456507de09d90d0a95f56f4221bbb5ca83e706fcddddde7e8e16ecb3608775",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/s2_input_column_major.bin"
+      },
+      "golden": {
+        "path": "data/S2.bin",
+        "bytes": 24576000,
+        "sha256": "7e57c2d6b40d6e7d4f9bbbb043017c90b7db0e1fdb9539d59a23068dbb483984",
+        "source": "/mnt/hgfs/ubuntu_share/FFTTest_UserSpace/run/calibration-002/trial001/M2/s2_mixed.bin"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S3_0",
+      "resource": "cpu",
+      "stage": 3,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S2.bin",
+        "bytes": 24576000,
+        "sha256": "7e57c2d6b40d6e7d4f9bbbb043017c90b7db0e1fdb9539d59a23068dbb483984",
+        "source": "/mnt/hgfs/ubuntu_share/FFTTest_UserSpace/run/calibration-002/trial001/M2/s2_mixed.bin"
+      },
+      "golden": {
+        "path": "data/S3.bin",
+        "bytes": 24576000,
+        "sha256": "f70a725847abf5be70f896a3f08255f6a8bca8bca7a8f2126fbabc4916742fd1",
+        "source": "lossless inverse layout/crop of accepted S4; accepted S3 SHA matched"
+      },
+      "coeff": {
+        "path": "data/phase1.bin",
+        "bytes": 24576000,
+        "sha256": "70ec54a4b3f1a5bccbae23233c4f24d9bff468fb30bc917d4cd6a1ce1259712f",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase1_q15_column_major.bin"
+      },
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S3_0",
+      "resource": "fpga",
+      "stage": 3,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S2.bin",
+        "bytes": 24576000,
+        "sha256": "7e57c2d6b40d6e7d4f9bbbb043017c90b7db0e1fdb9539d59a23068dbb483984",
+        "source": "/mnt/hgfs/ubuntu_share/FFTTest_UserSpace/run/calibration-002/trial001/M2/s2_mixed.bin"
+      },
+      "golden": {
+        "path": "data/S3.bin",
+        "bytes": 24576000,
+        "sha256": "f70a725847abf5be70f896a3f08255f6a8bca8bca7a8f2126fbabc4916742fd1",
+        "source": "lossless inverse layout/crop of accepted S4; accepted S3 SHA matched"
+      },
+      "coeff": {
+        "path": "data/phase1.bin",
+        "bytes": 24576000,
+        "sha256": "70ec54a4b3f1a5bccbae23233c4f24d9bff468fb30bc917d4cd6a1ce1259712f",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase1_q15_column_major.bin"
+      },
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S3_1",
+      "resource": "cpu",
+      "stage": 3,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S2.bin",
+        "bytes": 24576000,
+        "sha256": "7e57c2d6b40d6e7d4f9bbbb043017c90b7db0e1fdb9539d59a23068dbb483984",
+        "source": "/mnt/hgfs/ubuntu_share/FFTTest_UserSpace/run/calibration-002/trial001/M2/s2_mixed.bin"
+      },
+      "golden": {
+        "path": "data/S3.bin",
+        "bytes": 24576000,
+        "sha256": "f70a725847abf5be70f896a3f08255f6a8bca8bca7a8f2126fbabc4916742fd1",
+        "source": "lossless inverse layout/crop of accepted S4; accepted S3 SHA matched"
+      },
+      "coeff": {
+        "path": "data/phase1.bin",
+        "bytes": 24576000,
+        "sha256": "70ec54a4b3f1a5bccbae23233c4f24d9bff468fb30bc917d4cd6a1ce1259712f",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase1_q15_column_major.bin"
+      },
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S3_1",
+      "resource": "fpga",
+      "stage": 3,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S2.bin",
+        "bytes": 24576000,
+        "sha256": "7e57c2d6b40d6e7d4f9bbbb043017c90b7db0e1fdb9539d59a23068dbb483984",
+        "source": "/mnt/hgfs/ubuntu_share/FFTTest_UserSpace/run/calibration-002/trial001/M2/s2_mixed.bin"
+      },
+      "golden": {
+        "path": "data/S3.bin",
+        "bytes": 24576000,
+        "sha256": "f70a725847abf5be70f896a3f08255f6a8bca8bca7a8f2126fbabc4916742fd1",
+        "source": "lossless inverse layout/crop of accepted S4; accepted S3 SHA matched"
+      },
+      "coeff": {
+        "path": "data/phase1.bin",
+        "bytes": 24576000,
+        "sha256": "70ec54a4b3f1a5bccbae23233c4f24d9bff468fb30bc917d4cd6a1ce1259712f",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase1_q15_column_major.bin"
+      },
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S3_2",
+      "resource": "cpu",
+      "stage": 3,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S2.bin",
+        "bytes": 24576000,
+        "sha256": "7e57c2d6b40d6e7d4f9bbbb043017c90b7db0e1fdb9539d59a23068dbb483984",
+        "source": "/mnt/hgfs/ubuntu_share/FFTTest_UserSpace/run/calibration-002/trial001/M2/s2_mixed.bin"
+      },
+      "golden": {
+        "path": "data/S3.bin",
+        "bytes": 24576000,
+        "sha256": "f70a725847abf5be70f896a3f08255f6a8bca8bca7a8f2126fbabc4916742fd1",
+        "source": "lossless inverse layout/crop of accepted S4; accepted S3 SHA matched"
+      },
+      "coeff": {
+        "path": "data/phase1.bin",
+        "bytes": 24576000,
+        "sha256": "70ec54a4b3f1a5bccbae23233c4f24d9bff468fb30bc917d4cd6a1ce1259712f",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase1_q15_column_major.bin"
+      },
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S3_2",
+      "resource": "fpga",
+      "stage": 3,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S2.bin",
+        "bytes": 24576000,
+        "sha256": "7e57c2d6b40d6e7d4f9bbbb043017c90b7db0e1fdb9539d59a23068dbb483984",
+        "source": "/mnt/hgfs/ubuntu_share/FFTTest_UserSpace/run/calibration-002/trial001/M2/s2_mixed.bin"
+      },
+      "golden": {
+        "path": "data/S3.bin",
+        "bytes": 24576000,
+        "sha256": "f70a725847abf5be70f896a3f08255f6a8bca8bca7a8f2126fbabc4916742fd1",
+        "source": "lossless inverse layout/crop of accepted S4; accepted S3 SHA matched"
+      },
+      "coeff": {
+        "path": "data/phase1.bin",
+        "bytes": 24576000,
+        "sha256": "70ec54a4b3f1a5bccbae23233c4f24d9bff468fb30bc917d4cd6a1ce1259712f",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase1_q15_column_major.bin"
+      },
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S3_3",
+      "resource": "cpu",
+      "stage": 3,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S2.bin",
+        "bytes": 24576000,
+        "sha256": "7e57c2d6b40d6e7d4f9bbbb043017c90b7db0e1fdb9539d59a23068dbb483984",
+        "source": "/mnt/hgfs/ubuntu_share/FFTTest_UserSpace/run/calibration-002/trial001/M2/s2_mixed.bin"
+      },
+      "golden": {
+        "path": "data/S3.bin",
+        "bytes": 24576000,
+        "sha256": "f70a725847abf5be70f896a3f08255f6a8bca8bca7a8f2126fbabc4916742fd1",
+        "source": "lossless inverse layout/crop of accepted S4; accepted S3 SHA matched"
+      },
+      "coeff": {
+        "path": "data/phase1.bin",
+        "bytes": 24576000,
+        "sha256": "70ec54a4b3f1a5bccbae23233c4f24d9bff468fb30bc917d4cd6a1ce1259712f",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase1_q15_column_major.bin"
+      },
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S3_3",
+      "resource": "fpga",
+      "stage": 3,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S2.bin",
+        "bytes": 24576000,
+        "sha256": "7e57c2d6b40d6e7d4f9bbbb043017c90b7db0e1fdb9539d59a23068dbb483984",
+        "source": "/mnt/hgfs/ubuntu_share/FFTTest_UserSpace/run/calibration-002/trial001/M2/s2_mixed.bin"
+      },
+      "golden": {
+        "path": "data/S3.bin",
+        "bytes": 24576000,
+        "sha256": "f70a725847abf5be70f896a3f08255f6a8bca8bca7a8f2126fbabc4916742fd1",
+        "source": "lossless inverse layout/crop of accepted S4; accepted S3 SHA matched"
+      },
+      "coeff": {
+        "path": "data/phase1.bin",
+        "bytes": 24576000,
+        "sha256": "70ec54a4b3f1a5bccbae23233c4f24d9bff468fb30bc917d4cd6a1ce1259712f",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase1_q15_column_major.bin"
+      },
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S4_global",
+      "resource": "cpu",
+      "stage": 4,
+      "status": "PENDING",
+      "frames": 1,
+      "samples_per_frame": 0,
+      "input": {
+        "path": "data/S3.bin",
+        "bytes": 24576000,
+        "sha256": "f70a725847abf5be70f896a3f08255f6a8bca8bca7a8f2126fbabc4916742fd1",
+        "source": "lossless inverse layout/crop of accepted S4; accepted S3 SHA matched"
+      },
+      "golden": {
+        "path": "data/S4.bin",
+        "bytes": 33554432,
+        "sha256": "ec0f6c58882355dd65f4c08c33b55fd67b000cf6996189605fca404a11374555",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b4_gain24_reference/gain24_s4_expected_row_padded.bin"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S5_0",
+      "resource": "cpu",
+      "stage": 5,
+      "status": "PENDING",
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "input": {
+        "path": "data/S4.bin",
+        "bytes": 33554432,
+        "sha256": "ec0f6c58882355dd65f4c08c33b55fd67b000cf6996189605fca404a11374555",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b4_gain24_reference/gain24_s4_expected_row_padded.bin"
+      },
+      "golden": {
+        "path": "data/S5_CPU_math.bin",
+        "bytes": 33554432,
+        "sha256": "acf608c75a6932e28a1a6255094efc0a42fd495b268558393ab883d53c2520f2",
+        "source": "independent long-double mathematical FFT then RNE; not Xilinx fixed-point output"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S5_0",
+      "resource": "fpga",
+      "stage": 5,
+      "status": "PENDING",
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "input": {
+        "path": "data/S4.bin",
+        "bytes": 33554432,
+        "sha256": "ec0f6c58882355dd65f4c08c33b55fd67b000cf6996189605fca404a11374555",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b4_gain24_reference/gain24_s4_expected_row_padded.bin"
+      },
+      "golden": {
+        "path": "data/S5.bin",
+        "bytes": 33554432,
+        "sha256": "7907c6680414cf4fea1be8386bffc6bec3720d118ccf15adee3ec34040b50eb7",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_input_row_major.bin"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S5_1",
+      "resource": "cpu",
+      "stage": 5,
+      "status": "PENDING",
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "input": {
+        "path": "data/S4.bin",
+        "bytes": 33554432,
+        "sha256": "ec0f6c58882355dd65f4c08c33b55fd67b000cf6996189605fca404a11374555",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b4_gain24_reference/gain24_s4_expected_row_padded.bin"
+      },
+      "golden": {
+        "path": "data/S5_CPU_math.bin",
+        "bytes": 33554432,
+        "sha256": "acf608c75a6932e28a1a6255094efc0a42fd495b268558393ab883d53c2520f2",
+        "source": "independent long-double mathematical FFT then RNE; not Xilinx fixed-point output"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S5_1",
+      "resource": "fpga",
+      "stage": 5,
+      "status": "PENDING",
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "input": {
+        "path": "data/S4.bin",
+        "bytes": 33554432,
+        "sha256": "ec0f6c58882355dd65f4c08c33b55fd67b000cf6996189605fca404a11374555",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b4_gain24_reference/gain24_s4_expected_row_padded.bin"
+      },
+      "golden": {
+        "path": "data/S5.bin",
+        "bytes": 33554432,
+        "sha256": "7907c6680414cf4fea1be8386bffc6bec3720d118ccf15adee3ec34040b50eb7",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_input_row_major.bin"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S5_2",
+      "resource": "cpu",
+      "stage": 5,
+      "status": "PENDING",
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "input": {
+        "path": "data/S4.bin",
+        "bytes": 33554432,
+        "sha256": "ec0f6c58882355dd65f4c08c33b55fd67b000cf6996189605fca404a11374555",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b4_gain24_reference/gain24_s4_expected_row_padded.bin"
+      },
+      "golden": {
+        "path": "data/S5_CPU_math.bin",
+        "bytes": 33554432,
+        "sha256": "acf608c75a6932e28a1a6255094efc0a42fd495b268558393ab883d53c2520f2",
+        "source": "independent long-double mathematical FFT then RNE; not Xilinx fixed-point output"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S5_2",
+      "resource": "fpga",
+      "stage": 5,
+      "status": "PENDING",
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "input": {
+        "path": "data/S4.bin",
+        "bytes": 33554432,
+        "sha256": "ec0f6c58882355dd65f4c08c33b55fd67b000cf6996189605fca404a11374555",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b4_gain24_reference/gain24_s4_expected_row_padded.bin"
+      },
+      "golden": {
+        "path": "data/S5.bin",
+        "bytes": 33554432,
+        "sha256": "7907c6680414cf4fea1be8386bffc6bec3720d118ccf15adee3ec34040b50eb7",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_input_row_major.bin"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S5_3",
+      "resource": "cpu",
+      "stage": 5,
+      "status": "PENDING",
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "input": {
+        "path": "data/S4.bin",
+        "bytes": 33554432,
+        "sha256": "ec0f6c58882355dd65f4c08c33b55fd67b000cf6996189605fca404a11374555",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b4_gain24_reference/gain24_s4_expected_row_padded.bin"
+      },
+      "golden": {
+        "path": "data/S5_CPU_math.bin",
+        "bytes": 33554432,
+        "sha256": "acf608c75a6932e28a1a6255094efc0a42fd495b268558393ab883d53c2520f2",
+        "source": "independent long-double mathematical FFT then RNE; not Xilinx fixed-point output"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S5_3",
+      "resource": "fpga",
+      "stage": 5,
+      "status": "PENDING",
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "input": {
+        "path": "data/S4.bin",
+        "bytes": 33554432,
+        "sha256": "ec0f6c58882355dd65f4c08c33b55fd67b000cf6996189605fca404a11374555",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b4_gain24_reference/gain24_s4_expected_row_padded.bin"
+      },
+      "golden": {
+        "path": "data/S5.bin",
+        "bytes": 33554432,
+        "sha256": "7907c6680414cf4fea1be8386bffc6bec3720d118ccf15adee3ec34040b50eb7",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_input_row_major.bin"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S6_0",
+      "resource": "cpu",
+      "stage": 6,
+      "status": "PENDING",
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "input": {
+        "path": "data/S5.bin",
+        "bytes": 33554432,
+        "sha256": "7907c6680414cf4fea1be8386bffc6bec3720d118ccf15adee3ec34040b50eb7",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_input_row_major.bin"
+      },
+      "golden": {
+        "path": "data/S6.bin",
+        "bytes": 33554432,
+        "sha256": "ee8f9621a478ce9ef61c95ed430412ee8a82993e7b2890f30cbd998c538ff51e",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_expected_row_major.bin"
+      },
+      "coeff": {
+        "path": "data/phase2.bin",
+        "bytes": 33554432,
+        "sha256": "45dc7d2de312aeb4423d8da0de55d89eb37abdcc16ec080e5243319f4b36bc88",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase2_q15_row_major.bin"
+      },
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S6_0",
+      "resource": "fpga",
+      "stage": 6,
+      "status": "PENDING",
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "input": {
+        "path": "data/S5.bin",
+        "bytes": 33554432,
+        "sha256": "7907c6680414cf4fea1be8386bffc6bec3720d118ccf15adee3ec34040b50eb7",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_input_row_major.bin"
+      },
+      "golden": {
+        "path": "data/S6.bin",
+        "bytes": 33554432,
+        "sha256": "ee8f9621a478ce9ef61c95ed430412ee8a82993e7b2890f30cbd998c538ff51e",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_expected_row_major.bin"
+      },
+      "coeff": {
+        "path": "data/phase2.bin",
+        "bytes": 33554432,
+        "sha256": "45dc7d2de312aeb4423d8da0de55d89eb37abdcc16ec080e5243319f4b36bc88",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase2_q15_row_major.bin"
+      },
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S6_1",
+      "resource": "cpu",
+      "stage": 6,
+      "status": "PENDING",
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "input": {
+        "path": "data/S5.bin",
+        "bytes": 33554432,
+        "sha256": "7907c6680414cf4fea1be8386bffc6bec3720d118ccf15adee3ec34040b50eb7",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_input_row_major.bin"
+      },
+      "golden": {
+        "path": "data/S6.bin",
+        "bytes": 33554432,
+        "sha256": "ee8f9621a478ce9ef61c95ed430412ee8a82993e7b2890f30cbd998c538ff51e",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_expected_row_major.bin"
+      },
+      "coeff": {
+        "path": "data/phase2.bin",
+        "bytes": 33554432,
+        "sha256": "45dc7d2de312aeb4423d8da0de55d89eb37abdcc16ec080e5243319f4b36bc88",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase2_q15_row_major.bin"
+      },
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S6_1",
+      "resource": "fpga",
+      "stage": 6,
+      "status": "PENDING",
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "input": {
+        "path": "data/S5.bin",
+        "bytes": 33554432,
+        "sha256": "7907c6680414cf4fea1be8386bffc6bec3720d118ccf15adee3ec34040b50eb7",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_input_row_major.bin"
+      },
+      "golden": {
+        "path": "data/S6.bin",
+        "bytes": 33554432,
+        "sha256": "ee8f9621a478ce9ef61c95ed430412ee8a82993e7b2890f30cbd998c538ff51e",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_expected_row_major.bin"
+      },
+      "coeff": {
+        "path": "data/phase2.bin",
+        "bytes": 33554432,
+        "sha256": "45dc7d2de312aeb4423d8da0de55d89eb37abdcc16ec080e5243319f4b36bc88",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase2_q15_row_major.bin"
+      },
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S6_2",
+      "resource": "cpu",
+      "stage": 6,
+      "status": "PENDING",
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "input": {
+        "path": "data/S5.bin",
+        "bytes": 33554432,
+        "sha256": "7907c6680414cf4fea1be8386bffc6bec3720d118ccf15adee3ec34040b50eb7",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_input_row_major.bin"
+      },
+      "golden": {
+        "path": "data/S6.bin",
+        "bytes": 33554432,
+        "sha256": "ee8f9621a478ce9ef61c95ed430412ee8a82993e7b2890f30cbd998c538ff51e",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_expected_row_major.bin"
+      },
+      "coeff": {
+        "path": "data/phase2.bin",
+        "bytes": 33554432,
+        "sha256": "45dc7d2de312aeb4423d8da0de55d89eb37abdcc16ec080e5243319f4b36bc88",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase2_q15_row_major.bin"
+      },
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S6_2",
+      "resource": "fpga",
+      "stage": 6,
+      "status": "PENDING",
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "input": {
+        "path": "data/S5.bin",
+        "bytes": 33554432,
+        "sha256": "7907c6680414cf4fea1be8386bffc6bec3720d118ccf15adee3ec34040b50eb7",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_input_row_major.bin"
+      },
+      "golden": {
+        "path": "data/S6.bin",
+        "bytes": 33554432,
+        "sha256": "ee8f9621a478ce9ef61c95ed430412ee8a82993e7b2890f30cbd998c538ff51e",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_expected_row_major.bin"
+      },
+      "coeff": {
+        "path": "data/phase2.bin",
+        "bytes": 33554432,
+        "sha256": "45dc7d2de312aeb4423d8da0de55d89eb37abdcc16ec080e5243319f4b36bc88",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase2_q15_row_major.bin"
+      },
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S6_3",
+      "resource": "cpu",
+      "stage": 6,
+      "status": "PENDING",
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "input": {
+        "path": "data/S5.bin",
+        "bytes": 33554432,
+        "sha256": "7907c6680414cf4fea1be8386bffc6bec3720d118ccf15adee3ec34040b50eb7",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_input_row_major.bin"
+      },
+      "golden": {
+        "path": "data/S6.bin",
+        "bytes": 33554432,
+        "sha256": "ee8f9621a478ce9ef61c95ed430412ee8a82993e7b2890f30cbd998c538ff51e",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_expected_row_major.bin"
+      },
+      "coeff": {
+        "path": "data/phase2.bin",
+        "bytes": 33554432,
+        "sha256": "45dc7d2de312aeb4423d8da0de55d89eb37abdcc16ec080e5243319f4b36bc88",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase2_q15_row_major.bin"
+      },
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S6_3",
+      "resource": "fpga",
+      "stage": 6,
+      "status": "PENDING",
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "input": {
+        "path": "data/S5.bin",
+        "bytes": 33554432,
+        "sha256": "7907c6680414cf4fea1be8386bffc6bec3720d118ccf15adee3ec34040b50eb7",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_input_row_major.bin"
+      },
+      "golden": {
+        "path": "data/S6.bin",
+        "bytes": 33554432,
+        "sha256": "ee8f9621a478ce9ef61c95ed430412ee8a82993e7b2890f30cbd998c538ff51e",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_expected_row_major.bin"
+      },
+      "coeff": {
+        "path": "data/phase2.bin",
+        "bytes": 33554432,
+        "sha256": "45dc7d2de312aeb4423d8da0de55d89eb37abdcc16ec080e5243319f4b36bc88",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase2_q15_row_major.bin"
+      },
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S7_0",
+      "resource": "cpu",
+      "stage": 7,
+      "status": "PENDING",
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "input": {
+        "path": "data/S6.bin",
+        "bytes": 33554432,
+        "sha256": "ee8f9621a478ce9ef61c95ed430412ee8a82993e7b2890f30cbd998c538ff51e",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_expected_row_major.bin"
+      },
+      "golden": {
+        "path": "data/S7_CPU_math.bin",
+        "bytes": 33554432,
+        "sha256": "f0b8cbb30290c583950a153c5e1396904d122713e8c85d86abacf3f0b911e66f",
+        "source": "independent long-double mathematical FFT then RNE; not Xilinx fixed-point output"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S7_0",
+      "resource": "fpga",
+      "stage": 7,
+      "status": "PENDING",
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "input": {
+        "path": "data/S6.bin",
+        "bytes": 33554432,
+        "sha256": "ee8f9621a478ce9ef61c95ed430412ee8a82993e7b2890f30cbd998c538ff51e",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_expected_row_major.bin"
+      },
+      "golden": {
+        "path": "data/S7.bin",
+        "bytes": 33554432,
+        "sha256": "59f0c4f41c45106fd04fe0c1dcc0fcdb55da5a84aeba2dfc6c3d1973318281a8",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s7_aa9_expected_row_major.bin"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S7_1",
+      "resource": "cpu",
+      "stage": 7,
+      "status": "PENDING",
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "input": {
+        "path": "data/S6.bin",
+        "bytes": 33554432,
+        "sha256": "ee8f9621a478ce9ef61c95ed430412ee8a82993e7b2890f30cbd998c538ff51e",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_expected_row_major.bin"
+      },
+      "golden": {
+        "path": "data/S7_CPU_math.bin",
+        "bytes": 33554432,
+        "sha256": "f0b8cbb30290c583950a153c5e1396904d122713e8c85d86abacf3f0b911e66f",
+        "source": "independent long-double mathematical FFT then RNE; not Xilinx fixed-point output"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S7_1",
+      "resource": "fpga",
+      "stage": 7,
+      "status": "PENDING",
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "input": {
+        "path": "data/S6.bin",
+        "bytes": 33554432,
+        "sha256": "ee8f9621a478ce9ef61c95ed430412ee8a82993e7b2890f30cbd998c538ff51e",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_expected_row_major.bin"
+      },
+      "golden": {
+        "path": "data/S7.bin",
+        "bytes": 33554432,
+        "sha256": "59f0c4f41c45106fd04fe0c1dcc0fcdb55da5a84aeba2dfc6c3d1973318281a8",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s7_aa9_expected_row_major.bin"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S7_2",
+      "resource": "cpu",
+      "stage": 7,
+      "status": "PENDING",
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "input": {
+        "path": "data/S6.bin",
+        "bytes": 33554432,
+        "sha256": "ee8f9621a478ce9ef61c95ed430412ee8a82993e7b2890f30cbd998c538ff51e",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_expected_row_major.bin"
+      },
+      "golden": {
+        "path": "data/S7_CPU_math.bin",
+        "bytes": 33554432,
+        "sha256": "f0b8cbb30290c583950a153c5e1396904d122713e8c85d86abacf3f0b911e66f",
+        "source": "independent long-double mathematical FFT then RNE; not Xilinx fixed-point output"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S7_2",
+      "resource": "fpga",
+      "stage": 7,
+      "status": "PENDING",
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "input": {
+        "path": "data/S6.bin",
+        "bytes": 33554432,
+        "sha256": "ee8f9621a478ce9ef61c95ed430412ee8a82993e7b2890f30cbd998c538ff51e",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_expected_row_major.bin"
+      },
+      "golden": {
+        "path": "data/S7.bin",
+        "bytes": 33554432,
+        "sha256": "59f0c4f41c45106fd04fe0c1dcc0fcdb55da5a84aeba2dfc6c3d1973318281a8",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s7_aa9_expected_row_major.bin"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S7_3",
+      "resource": "cpu",
+      "stage": 7,
+      "status": "PENDING",
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "input": {
+        "path": "data/S6.bin",
+        "bytes": 33554432,
+        "sha256": "ee8f9621a478ce9ef61c95ed430412ee8a82993e7b2890f30cbd998c538ff51e",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_expected_row_major.bin"
+      },
+      "golden": {
+        "path": "data/S7_CPU_math.bin",
+        "bytes": 33554432,
+        "sha256": "f0b8cbb30290c583950a153c5e1396904d122713e8c85d86abacf3f0b911e66f",
+        "source": "independent long-double mathematical FFT then RNE; not Xilinx fixed-point output"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S7_3",
+      "resource": "fpga",
+      "stage": 7,
+      "status": "PENDING",
+      "frames": 512,
+      "samples_per_frame": 4096,
+      "input": {
+        "path": "data/S6.bin",
+        "bytes": 33554432,
+        "sha256": "ee8f9621a478ce9ef61c95ed430412ee8a82993e7b2890f30cbd998c538ff51e",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s6_expected_row_major.bin"
+      },
+      "golden": {
+        "path": "data/S7.bin",
+        "bytes": 33554432,
+        "sha256": "59f0c4f41c45106fd04fe0c1dcc0fcdb55da5a84aeba2dfc6c3d1973318281a8",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s7_aa9_expected_row_major.bin"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S8_global",
+      "resource": "cpu",
+      "stage": 8,
+      "status": "PENDING",
+      "frames": 1,
+      "samples_per_frame": 0,
+      "input": {
+        "path": "data/S7.bin",
+        "bytes": 33554432,
+        "sha256": "59f0c4f41c45106fd04fe0c1dcc0fcdb55da5a84aeba2dfc6c3d1973318281a8",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b5_s6_s7_aa9_reference/s7_aa9_expected_row_major.bin"
+      },
+      "golden": {
+        "path": "data/S8.bin",
+        "bytes": 24576000,
+        "sha256": "6aebdeef26e3a4eb822c9f2955f9e45bb0b80a985c8202a9830b2fa1b47fb840",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s8_column_major.bin"
+      },
+      "coeff": null,
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S9_0",
+      "resource": "cpu",
+      "stage": 9,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S8.bin",
+        "bytes": 24576000,
+        "sha256": "6aebdeef26e3a4eb822c9f2955f9e45bb0b80a985c8202a9830b2fa1b47fb840",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s8_column_major.bin"
+      },
+      "golden": {
+        "path": "data/S9.bin",
+        "bytes": 24576000,
+        "sha256": "9b5029ced14c7780175a4914d1c13c78bcb5d306b2fae7dab9a8cbaf7346c3df",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s9_expected_column_major.bin"
+      },
+      "coeff": {
+        "path": "data/phase3.bin",
+        "bytes": 24576000,
+        "sha256": "6c2e984b597a74b95ab88081601ed856c7cc86f9b2a5057fe33958914f5f4657",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase3_q15_column_major.bin"
+      },
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S9_0",
+      "resource": "fpga",
+      "stage": 9,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S8.bin",
+        "bytes": 24576000,
+        "sha256": "6aebdeef26e3a4eb822c9f2955f9e45bb0b80a985c8202a9830b2fa1b47fb840",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s8_column_major.bin"
+      },
+      "golden": {
+        "path": "data/S9.bin",
+        "bytes": 24576000,
+        "sha256": "9b5029ced14c7780175a4914d1c13c78bcb5d306b2fae7dab9a8cbaf7346c3df",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s9_expected_column_major.bin"
+      },
+      "coeff": {
+        "path": "data/phase3.bin",
+        "bytes": 24576000,
+        "sha256": "6c2e984b597a74b95ab88081601ed856c7cc86f9b2a5057fe33958914f5f4657",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase3_q15_column_major.bin"
+      },
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S9_1",
+      "resource": "cpu",
+      "stage": 9,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S8.bin",
+        "bytes": 24576000,
+        "sha256": "6aebdeef26e3a4eb822c9f2955f9e45bb0b80a985c8202a9830b2fa1b47fb840",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s8_column_major.bin"
+      },
+      "golden": {
+        "path": "data/S9.bin",
+        "bytes": 24576000,
+        "sha256": "9b5029ced14c7780175a4914d1c13c78bcb5d306b2fae7dab9a8cbaf7346c3df",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s9_expected_column_major.bin"
+      },
+      "coeff": {
+        "path": "data/phase3.bin",
+        "bytes": 24576000,
+        "sha256": "6c2e984b597a74b95ab88081601ed856c7cc86f9b2a5057fe33958914f5f4657",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase3_q15_column_major.bin"
+      },
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S9_1",
+      "resource": "fpga",
+      "stage": 9,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S8.bin",
+        "bytes": 24576000,
+        "sha256": "6aebdeef26e3a4eb822c9f2955f9e45bb0b80a985c8202a9830b2fa1b47fb840",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s8_column_major.bin"
+      },
+      "golden": {
+        "path": "data/S9.bin",
+        "bytes": 24576000,
+        "sha256": "9b5029ced14c7780175a4914d1c13c78bcb5d306b2fae7dab9a8cbaf7346c3df",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s9_expected_column_major.bin"
+      },
+      "coeff": {
+        "path": "data/phase3.bin",
+        "bytes": 24576000,
+        "sha256": "6c2e984b597a74b95ab88081601ed856c7cc86f9b2a5057fe33958914f5f4657",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase3_q15_column_major.bin"
+      },
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S9_2",
+      "resource": "cpu",
+      "stage": 9,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S8.bin",
+        "bytes": 24576000,
+        "sha256": "6aebdeef26e3a4eb822c9f2955f9e45bb0b80a985c8202a9830b2fa1b47fb840",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s8_column_major.bin"
+      },
+      "golden": {
+        "path": "data/S9.bin",
+        "bytes": 24576000,
+        "sha256": "9b5029ced14c7780175a4914d1c13c78bcb5d306b2fae7dab9a8cbaf7346c3df",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s9_expected_column_major.bin"
+      },
+      "coeff": {
+        "path": "data/phase3.bin",
+        "bytes": 24576000,
+        "sha256": "6c2e984b597a74b95ab88081601ed856c7cc86f9b2a5057fe33958914f5f4657",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase3_q15_column_major.bin"
+      },
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S9_2",
+      "resource": "fpga",
+      "stage": 9,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S8.bin",
+        "bytes": 24576000,
+        "sha256": "6aebdeef26e3a4eb822c9f2955f9e45bb0b80a985c8202a9830b2fa1b47fb840",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s8_column_major.bin"
+      },
+      "golden": {
+        "path": "data/S9.bin",
+        "bytes": 24576000,
+        "sha256": "9b5029ced14c7780175a4914d1c13c78bcb5d306b2fae7dab9a8cbaf7346c3df",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s9_expected_column_major.bin"
+      },
+      "coeff": {
+        "path": "data/phase3.bin",
+        "bytes": 24576000,
+        "sha256": "6c2e984b597a74b95ab88081601ed856c7cc86f9b2a5057fe33958914f5f4657",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase3_q15_column_major.bin"
+      },
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S9_3",
+      "resource": "cpu",
+      "stage": 9,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S8.bin",
+        "bytes": 24576000,
+        "sha256": "6aebdeef26e3a4eb822c9f2955f9e45bb0b80a985c8202a9830b2fa1b47fb840",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s8_column_major.bin"
+      },
+      "golden": {
+        "path": "data/S9.bin",
+        "bytes": 24576000,
+        "sha256": "9b5029ced14c7780175a4914d1c13c78bcb5d306b2fae7dab9a8cbaf7346c3df",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s9_expected_column_major.bin"
+      },
+      "coeff": {
+        "path": "data/phase3.bin",
+        "bytes": 24576000,
+        "sha256": "6c2e984b597a74b95ab88081601ed856c7cc86f9b2a5057fe33958914f5f4657",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase3_q15_column_major.bin"
+      },
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S9_3",
+      "resource": "fpga",
+      "stage": 9,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S8.bin",
+        "bytes": 24576000,
+        "sha256": "6aebdeef26e3a4eb822c9f2955f9e45bb0b80a985c8202a9830b2fa1b47fb840",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s8_column_major.bin"
+      },
+      "golden": {
+        "path": "data/S9.bin",
+        "bytes": 24576000,
+        "sha256": "9b5029ced14c7780175a4914d1c13c78bcb5d306b2fae7dab9a8cbaf7346c3df",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s9_expected_column_major.bin"
+      },
+      "coeff": {
+        "path": "data/phase3.bin",
+        "bytes": 24576000,
+        "sha256": "6c2e984b597a74b95ab88081601ed856c7cc86f9b2a5057fe33958914f5f4657",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/phase3_q15_column_major.bin"
+      },
+      "gain": null,
+      "data_ready": true
+    },
+    {
+      "node_id": "S10_0",
+      "resource": "cpu",
+      "stage": 10,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S9.bin",
+        "bytes": 24576000,
+        "sha256": "9b5029ced14c7780175a4914d1c13c78bcb5d306b2fae7dab9a8cbaf7346c3df",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s9_expected_column_major.bin"
+      },
+      "golden": {
+        "path": "data/S10_CPU_math.bin",
+        "bytes": 24576000,
+        "sha256": "53af1ce716e4fae7f507973e589c9854572db0d38437b86d23607e4bc76fe99f",
+        "source": "independent long-double mathematical FFT then RNE; not Xilinx fixed-point output"
+      },
+      "coeff": null,
+      "gain": {
+        "path": "data/gains.bin",
+        "bytes": 12000,
+        "sha256": "10dfe50a2673a67411acc63215cb7ddb2625a80d770f4ad4bcc55e94d0f9f94f",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/s10_gain_per_column_u32.bin"
+      },
+      "data_ready": true
+    },
+    {
+      "node_id": "S10_0",
+      "resource": "fpga",
+      "stage": 10,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S9.bin",
+        "bytes": 24576000,
+        "sha256": "9b5029ced14c7780175a4914d1c13c78bcb5d306b2fae7dab9a8cbaf7346c3df",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s9_expected_column_major.bin"
+      },
+      "golden": {
+        "path": "data/S10.bin",
+        "bytes": 24576000,
+        "sha256": "cd36dd374344efe848f38c50d92e16ce3087516cc8d85ab3f75479410e2cc90d",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s10_expected_cmodel_column_major.bin"
+      },
+      "coeff": null,
+      "gain": {
+        "path": "data/gains.bin",
+        "bytes": 12000,
+        "sha256": "10dfe50a2673a67411acc63215cb7ddb2625a80d770f4ad4bcc55e94d0f9f94f",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/s10_gain_per_column_u32.bin"
+      },
+      "data_ready": true
+    },
+    {
+      "node_id": "S10_1",
+      "resource": "cpu",
+      "stage": 10,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S9.bin",
+        "bytes": 24576000,
+        "sha256": "9b5029ced14c7780175a4914d1c13c78bcb5d306b2fae7dab9a8cbaf7346c3df",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s9_expected_column_major.bin"
+      },
+      "golden": {
+        "path": "data/S10_CPU_math.bin",
+        "bytes": 24576000,
+        "sha256": "53af1ce716e4fae7f507973e589c9854572db0d38437b86d23607e4bc76fe99f",
+        "source": "independent long-double mathematical FFT then RNE; not Xilinx fixed-point output"
+      },
+      "coeff": null,
+      "gain": {
+        "path": "data/gains.bin",
+        "bytes": 12000,
+        "sha256": "10dfe50a2673a67411acc63215cb7ddb2625a80d770f4ad4bcc55e94d0f9f94f",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/s10_gain_per_column_u32.bin"
+      },
+      "data_ready": true
+    },
+    {
+      "node_id": "S10_1",
+      "resource": "fpga",
+      "stage": 10,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S9.bin",
+        "bytes": 24576000,
+        "sha256": "9b5029ced14c7780175a4914d1c13c78bcb5d306b2fae7dab9a8cbaf7346c3df",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s9_expected_column_major.bin"
+      },
+      "golden": {
+        "path": "data/S10.bin",
+        "bytes": 24576000,
+        "sha256": "cd36dd374344efe848f38c50d92e16ce3087516cc8d85ab3f75479410e2cc90d",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s10_expected_cmodel_column_major.bin"
+      },
+      "coeff": null,
+      "gain": {
+        "path": "data/gains.bin",
+        "bytes": 12000,
+        "sha256": "10dfe50a2673a67411acc63215cb7ddb2625a80d770f4ad4bcc55e94d0f9f94f",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/s10_gain_per_column_u32.bin"
+      },
+      "data_ready": true
+    },
+    {
+      "node_id": "S10_2",
+      "resource": "cpu",
+      "stage": 10,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S9.bin",
+        "bytes": 24576000,
+        "sha256": "9b5029ced14c7780175a4914d1c13c78bcb5d306b2fae7dab9a8cbaf7346c3df",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s9_expected_column_major.bin"
+      },
+      "golden": {
+        "path": "data/S10_CPU_math.bin",
+        "bytes": 24576000,
+        "sha256": "53af1ce716e4fae7f507973e589c9854572db0d38437b86d23607e4bc76fe99f",
+        "source": "independent long-double mathematical FFT then RNE; not Xilinx fixed-point output"
+      },
+      "coeff": null,
+      "gain": {
+        "path": "data/gains.bin",
+        "bytes": 12000,
+        "sha256": "10dfe50a2673a67411acc63215cb7ddb2625a80d770f4ad4bcc55e94d0f9f94f",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/s10_gain_per_column_u32.bin"
+      },
+      "data_ready": true
+    },
+    {
+      "node_id": "S10_2",
+      "resource": "fpga",
+      "stage": 10,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S9.bin",
+        "bytes": 24576000,
+        "sha256": "9b5029ced14c7780175a4914d1c13c78bcb5d306b2fae7dab9a8cbaf7346c3df",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s9_expected_column_major.bin"
+      },
+      "golden": {
+        "path": "data/S10.bin",
+        "bytes": 24576000,
+        "sha256": "cd36dd374344efe848f38c50d92e16ce3087516cc8d85ab3f75479410e2cc90d",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s10_expected_cmodel_column_major.bin"
+      },
+      "coeff": null,
+      "gain": {
+        "path": "data/gains.bin",
+        "bytes": 12000,
+        "sha256": "10dfe50a2673a67411acc63215cb7ddb2625a80d770f4ad4bcc55e94d0f9f94f",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/s10_gain_per_column_u32.bin"
+      },
+      "data_ready": true
+    },
+    {
+      "node_id": "S10_3",
+      "resource": "cpu",
+      "stage": 10,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S9.bin",
+        "bytes": 24576000,
+        "sha256": "9b5029ced14c7780175a4914d1c13c78bcb5d306b2fae7dab9a8cbaf7346c3df",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s9_expected_column_major.bin"
+      },
+      "golden": {
+        "path": "data/S10_CPU_math.bin",
+        "bytes": 24576000,
+        "sha256": "53af1ce716e4fae7f507973e589c9854572db0d38437b86d23607e4bc76fe99f",
+        "source": "independent long-double mathematical FFT then RNE; not Xilinx fixed-point output"
+      },
+      "coeff": null,
+      "gain": {
+        "path": "data/gains.bin",
+        "bytes": 12000,
+        "sha256": "10dfe50a2673a67411acc63215cb7ddb2625a80d770f4ad4bcc55e94d0f9f94f",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/s10_gain_per_column_u32.bin"
+      },
+      "data_ready": true
+    },
+    {
+      "node_id": "S10_3",
+      "resource": "fpga",
+      "stage": 10,
+      "status": "PENDING",
+      "frames": 750,
+      "samples_per_frame": 2048,
+      "input": {
+        "path": "data/S9.bin",
+        "bytes": 24576000,
+        "sha256": "9b5029ced14c7780175a4914d1c13c78bcb5d306b2fae7dab9a8cbaf7346c3df",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s9_expected_column_major.bin"
+      },
+      "golden": {
+        "path": "data/S10.bin",
+        "bytes": 24576000,
+        "sha256": "cd36dd374344efe848f38c50d92e16ce3087516cc8d85ab3f75479410e2cc90d",
+        "source": "/home/fmsh/FFTTest_UserSpace/tests/fixtures/csa_history/csa_b6_s8_s10_reference/s10_expected_cmodel_column_major.bin"
+      },
+      "coeff": null,
+      "gain": {
+        "path": "data/gains.bin",
+        "bytes": 12000,
+        "sha256": "10dfe50a2673a67411acc63215cb7ddb2625a80d770f4ad4bcc55e94d0f9f94f",
+        "source": "/home/fmsh/FFTTest_UserSpace/data/radarsat1/s10_gain_per_column_u32.bin"
+      },
+      "data_ready": true
+    }
+  ],
+  "CPU_FFT_reference": "strict RNE mathematical oracle; no FPGA bit-exact claim; mismatch blocks validity"
+}

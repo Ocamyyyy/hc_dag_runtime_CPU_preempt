@@ -7,6 +7,7 @@
 struct BackendSubmission {
     SubmitStatus status{SubmitStatus::INVALID_REQUEST};
     uint64_t request_id{0};
+    std::string backend_name{};
 };
 
 class Dispatcher {

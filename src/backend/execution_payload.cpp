@@ -19,6 +19,15 @@ std::shared_ptr<BufferStorage> BufferStorage::from_file(int descriptor) {
     return buffer;
 }
 
+std::shared_ptr<BufferStorage> BufferStorage::from_sealed_file(int descriptor) {
+    const int seals = ::fcntl(descriptor,F_GET_SEALS);
+    const int required = F_SEAL_WRITE | F_SEAL_GROW | F_SEAL_SHRINK | F_SEAL_SEAL;
+    if (seals < 0 || (seals & required) != required) return {};
+    auto buffer = from_file(descriptor);
+    if (buffer) buffer->read_only_ = true;
+    return buffer;
+}
+
 uint64_t BufferStorage::capacity() const { return descriptor_ < 0 ? bytes.size() : file_size_; }
 
 bool BufferStorage::read(uint64_t offset, void* output, std::size_t size) const {
@@ -36,6 +45,7 @@ bool BufferStorage::read(uint64_t offset, void* output, std::size_t size) const 
 }
 
 bool BufferStorage::write(uint64_t offset, const void* input, std::size_t size) {
+    if (read_only_) return false;
     if (offset > capacity() || size > capacity() - offset) return false;
     if (descriptor_ < 0) { std::memcpy(bytes.data() + offset, input, size); return true; }
     std::size_t completed = 0;
@@ -52,7 +62,9 @@ bool BufferStorage::write(uint64_t offset, const void* input, std::size_t size) 
 SubmitStatus BufferLease::acquire(const InvocationPayload& payload) {
     if (!storage_.empty()) return SubmitStatus::INVALID_REQUEST;
     std::vector<std::shared_ptr<BufferStorage>> buffers;
-    for (const auto* views : {&payload.inputs, &payload.outputs}) {
+    for (const auto& output : payload.outputs)
+        if (output.storage && output.storage->read_only()) return SubmitStatus::INVALID_REQUEST;
+    for (const auto* views : {&payload.inputs, &payload.outputs, &payload.lifetime_dependencies}) {
         for (const auto& view : *views) {
             if (!view.storage) return SubmitStatus::INVALID_REQUEST;
             buffers.push_back(view.storage);
@@ -68,7 +80,11 @@ SubmitStatus BufferLease::acquire(const InvocationPayload& payload) {
         if (buffer->validity == BufferValidity::QUARANTINED)
             return SubmitStatus::INVALID_REQUEST;
     }
-    for (const auto& view : payload.inputs) {
+    auto required_inputs = payload.inputs;
+    required_inputs.insert(required_inputs.end(),payload.lifetime_dependencies.begin(),payload.lifetime_dependencies.end());
+    for (const auto& view : required_inputs) {
+        if (view.access != BufferAccess::READ || view.offset > view.storage->capacity() ||
+            view.length > view.storage->capacity()-view.offset) return SubmitStatus::INVALID_REQUEST;
         const bool partial_valid = std::any_of(view.storage->valid_ranges.begin(),
             view.storage->valid_ranges.end(), [&](const auto& range) {
                 return range.first <= view.offset && range.second >= view.offset + view.length;
@@ -85,7 +101,7 @@ SubmitStatus BufferLease::acquire(const InvocationPayload& payload) {
 void BufferLease::finish(bool success, bool quarantine) {
     for (const auto& buffer : storage_) {
         std::lock_guard<std::mutex> lock(buffer->mutex);
-        if (quarantine) buffer->validity = BufferValidity::QUARANTINED;
+        if (quarantine && !buffer->read_only()) buffer->validity = BufferValidity::QUARANTINED;
         else {
             bool is_output = false;
             for (const auto& view : outputs_) {

@@ -11,6 +11,9 @@
 前阶段原有脏工作树先独立保存为 `c18d6b0`，本阶段另行提交；未覆盖旧成果。
 没有运行任何板端程序、DMA、DPR、SDK推理、长窗口实验或离线搜索。
 
+后续同轮补充的SAR输入回放已推进31节点builder、共享CPU/FPGA Payload及真实S11静态路径，
+详见sar_reference_replay.md。硬EO8/8、软EO6/5和正式双RP在线协议仍待接完，不因缓存而伪造就绪/完成。
+
 ## 2. 固定参考与实际任务
 
 已通过远程 `git ls-remote` 确认交接分支存在，并克隆到独立参考目录；
@@ -107,7 +110,7 @@ Trace内存与已结束Job/预算记录当前不会自动压缩，长期实验�
 | 条件 | 实际证据/当前状态 | 下一步 |
 |---|---|---|
 | CPU抢占 | CpuWorker运行闭包至结束；CpuBackend::is_preemptable=false | 设计真实可反馈服务量的抢占方案；不可用排队优先级冒充抢占 |
-| SAR新节点 | DAGTest rtcal/src/sar_cpu.c::rt_s11，sar_main.cpp | 本地化该版本最小执行闭包、S11 Buffer及正式31节点binder |
+| SAR新节点 | DAGTest rtcal/src/sar_cpu.c::rt_s11，sar_main.cpp | 同轮补充已复用本地布局函数接通S11及31节点binder；动态双RP执行仍待接通 |
 | Hard EO拆分 | rtcal/src/hard_main.cpp::Hard::join/upload/run | 分离原合并JoinTransfer；InputUpload→NPU保持同一SDK INPUT租约 |
 | Soft EO真实路径 | rtcal/src/soft_main.cpp::Soft::image_fpga/npu/fpga_nms/result；bp_session_forward_uploaded/head/consumed | 真实模型/参数/Buffer专属适配；不得用硬EO顶替 |
 | DPR | rtcal/src/rm.c::rt_rm_reload仅pre-Session；文件明确不代替scoped session_dpr证明 | 接入有证据的session_dpr、Guard、隔离、加载、恢复和身份确认 |

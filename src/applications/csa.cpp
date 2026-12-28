@@ -14,6 +14,12 @@ extern "C" {
 #include <unistd.h>
 #include <fcntl.h>
 #include <filesystem>
+#include "icraft-xir/utils/json.hpp"
+#include <fstream>
+#include <linux/memfd.h>
+#include <sys/syscall.h>
+
+extern "C" int sha256_fd(int, char[65]);
 
 namespace {
 constexpr const char* contract = "csa-typed-dag-v1";
@@ -51,10 +57,11 @@ ExecutionResult cpu_execute(const ExecutionRequest& request) {
     const auto payload = std::dynamic_pointer_cast<const InvocationPayload>(request.payload);
     if (!payload) return fail("CSA requires an InvocationPayload");
     const int function = request.target.function_id;
-    if (function == 200 || function == 210) {
+    if (function == 200 || function == 210 || function == 220) {
         const auto& input = payload->inputs.at(0);
         const auto& output = payload->outputs.at(0);
-        const csa_layout_geometry geometry{2048, 3000, 4096, 548, 548};
+        const csa_layout_geometry geometry = function == 220
+            ? csa_layout_geometry{2048,3000,3000,0,0} : csa_layout_geometry{2048,3000,4096,548,548};
         if (input.offset || output.offset || input.storage == output.storage ||
             input.storage->file_descriptor() < 0 || output.storage->file_descriptor() < 0)
             return fail("S4/S8 require distinct full-extent owned files");
@@ -63,7 +70,7 @@ ExecutionResult cpu_execute(const ExecutionRequest& request) {
             fstat(output.storage->file_descriptor(), &output_info) ||
             (input_info.st_dev == output_info.st_dev && input_info.st_ino == output_info.st_ino))
             return fail("S4/S8 refuse aliased file descriptors");
-        const uint64_t input_size = function == 200 ? 24576000 : 33554432;
+        const uint64_t input_size = function == 210 ? 33554432 : 24576000;
         const uint64_t output_size = function == 200 ? 33554432 : 24576000;
         if (input.length != input_size || output.length != output_size ||
             input.storage->capacity() != input_size || output.storage->capacity() != output_size)
@@ -152,7 +159,8 @@ bool register_csa_cpu_functions(ExecutionRegistry& registry, int resource, int c
         {110,3,2048,"m2.s3"},{200,4,0,"cpu.layout.s4.transpose.pad548"},
         {120,5,4096,"fft.s5.4096.forward.aaa"},{130,6,4096,"m2.s6"},
         {140,7,4096,"ifft.s7.4096.aa9"},{210,8,0,"cpu.layout.s8.crop548.transpose"},
-        {150,9,2048,"m2.s9"},{160,10,2048,"ifft.s10.2048.6aa"}};
+        {150,9,2048,"m2.s9"},{160,10,2048,"ifft.s10.2048.6aa"},
+        {220,11,0,"cpu.layout.s11.merge.transpose"}};
     csa_typed_dag source{};
     if (csa_typed_dag_build_4batch(&source)) return false;
     for (const auto& entry : entries) {
@@ -160,6 +168,7 @@ bool register_csa_cpu_functions(ExecutionRegistry& registry, int resource, int c
         for (unsigned index = 0; index < source.node_count; ++index)
             if (source.nodes[index].hardware_function_number == static_cast<unsigned>(entry.function))
                 symbol = source.nodes[index].hardware_function_id;
+        if (entry.function == 220) symbol = entry.name;
         if (!symbol) return false;
         std::vector<ParameterConstraint> parameters{{"stage",entry.stage,entry.stage},
                                                     {"samples",entry.samples,entry.samples}};
@@ -202,7 +211,7 @@ std::vector<RpCompatibilityEntry> csa_static_compatibility(int resource) {
 }
 
 bool register_csa_cpu_resource(ExecutionRegistry& registry, int resource, int core) {
-    for (int function : {100,110,200,120,130,140,210,150,160,2048})
+    for (int function : {100,110,200,120,130,140,210,150,160,220,2048})
         if (!registry.add_capability({resource,ResourceKind::CPU,core,-1,function,-1,
                                      "cpu:" + std::to_string(core),{}})) return false;
     return true;
@@ -314,4 +323,153 @@ TaskTemplate build_csa_task(CsaMapping mapping, int cpu_resource, int core,
         task.nodes.push_back(std::move(node));
     }
     return task;
+}
+
+TaskTemplate build_sar_task(CsaMapping mapping, int resource, int core, int fpga, int64_t deadline) {
+    auto task = build_csa_task(mapping,resource,core,fpga,deadline);
+    task.task_id = "hard_sar";
+    const auto rename = [](std::string value) {
+        if (value == "S4") return std::string("S4_global");
+        if (value == "S8") return std::string("S8_global");
+        return value;
+    };
+    for (auto& node : task.nodes) {
+        node.task_id = task.task_id; node.node_id = rename(node.node_id);
+        for (auto& predecessor : node.predecessors) predecessor = rename(predecessor);
+        for (auto& successor : node.successors) successor = rename(successor);
+    }
+    for (auto& edge : task.edges) { edge.first = rename(edge.first); edge.second = rename(edge.second); }
+    NodeTemplate merge{};
+    merge.node_id = "S11_Merge"; merge.task_id = task.task_id; merge.node_type = NodeType::CPU;
+    merge.function_id = 220; merge.assigned_cpu_core = core; merge.assigned_resource_id = resource;
+    for (unsigned batch = 0; batch < 4; ++batch) {
+        const auto predecessor = "S10_" + std::to_string(batch);
+        merge.predecessors.push_back(predecessor);
+        for (auto& node : task.nodes) if (node.node_id == predecessor) node.successors.push_back(merge.node_id);
+        task.edges.emplace_back(predecessor,merge.node_id);
+    }
+    task.nodes.push_back(std::move(merge));
+    return task;
+}
+
+std::shared_ptr<SarReferenceData> SarReferenceData::load(const std::string& manifest, const std::string& root) {
+    const auto start = now_us();
+    std::ifstream stream(manifest);
+    const auto document = nlohmann::json::parse(stream);
+    if (document.at("schema") != "sar-node-reference-v1" || document.at("node_count") != 31 || document.at("edge_count") != 36 ||
+        document.at("graph_sha256") != "7bbedb1795c2f74f01707f96f058bd6cd852a473f35a557e6e716b1f56a93aa3")
+        throw std::runtime_error("SAR references do not match frozen 31/36 graph");
+    auto result = std::make_shared<SarReferenceData>();
+    const auto directory = std::filesystem::canonical(root);
+    struct Descriptor {
+        int value;
+        ~Descriptor() { if (value >= 0) close(value); }
+    };
+    Descriptor metadata{open(manifest.c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW)};
+    char manifest_hash[65]{};
+    if (metadata.value < 0 || sha256_fd(metadata.value,manifest_hash)) throw std::runtime_error("reference manifest identity unavailable");
+    result->manifest_sha256 = manifest_hash;
+    const std::map<std::string,uint64_t> required{{"S2_input",24576000},{"phase1",24576000},{"phase2",33554432},
+        {"phase3",24576000},{"gains",12000},{"S2",24576000},{"S3",24576000},{"S4",33554432},
+        {"S5",33554432},{"S6",33554432},{"S7",33554432},{"S8",24576000},{"S9",24576000},{"S10",24576000}};
+    for (const auto& asset : required) {
+        const auto& definition = document.at("assets").at(asset.first);
+        if (definition.at("bytes").get<uint64_t>() != asset.second) throw std::runtime_error("SAR reference extent mismatch");
+        const auto relative = std::filesystem::path(definition.at("file").get<std::string>());
+        if (relative.is_absolute()) throw std::runtime_error("reference path must be relative to data root");
+        for (const auto& component : relative) if (component == "..") throw std::runtime_error("reference traversal denied");
+        const auto path = std::filesystem::canonical(directory/relative);
+        auto inside = path.lexically_relative(directory);
+        if (inside.empty() || *inside.begin() == "..") throw std::runtime_error("reference escapes data root");
+        Descriptor input{open(path.c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW)};
+        struct stat info{};
+        char hash[65]{};
+        const auto expected = definition.at("sha256").get<std::string>();
+        if (input.value < 0 || fstat(input.value,&info) || !S_ISREG(info.st_mode) ||
+            static_cast<uint64_t>(info.st_size) != asset.second || sha256_fd(input.value,hash) || expected != hash)
+            throw std::runtime_error("SAR reference SHA/size verification failed: " + asset.first);
+        Descriptor memory{static_cast<int>(syscall(SYS_memfd_create,"sar-reference",MFD_CLOEXEC|MFD_ALLOW_SEALING))};
+        if (memory.value < 0 || ftruncate(memory.value,static_cast<off_t>(asset.second)))
+            throw std::runtime_error("cannot allocate in-memory reference");
+        std::vector<uint8_t> block(262144);
+        for (uint64_t offset = 0; offset < asset.second;) {
+            const auto count = static_cast<size_t>(std::min<uint64_t>(block.size(),asset.second-offset));
+            if (pread(input.value,block.data(),count,static_cast<off_t>(offset)) != static_cast<ssize_t>(count) ||
+                pwrite(memory.value,block.data(),count,static_cast<off_t>(offset)) != static_cast<ssize_t>(count))
+                throw std::runtime_error("reference preload failed; no execution admitted");
+            offset += count;
+        }
+        if (fcntl(memory.value,F_ADD_SEALS,F_SEAL_WRITE|F_SEAL_GROW|F_SEAL_SHRINK|F_SEAL_SEAL) ||
+            sha256_fd(memory.value,hash) || expected != hash) throw std::runtime_error("reference sealing/hash verification failed");
+        auto buffer = BufferStorage::from_sealed_file(memory.value);
+        if (!buffer) throw std::runtime_error("immutable reference unavailable");
+        buffer->validity = BufferValidity::VALID;
+        result->inputs_[asset.first] = std::move(buffer);
+        result->loaded_bytes += asset.second;
+    }
+    result->preload_us = now_us()-start;
+    return result;
+}
+
+std::shared_ptr<BufferStorage> SarReferenceData::job_view(const std::string& asset) const {
+    auto result = BufferStorage::from_sealed_file(inputs_.at(asset)->file_descriptor());
+    if (!result) throw std::runtime_error("cannot retain immutable Job reference");
+    result->validity = BufferValidity::VALID;
+    return result;
+}
+
+std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>> bind_sar_payloads(
+    const std::string& input, const std::string& output, bool peak_safe, SarDataMode mode,
+    std::shared_ptr<const SarReferenceData> references) {
+    if (mode == SarDataMode::ReferenceReplay && !references) throw std::invalid_argument("ReferenceReplay requires verified preloaded data");
+    auto result = bind_csa_payloads(input,output,peak_safe);
+    if (result.count("S4")) { result["S4_global"] = result.at("S4"); result.erase("S4"); }
+    if (result.count("S8")) { result["S8_global"] = result.at("S8"); result.erase("S8"); }
+    auto terminal = std::make_shared<InvocationPayload>();
+    terminal->contract_version = contract; terminal->parameters = {{"stage",11},{"samples",0}};
+    const auto previous = std::dynamic_pointer_cast<const InvocationPayload>(result.at("S10_0"));
+    terminal->inputs.push_back({"s10_output",iq,previous->outputs[0].storage,0,24576000,BufferAccess::READ});
+    const auto path = std::filesystem::path(output)/"s11_output.bin";
+    const int descriptor = open(path.c_str(),O_RDWR|O_CREAT|O_EXCL|O_CLOEXEC,0644);
+    if (descriptor < 0) throw std::runtime_error("S11 output must be new");
+    const auto sized = ftruncate(descriptor,24576000) == 0;
+    auto buffer = sized ? BufferStorage::from_file(descriptor) : nullptr;
+    close(descriptor);
+    if (!buffer) throw std::runtime_error("S11 output allocation failed");
+    terminal->outputs.push_back({"s11_output",iq,buffer,0,24576000,BufferAccess::WRITE});
+    result["S11_Merge"] = terminal;
+    const std::map<std::string,std::string> names{{"s2_input","S2_input"},{"phase1_q15","phase1"},
+        {"phase2_q15","phase2"},{"phase3_q15","phase3"},{"s10_gain_u32","gains"},
+        {"s2_output","S2"},{"s3_output","S3"},{"s4_output","S4"},{"s5_output","S5"},
+        {"s6_output","S6"},{"s7_output","S7"},{"s8_output","S8"},{"s9_output","S9"},{"s10_output","S10"}};
+    std::map<std::string,std::shared_ptr<BufferStorage>> job_references;
+    const auto binding_start = now_us();
+    for (auto& entry : result) {
+        auto payload = std::make_shared<InvocationPayload>(*std::dynamic_pointer_cast<const InvocationPayload>(entry.second));
+        std::string sources;
+        for (auto& view : payload->inputs) {
+            const auto& asset = names.at(view.buffer_id);
+            const bool fixed = asset == "S2_input" || asset == "gains" || asset.find("phase") == 0;
+            if (references && (mode == SarDataMode::ReferenceReplay || fixed)) {
+                if (!fixed) payload->lifetime_dependencies.push_back(view);
+                if (!job_references.count(asset)) job_references[asset] = references->job_view(asset);
+                view.storage = job_references.at(asset);
+                sources += asset + "@" + std::to_string(view.offset) + "+" + std::to_string(view.length) + ":immutable_reference;";
+            } else sources += view.buffer_id + "@" + std::to_string(view.offset) + "+" + std::to_string(view.length) +
+                (fixed ? ":frozen_input;" : ":actual_predecessor_output;");
+        }
+        payload->trace_tags = {{"sar_mode",mode == SarDataMode::Normal ? "Normal" : "ReferenceReplay"},
+            {"input_source",sources},{"reference_used_as_completion","false"},
+            {"numerical_validation","NOT_PERFORMED"},{"rm_tracking","owned_by_existing_backend_not_modified_by_data_mode"}};
+        payload->trace_tags["reference_manifest_sha256"] = references ? references->manifest_sha256 : "none";
+        payload->trace_tags["binding_timing_scope"] = "whole_job_once_before_release_not_per_node";
+        payload->trace_tags["output_source"] = "actual_backend_only";
+        entry.second = std::move(payload);
+    }
+    const auto binding_us = now_us()-binding_start;
+    for (auto& entry : result) {
+        auto payload = std::const_pointer_cast<InvocationPayload>(std::dynamic_pointer_cast<const InvocationPayload>(entry.second));
+        payload->trace_tags["job_reference_binding_us"] = std::to_string(binding_us);
+    }
+    return result;
 }

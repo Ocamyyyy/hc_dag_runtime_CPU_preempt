@@ -12,6 +12,8 @@ struct BufferStorage {
     explicit BufferStorage(std::size_t size) : bytes(size) {}
     ~BufferStorage();
     static std::shared_ptr<BufferStorage> from_file(int descriptor);
+    static std::shared_ptr<BufferStorage> from_sealed_file(int descriptor);
+    bool read_only() const { return read_only_; }
     uint64_t capacity() const;
     int file_descriptor() const { return descriptor_; }
     bool read(uint64_t offset, void* output, std::size_t size) const;
@@ -24,6 +26,7 @@ struct BufferStorage {
 private:
     int descriptor_{-1};
     uint64_t file_size_{0};
+    bool read_only_{false};
 };
 
 struct BufferView {
@@ -42,6 +45,7 @@ struct InvocationPayload final : ExecutionPayload {
     uint64_t end{1};
     std::vector<BufferView> inputs;
     std::vector<BufferView> outputs;
+    std::vector<BufferView> lifetime_dependencies;
 };
 
 class BufferLease {

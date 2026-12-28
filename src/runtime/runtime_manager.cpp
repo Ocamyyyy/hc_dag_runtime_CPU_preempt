@@ -148,7 +148,9 @@ void RuntimeManager::enqueue_node(NodeInstance* node) {
 }
 
 void RuntimeManager::submit_node(NodeInstance* node) {
+    const auto submission_start = time_us();
     const auto submission = dispatcher_->submit_execution(node);
+    const auto submission_us = time_us()-submission_start;
     if (submission.status == SubmitStatus::RESOURCE_BUSY) return;
     if (submission.status != SubmitStatus::ACCEPTED) {
         fail_job_submission(node, submission.status);
@@ -158,11 +160,16 @@ void RuntimeManager::submit_node(NodeInstance* node) {
     node->state.store(NodeState::DISPATCHED);
     node->trace.t_dispatch_us = node->trace.t_queue_enter_us = time_us();
     node->trace.request_id = submission.request_id;
+    node->trace.backend_name = submission.backend_name;
     in_flight_executions_.emplace(submission.request_id,
                                  InFlightExecution{node->job_id, node->node_id});
-    record_trace({"SUBMIT", node->tmpl->task_id, node->job_id, node->node_id,
+    RuntimeTraceRecord submitted{"SUBMIT", node->tmpl->task_id, node->job_id, node->node_id,
                   submission.request_id, node->tmpl->assigned_resource_id, time_us(),
-                  node->tmpl->wcet_us});
+                  node->tmpl->wcet_us};
+    if (node->execution_payload) submitted.tags = node->execution_payload->trace_tags;
+    submitted.tags["backend_name"] = submission.backend_name;
+    submitted.tags["submit_call_us"] = std::to_string(submission_us);
+    record_trace(std::move(submitted));
 }
 
 void RuntimeManager::fail_job_submission(NodeInstance* node, SubmitStatus status) {
@@ -322,6 +329,13 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
         completion.finish_monotonic_us = node.trace.t_finish_us;
         completion.actual_cpu_core = node.trace.actual_cpu_core;
         completion.driver_cpu_core = node.trace.driver_cpu_core;
+        if (node.execution_payload) completion.tags = node.execution_payload->trace_tags;
+        completion.tags["backend_name"] = node.trace.backend_name;
+        completion.tags["dependency_advance_source"] = "actual_execution_completion";
+        completion.tags["dag_advance_allowed"] = success && job.state.load() == JobState::ACTIVE ? "true" : "false";
+        completion.tags["function_id"] = std::to_string(node.tmpl->function_id);
+        completion.tags["rp_id"] = std::to_string(node.tmpl->assigned_region_id);
+        completion.tags["configuration_id"] = std::to_string(node.tmpl->configuration_id);
         record_trace(std::move(completion));
         const auto measured = node.tmpl->node_type == NodeType::CPU ? node.trace.processor_service_us : node.trace.total_node_us;
         if (node.tmpl->wcet_us > 0 && measured > node.tmpl->wcet_us)

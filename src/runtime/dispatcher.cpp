@@ -82,7 +82,7 @@ BackendSubmission Dispatcher::submit_execution(NodeInstance* node) {
         event.execution_result = std::move(result);
         manager->post_event(std::move(event));
     });
-    return {status, identity};
+    return {status, identity, backend->second->backend_name()};
 }
 
 void Dispatcher::shutdown() {

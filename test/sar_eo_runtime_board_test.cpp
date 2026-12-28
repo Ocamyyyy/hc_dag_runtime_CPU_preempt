@@ -25,6 +25,8 @@ struct Options {
     std::string timing{"config/applications/sar_eo.conf"};
     std::string profile, output, sar_data{"data/sar"}, eo_data{"data/eo"};
     CsaMapping sar_mapping{CsaMapping::M3};
+    SarDataMode sar_mode{SarDataMode::Normal};
+    std::string sar_references, sar_reference_root{"data"};
     std::string image_mapping{"cc"};
     std::string eo_model{"hard"};
     bool soft_image_fpga{false}, hard_image_option{false};
@@ -46,6 +48,12 @@ Options parse(int argc, char** argv) {
             else if (option == "--confirm-profile") result.profile = value;
             else if (option == "--output") result.output = value;
             else if (option == "--sar-data") result.sar_data = value;
+            else if (option == "--sar-reference-manifest") result.sar_references = value;
+            else if (option == "--sar-reference-root") result.sar_reference_root = value;
+            else if (option == "--sar-data-mode") {
+                if (value != "Normal" && value != "ReferenceReplay") throw std::invalid_argument("SAR mode must be Normal or ReferenceReplay");
+                result.sar_mode = value == "Normal" ? SarDataMode::Normal : SarDataMode::ReferenceReplay;
+            }
             else if (option == "--eo-data") result.eo_data = value;
             else if (option == "--eo-images") { result.image_mapping = value; result.hard_image_option = true; }
             else if (option == "--eo-model") result.eo_model = value;
@@ -133,7 +141,7 @@ int main(int argc, char** argv) {
         mapping.period_us = timings.at(eo_timing+"period_us");
         mapping.deadline_us = timings.at(eo_timing+"deadline_us");
         mapping.offset_us = timings.at(eo_timing+"offset_us");
-        auto sar_task = build_csa_task(options.sar_mapping, 0, topology.compute_cores[0], 30, timings.at("sar_deadline_us"));
+        auto sar_task = build_sar_task(options.sar_mapping, 0, topology.compute_cores[0], 30, timings.at("sar_deadline_us"));
         sar_task.period_us = timings.at("sar_period_us");
         sar_task.offset_us = timings.at("sar_offset_us");
         if (!sar_task.period_us || !sar_task.deadline_us || !mapping.period_us || !mapping.deadline_us)
@@ -158,6 +166,11 @@ int main(int argc, char** argv) {
             return 0;
         }
         if (eo && !eo_sdk_available()) throw std::runtime_error("hard EO device adapter is not built; configure HC_BUILD_EO_DEVICE=ON for AArch64");
+        std::cout << "SAR_DATA mode=" << (options.sar_mode == SarDataMode::Normal ? "Normal" : "ReferenceReplay")
+                  << " nodes=" << sar_task.nodes.size() << " edges=" << sar_task.edges.size()
+                  << " numerical_validation=NOT_PERFORMED reference_output_is_execution_result=false\n";
+        if (sar && options.sar_mode == SarDataMode::ReferenceReplay && options.sar_references.empty())
+            throw std::runtime_error("ReferenceReplay requires --sar-reference-manifest and matching data root");
         if (!options.run) return 0;
         const std::string expected_profile = eo ? "try9b-d-native" : "csa-static";
         if (options.profile != expected_profile || options.output.empty())
@@ -166,6 +179,13 @@ int main(int argc, char** argv) {
         const auto output = std::filesystem::absolute(options.output);
         const auto sar_data = std::filesystem::absolute(options.sar_data);
         const auto eo_data = std::filesystem::absolute(options.eo_data);
+        std::shared_ptr<SarReferenceData> references;
+        if (sar && !options.sar_references.empty()) {
+            references = SarReferenceData::load(std::filesystem::absolute(options.sar_references).string(),
+                std::filesystem::absolute(options.sar_reference_root).string());
+            std::cout << "REFERENCE_PRELOAD us=" << references->preload_us << " bytes=" << references->loaded_bytes
+                      << " storage=sealed_memfd pinned=false boundary=before_job_release\n";
+        }
         auto registry = std::make_shared<ExecutionRegistry>();
         if (!register_csa_cpu_functions(*registry, 0, topology.compute_cores[0]) ||
             !register_csa_cpu_resource(*registry, 1, topology.compute_cores[1])) throw std::runtime_error("CPU registry failed");
@@ -180,7 +200,8 @@ int main(int argc, char** argv) {
         sar_release.job_id = "sar-image-1"; eo_release.job_id = "eo-image-1";
         sar_release.task_template = std::make_shared<TaskTemplate>(sar_task);
         eo_release.task_template = std::make_shared<TaskTemplate>(eo_task);
-        if (sar) sar_release.node_payloads = bind_csa_payloads(sar_data.string(), (output / "sar").string(), options.sar_mapping == CsaMapping::M3);
+        if (sar) sar_release.node_payloads = bind_sar_payloads(sar_data.string(), (output / "sar").string(),
+            false, options.sar_mode, references);
         if (eo) eo_release.node_payloads = bind_eo_payloads(options.image_index);
         const auto preflight = [&](const RuntimeEvent& event) {
             for (const auto& node : event.task_template->nodes) {
@@ -243,7 +264,9 @@ int main(int argc, char** argv) {
         std::set<std::string> remaining;
         if (sar) remaining.insert(sar_release.job_id);
         if (eo) remaining.insert(eo_release.job_id);
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(35);
+        const auto window = std::max(sar ? sar_task.offset_us+sar_task.deadline_us : int64_t{0},
+                                     eo ? eo_task.offset_us+eo_task.deadline_us : int64_t{0});
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(window) + std::chrono::seconds(5);
         while (!remaining.empty() && !interrupted && std::chrono::steady_clock::now() < deadline) {
             for (auto iterator = remaining.begin(); iterator != remaining.end();) {
                 if (manager.get_job_outcome(*iterator)) iterator = remaining.erase(iterator);
@@ -252,6 +275,9 @@ int main(int argc, char** argv) {
             if (!remaining.empty()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
         manager.stop();
+        std::ofstream runtime_trace(output/"runtime-trace.jsonl");
+        manager.write_trace(runtime_trace);
+        if (!runtime_trace) throw std::runtime_error("runtime trace write failed");
         bool success = !interrupted && remaining.empty();
         for (const auto& id : {sar_release.job_id, eo_release.job_id}) {
             const auto outcome = manager.get_job_outcome(id);
@@ -280,6 +306,7 @@ int main(int argc, char** argv) {
             }
         }
         std::cout << "EXPERIMENT TIMING boundary=owned_node_envelopes_not_pure_IP clock=steady_clock\n";
+        if (sar) std::cout << "SAR_NUMERICAL_ACCEPTANCE=NOT_PERFORMED ReferenceReplay_is_not_end_to_end_image_validation\n";
         return success ? 0 : interrupted ? 130 : 1;
     } catch (const std::exception& error) {
         std::cerr << "FAIL: " << error.what() << '\n';

@@ -135,6 +135,7 @@ struct TaskTemplate {
 // Trace 数据结构（节点级时间戳记录）
 // ============================================================
 struct NodeTrace {
+    std::string backend_name;
     int64_t processor_service_us{-1};
     int driver_cpu_core{-1};
     uint64_t request_id{0};
