@@ -16,6 +16,7 @@ struct RuntimeCpuTopology {
     int control_core{-1};
     std::array<int, 2> compute_cores{{-1, -1}};
     int device_core{-1};
+    int housekeeping_core{-1};
     static RuntimeCpuTopology load(const std::string& path);
     void validate() const;
 };

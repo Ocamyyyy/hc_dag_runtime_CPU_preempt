@@ -109,6 +109,7 @@ struct NodeTemplate {
 
     std::vector<std::string>  predecessors;   // 前驱节点 ID 列表
     std::vector<std::string>  successors;     // 后继节点 ID 列表
+    int64_t conservative_reconfiguration_us{0};
 };
 
 // ============================================================
@@ -134,6 +135,7 @@ struct TaskTemplate {
 // Trace 数据结构（节点级时间戳记录）
 // ============================================================
 struct NodeTrace {
+    int64_t processor_service_us{-1};
     int driver_cpu_core{-1};
     uint64_t request_id{0};
     int resource_id{-1};

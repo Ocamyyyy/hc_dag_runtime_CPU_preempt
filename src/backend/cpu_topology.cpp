@@ -47,9 +47,10 @@ RuntimeCpuTopology RuntimeCpuTopology::load(const std::string& path) {
         if (consumed != text.size() || !values.emplace(key, core).second)
             throw std::runtime_error("invalid/duplicate topology field");
     }
-    if (values.size() != 4) throw std::runtime_error("topology requires exactly four fields");
+    if (values.size() != 4 && values.size() != 5) throw std::runtime_error("topology requires four fields plus optional housekeeping_core");
     RuntimeCpuTopology result{values.at("control_core"),
         {{values.at("compute_core_0"), values.at("compute_core_1")}}, values.at("device_core")};
+    if (values.size() == 5) result.housekeeping_core = values.at("housekeeping_core");
     result.validate();
     return result;
 }
@@ -64,4 +65,8 @@ void RuntimeCpuTopology::validate() const {
             throw std::runtime_error("configured CPU core is unavailable: " + std::to_string(core));
     if (device_core == compute_cores[0] || device_core == compute_cores[1])
         throw std::runtime_error("device worker must not share a compute core");
+    if (housekeeping_core >= 0 && (housekeeping_core == control_core ||
+        housekeeping_core == compute_cores[0] || housekeeping_core == compute_cores[1] ||
+        housekeeping_core == device_core || std::find(allowed.begin(),allowed.end(),housekeeping_core) == allowed.end()))
+        throw std::runtime_error("housekeeping core must be separate and available; IRQ affinity is not configured here");
 }

@@ -1,0 +1,70 @@
+#pragma once
+#include "model/task_model.h"
+#include <map>
+#include <optional>
+#include <set>
+#include <tuple>
+
+namespace chapter4 {
+using Tick = int64_t;
+using JobKey = std::pair<int, int64_t>;
+using PathKey = std::tuple<int, Tick, int>;
+
+struct Node {
+    int id{-1};
+    std::string external_id;
+    NodeType type{NodeType::UNKNOWN};
+    int resource{-1};
+    Tick execution{0};
+    Tick reconfiguration{0};
+    std::optional<Tick> minimum_execution;
+    std::optional<Tick> minimum_reconfiguration;
+    std::string rm;
+    std::vector<int> predecessors;
+    Tick minimum_occupancy() const;
+};
+
+struct Task {
+    int id{-1};
+    std::string name;
+    bool hard{false};
+    Tick period{0};
+    std::optional<Tick> deadline;
+    Tick offset{0};
+    int priority{-1};
+    std::map<int, Node> nodes;
+    std::vector<int> order;
+    std::map<int, std::vector<int>> paths;
+    std::map<int, Tick> est;
+    std::map<int, Tick> lst;
+    std::map<int, double> initial_slack;
+    void analyze();
+};
+
+struct Contract {
+    std::string parameter_version;
+    std::string input_sha256;
+    std::string source_sha256;
+    std::string deployment_status;
+    Tick tick_ns{0};
+    std::vector<int> cpus;
+    std::vector<int> rps;
+    std::vector<int> npus;
+    int rec{-1};
+    std::map<int, std::string> initial_rm;
+    std::map<int, Task> tasks;
+    static Contract load(const std::string& path, const std::string& expected_sha256);
+};
+
+struct ExecutionBinding {
+    int function_id{-1};
+    int physical_cpu{-1};
+    int selected_cpu_resource{-1};
+    int rp_id{-1};
+    int configuration_id{-1};
+};
+TaskTemplate instantiate_template(const Contract& contract, int task_id,
+    const std::map<std::string,ExecutionBinding>& bindings);
+
+Tick checked_add(Tick left, Tick right);
+}

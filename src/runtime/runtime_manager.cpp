@@ -41,6 +41,14 @@ void RuntimeManager::post_event(RuntimeEvent event) {
     }
     {
         std::lock_guard<std::mutex> lock(eq_mutex_);
+        if (event.type == EventType::JOB_RELEASE && event.job_id.empty()) {
+            if (!event.task_template || event.task_template->task_id.empty()) return;
+            auto& sequence = periodic_sequences_[event.task_template->task_id];
+            do { event.job_id = event.task_template->task_id + "_job" + std::to_string(++sequence); }
+            while (seen_release_ids_.count(event.job_id));
+        }
+        if (event.type == EventType::JOB_RELEASE &&
+            (event.job_id.empty() || !seen_release_ids_.insert(event.job_id).second)) return;
         eq_.push(std::move(event));
     }
     eq_cv_.notify_one();
@@ -101,20 +109,8 @@ void RuntimeManager::event_loop() {
         if (event) {
             if (event->type == EventType::SHUTDOWN) {
                 std::lock_guard<std::mutex> lock(jobs_mutex_);
-                for (const auto& deferred : deferred_releases_) {
-                    auto job = std::make_unique<JobInstance>(deferred.job_id,deferred.task_template.get(),
-                        std::max<int64_t>(0,deferred.timestamp_us-start_time_us_),deferred.task_template->deadline_us);
-                    job->state.store(JobState::FAILED);
-                    for (auto& node : job->node_instances) {
-                        node.second.trace.final_state = NodeState::FAILED;
-                        node.second.trace.error_code = static_cast<int>(ExecutionError::CANCELLED);
-                        node.second.trace.error_message = "runtime stopped while waiting for a Job context";
-                        node.second.trace.t_finish_us = time_us();
-                    }
-                    save_job_outcome(*job,JobState::FAILED);
-                }
-                deferred_releases_.clear();
-                deferred_release_ids_.clear();
+                waiting_contexts_.clear();
+                admitted_jobs_.clear();
                 for (auto& entry : active_jobs_) {
                     auto& job = *entry.second;
                     if (job.state.load() != JobState::ACTIVE) continue;
@@ -133,20 +129,13 @@ void RuntimeManager::event_loop() {
                 }
                 return;
             }
-            if (event->type == EventType::JOB_RELEASE && running_) handle_job_release(*event);
+            if (event->type == EventType::JOB_RELEASE) handle_job_release(*event);
             if (event->type == EventType::NODE_COMPLETE) handle_node_complete(*event);
             if (event->type == EventType::RESOURCE_IDLE) handle_resource_idle(*event);
         }
         if (running_) try_dispatch();
         retire_terminal_jobs();
-        if (running_ && !deferred_releases_.empty()) {
-            auto releases = std::move(deferred_releases_);
-            deferred_releases_.clear();
-            for (const auto& release : releases) {
-                deferred_release_ids_.erase(release.job_id);
-                handle_job_release(release);
-            }
-        }
+        if (running_) admit_waiting_contexts();
     }
 }
 
@@ -171,6 +160,9 @@ void RuntimeManager::submit_node(NodeInstance* node) {
     node->trace.request_id = submission.request_id;
     in_flight_executions_.emplace(submission.request_id,
                                  InFlightExecution{node->job_id, node->node_id});
+    record_trace({"SUBMIT", node->tmpl->task_id, node->job_id, node->node_id,
+                  submission.request_id, node->tmpl->assigned_resource_id, time_us(),
+                  node->tmpl->wcet_us});
 }
 
 void RuntimeManager::fail_job_submission(NodeInstance* node, SubmitStatus status) {
@@ -183,6 +175,9 @@ void RuntimeManager::fail_job_submission(NodeInstance* node, SubmitStatus status
         ? static_cast<int>(ExecutionError::DEADLINE_EXPIRED)
         : static_cast<int>(status);
     job.state.store(JobState::FAILED);
+    record_trace({"FAIL", job.task_id, node->job_id, node->node_id, node->trace.request_id,
+                  node->tmpl->assigned_resource_id, time_us(), node->tmpl->wcet_us, 0, -1,
+                  node->trace.error_code, "submission rejected"});
     save_job_outcome(job, JobState::FAILED);
     std::cerr << "[RTMgr] submission failed node=" << node->node_id
               << " status=" << static_cast<int>(status) << '\n';
@@ -195,35 +190,37 @@ void RuntimeManager::save_job_outcome(const JobInstance& job, JobState state) {
     outcome.completed_nodes = job.completed_nodes.load();
     outcome.total_nodes = job.total_nodes;
     outcome.release_monotonic_us = start_time_us_ + job.release_time_us;
-    outcome.deadline_monotonic_us = start_time_us_ + job.absolute_deadline_us;
+    outcome.deadline_monotonic_us = job.tmpl->deadline_us > 0 ? start_time_us_ + job.absolute_deadline_us : 0;
     for (const auto& entry : job.node_instances) {
         outcome.node_traces.emplace(entry.first, entry.second.trace);
         outcome.finish_monotonic_us = std::max(outcome.finish_monotonic_us, entry.second.trace.t_finish_us);
         if (entry.second.state.load() == NodeState::DISPATCHED) ++outcome.unsettled_nodes;
     }
+    const auto previous = job_outcomes_.find(job.job_id);
+    if (previous == job_outcomes_.end())
+        record_trace({state == JobState::COMPLETED ? "JOB_COMPLETE" : "JOB_FAIL",
+                      job.task_id, job.job_id, {}, 0, -1, time_us()});
+    else if (previous->second.unsettled_nodes && !outcome.unsettled_nodes)
+        record_trace({"JOB_SETTLED", job.task_id, job.job_id, {}, 0, -1, time_us()});
     job_outcomes_[job.job_id] = std::move(outcome);
 }
 
 void RuntimeManager::handle_job_release(const RuntimeEvent& event) {
     if ((!event.task_tmpl && !event.task_template) || !scheduler_ || !dispatcher_) return;
     std::vector<NodeInstance*> ready;
+    bool admitted = true;
     {
         std::lock_guard<std::mutex> lock(jobs_mutex_);
-        if (active_jobs_.count(event.job_id) || job_outcomes_.count(event.job_id) ||
-            deferred_release_ids_.count(event.job_id)) return;
+        if (active_jobs_.count(event.job_id) || job_outcomes_.count(event.job_id)) return;
         std::shared_ptr<const TaskTemplate> prototype = event.task_template
             ? event.task_template : std::make_shared<TaskTemplate>(*event.task_tmpl);
         if (prototype->max_active_jobs) {
             unsigned owners = 0;
             for (const auto& entry : active_jobs_)
-                if (entry.second->task_id == prototype->task_id) ++owners;
+                if (entry.second->task_id == prototype->task_id && admitted_jobs_.count(entry.first)) ++owners;
             if (owners >= prototype->max_active_jobs) {
-                auto deferred = event;
-                deferred.task_template = prototype;
-                deferred.task_tmpl = nullptr;
-                deferred_releases_.push_back(std::move(deferred));
-                deferred_release_ids_.insert(event.job_id);
-                return;
+                waiting_contexts_.push_back(event.job_id);
+                admitted = false;
             }
         }
         templates_[event.job_id] = prototype;
@@ -235,13 +232,33 @@ void RuntimeManager::handle_job_release(const RuntimeEvent& event) {
             auto payload = event.node_payloads.find(entry.first);
             entry.second.execution_payload = payload == event.node_payloads.end()
                 ? event.execution_payload : payload->second;
-            entry.second.deadline_monotonic_us = start_time_us_ + job->absolute_deadline_us;
+            entry.second.deadline_monotonic_us = prototype->deadline_us > 0 ? start_time_us_ + job->absolute_deadline_us : 0;
         }
         active_jobs_[event.job_id] = std::move(job);
+        if (admitted) admitted_jobs_.insert(event.job_id);
+        ++jobs_released_;
+        record_trace({"JOB_RELEASE", prototype->task_id, event.job_id, {}, 0, -1, event.timestamp_us});
+        if (!admitted) record_trace({"CONTEXT_WAIT", prototype->task_id, event.job_id, {}, 0, -1, time_us()});
+        if (!event.release_error.empty()) {
+            auto& failed = *active_jobs_.at(event.job_id);
+            failed.state.store(JobState::FAILED);
+            for (auto& entry : failed.node_instances) {
+                entry.second.state.store(NodeState::FAILED);
+                entry.second.trace.final_state = NodeState::FAILED;
+                entry.second.trace.error_code = static_cast<int>(ExecutionError::INVALID_PAYLOAD);
+                entry.second.trace.error_message = event.release_error;
+                entry.second.trace.t_finish_us = time_us();
+            }
+            save_job_outcome(failed, JobState::FAILED);
+            admitted = false;
+        }
     }
     for (auto* node : ready) {
+        if (node->state.load() != NodeState::READY) continue;
         node->trace.t_ready_us = time_us();
-        enqueue_node(node);
+        record_trace({"NODE_READY", node->tmpl->task_id, node->job_id, node->node_id,
+                      0, node->tmpl->assigned_resource_id, node->trace.t_ready_us});
+        if (admitted) enqueue_node(node);
     }
 }
 
@@ -274,6 +291,7 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
             node.trace.completed_frames = result.completed_frames;
             node.trace.buffers_quarantined = result.buffers_quarantined;
             node.trace.driver_cpu_core = result.driver_cpu_core;
+            node.trace.processor_service_us = result.processor_service_us;
             node.trace.actual_cpu_core = node.tmpl->node_type == NodeType::CPU
                 ? result.actual_target.cpu_core : -1;
             node.trace.t_finish_us = result.end_time_us;
@@ -296,6 +314,20 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
         }
         node.state.store(success ? NodeState::COMPLETED : NodeState::FAILED);
         node.trace.final_state = node.state.load();
+        RuntimeTraceRecord completion{success ? "NODE_COMPLETE" : "FAIL", job.task_id, node.job_id, node.node_id,
+                      node.trace.request_id, node.tmpl->assigned_resource_id, time_us(), node.tmpl->wcet_us,
+                      node.trace.total_node_us, node.trace.processor_service_us, node.trace.error_code,
+                      node.trace.error_message};
+        completion.start_monotonic_us = node.tmpl->node_type == NodeType::CPU ? node.trace.t_pre_start_us : node.trace.t_accel_start_us;
+        completion.finish_monotonic_us = node.trace.t_finish_us;
+        completion.actual_cpu_core = node.trace.actual_cpu_core;
+        completion.driver_cpu_core = node.trace.driver_cpu_core;
+        record_trace(std::move(completion));
+        const auto measured = node.tmpl->node_type == NodeType::CPU ? node.trace.processor_service_us : node.trace.total_node_us;
+        if (node.tmpl->wcet_us > 0 && measured > node.tmpl->wcet_us)
+            record_trace({"BUDGET_OVERRUN_OBSERVED", job.task_id, node.job_id, node.node_id,
+                          node.trace.request_id, node.tmpl->assigned_resource_id, time_us(), node.tmpl->wcet_us,
+                          measured, node.trace.processor_service_us, 0, "observed only; BaselineScheduler is not Hard-Safe"});
         if (job.state.load() != JobState::ACTIVE) {
             save_job_outcome(job, job.state.load());
             return;
@@ -311,7 +343,11 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
             save_job_outcome(job, JobState::COMPLETED);
         }
     }
-    for (auto* node : ready) enqueue_node(node);
+    for (auto* node : ready) {
+        record_trace({"NODE_READY", node->tmpl->task_id, node->job_id, node->node_id,
+                      0, node->tmpl->assigned_resource_id, node->trace.t_ready_us});
+        enqueue_node(node);
+    }
 }
 
 void RuntimeManager::handle_resource_idle(const RuntimeEvent&) { try_dispatch(); }
@@ -327,8 +363,30 @@ void RuntimeManager::retire_terminal_jobs() {
         pending_backend_.erase(std::remove_if(pending_backend_.begin(), pending_backend_.end(),
             [&](auto* node) { return node->job_id == job.job_id; }), pending_backend_.end());
         templates_.erase(job.job_id);
+        admitted_jobs_.erase(job.job_id);
+        waiting_contexts_.erase(std::remove(waiting_contexts_.begin(), waiting_contexts_.end(), job.job_id), waiting_contexts_.end());
         iterator = active_jobs_.erase(iterator);
     }
+}
+
+void RuntimeManager::admit_waiting_contexts() {
+    std::vector<NodeInstance*> ready;
+    {
+        std::lock_guard<std::mutex> lock(jobs_mutex_);
+        for (auto iterator = waiting_contexts_.begin(); iterator != waiting_contexts_.end();) {
+            auto& job = *active_jobs_.at(*iterator);
+            unsigned owners = 0;
+            for (const auto& entry : active_jobs_)
+                if (entry.second->task_id == job.task_id && admitted_jobs_.count(entry.first)) ++owners;
+            if (job.tmpl->max_active_jobs && owners >= job.tmpl->max_active_jobs) { ++iterator; continue; }
+            admitted_jobs_.insert(job.job_id);
+            record_trace({"CONTEXT_ADMIT", job.task_id, job.job_id, {}, 0, -1, time_us()});
+            for (auto& node : job.node_instances)
+                if (node.second.state.load() == NodeState::READY) ready.push_back(&node.second);
+            iterator = waiting_contexts_.erase(iterator);
+        }
+    }
+    for (auto* node : ready) enqueue_node(node);
 }
 
 void RuntimeManager::try_dispatch() {
@@ -378,19 +436,74 @@ void RuntimeManager::try_dispatch() {
     }
 }
 
-ReleaseTimer::ReleaseTimer(RuntimeManager* manager, const TaskTemplate* task, int periods)
-    : mgr_(manager), tmpl_(task), num_periods_(periods) {}
-void ReleaseTimer::start() { running_ = true; thread_ = std::thread([this] { run(); }); }
-void ReleaseTimer::stop() { running_ = false; if (thread_.joinable()) thread_.join(); }
+ReleaseTimer::ReleaseTimer(RuntimeManager* manager, const TaskTemplate* task, int periods,
+                           PayloadFactory factory)
+    : mgr_(manager), tmpl_(nullptr), payload_factory_(std::move(factory)), num_periods_(periods) {
+    if (!manager || !task || task->period_us <= 0 || task->offset_us < 0 || periods < 0)
+        throw std::invalid_argument("invalid periodic release configuration");
+    owned_template_ = std::make_shared<TaskTemplate>(*task);
+    tmpl_ = owned_template_.get();
+}
+ReleaseTimer::~ReleaseTimer() { stop(); }
+void ReleaseTimer::start() {
+    if (running_.exchange(true)) return;
+    if (thread_.joinable()) thread_.join();
+    std::unique_lock<std::mutex> lock(wait_mutex_);
+    startup_ready_ = false;
+    thread_ = std::thread([this] { run(); });
+    wait_condition_.wait(lock,[this] { return startup_ready_; });
+    if (release_binding_.error) {
+        running_ = false;
+        lock.unlock();
+        thread_.join();
+        throw std::runtime_error("periodic release control affinity failed");
+    }
+}
+void ReleaseTimer::stop() {
+    if (thread_.joinable() && thread_.get_id() == std::this_thread::get_id())
+        throw std::logic_error("ReleaseTimer cannot join its release thread");
+    {
+        std::lock_guard<std::mutex> lock(wait_mutex_);
+        running_ = false;
+    }
+    wait_condition_.notify_all();
+    if (thread_.joinable()) thread_.join();
+}
 void ReleaseTimer::run() {
-    const auto origin = std::chrono::steady_clock::now() + std::chrono::microseconds(tmpl_->offset_us);
+    const auto binding = bind_current_thread(mgr_->control_binding().target);
+    {
+        std::lock_guard<std::mutex> lock(wait_mutex_);
+        release_binding_ = binding;
+        startup_ready_ = true;
+    }
+    wait_condition_.notify_all();
+    std::cout << "[ReleaseTimer] target_core=" << binding.target << " actual_core=" << binding.actual
+              << " affinity_error=" << binding.error << '\n';
+    if (binding.error) return;
+    const auto origin = std::chrono::steady_clock::time_point(
+        std::chrono::microseconds(mgr_->release_epoch_us() + tmpl_->offset_us));
     for (int index = 0; running_ && index < num_periods_; ++index) {
-        std::this_thread::sleep_until(origin + std::chrono::microseconds(index * tmpl_->period_us));
-        if (!running_) break;
+        const auto release = origin + std::chrono::microseconds(index * tmpl_->period_us);
+        {
+            std::unique_lock<std::mutex> lock(wait_mutex_);
+            if (wait_condition_.wait_until(lock, release, [this] { return !running_; })) break;
+        }
         RuntimeEvent event;
+        if (payload_factory_) {
+            try { event = payload_factory_(static_cast<uint64_t>(index + 1)); }
+            catch (const std::exception& error) {
+                std::cerr << "[ReleaseTimer] payload factory failed task=" << tmpl_->task_id << " error=" << error.what() << '\n';
+                event.release_error = error.what();
+            } catch (...) {
+                std::cerr << "[ReleaseTimer] payload factory failed task=" << tmpl_->task_id << '\n';
+                event.release_error = "payload factory threw an unknown exception";
+            }
+        }
         event.type = EventType::JOB_RELEASE;
-        event.job_id = tmpl_->task_id + "_job" + std::to_string(++counter_);
-        event.task_tmpl = tmpl_;
+        event.job_id.clear();
+        event.task_template = owned_template_;
+        event.task_tmpl = nullptr;
+        event.timestamp_us = std::chrono::duration_cast<std::chrono::microseconds>(release.time_since_epoch()).count();
         mgr_->post_event(std::move(event));
     }
 }

@@ -1,0 +1,221 @@
+{
+  "version": "dagtest-rt-v1-pilot-20261227-r1",
+  "task": "soft_eo",
+  "entries": [
+    {
+      "node_id": "E0_PREPARE",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "soft_eo:E0_PREPARE:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "E0_PREPARE",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "soft_eo:E0_PREPARE:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "E1_IMAGEMake",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "soft_eo:E1_IMAGEMake:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "E1_IMAGEMake",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "soft_eo:E1_IMAGEMake:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "E1_IMAGEMake",
+      "resource": "RP1",
+      "physical_resource": "RP1",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "soft_eo:E1_IMAGEMake:RP1",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "E2_NPU",
+      "resource": "NPU",
+      "physical_resource": "NPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "soft_eo:E2_NPU:NPU",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "E3_DECODE",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "soft_eo:E3_DECODE:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "E3_DECODE",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "soft_eo:E3_DECODE:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "E4_NMS",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "soft_eo:E4_NMS:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "E4_NMS",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "soft_eo:E4_NMS:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "E4_NMS",
+      "resource": "RP0",
+      "physical_resource": "RP0",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "soft_eo:E4_NMS:RP0",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "E5_RESULT",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "soft_eo:E5_RESULT:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "E5_RESULT",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "soft_eo:E5_RESULT:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    }
+  ],
+  "source_version": "dagtest-rt-v1"
+}

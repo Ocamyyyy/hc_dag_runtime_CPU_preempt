@@ -1,0 +1,416 @@
+{
+  "version": "dagtest-rt-v1-pilot-20261227-r1",
+  "application": "hard_eo",
+  "source": "rtcal/src/hard_main.cpp",
+  "binary": "rtcal_hard_eo",
+  "resource_core_map": {
+    "CPU0": 0,
+    "CPU1": 1,
+    "CONTROL2": 2
+  },
+  "entries": [
+    {
+      "node_id": "Prepare",
+      "resource": "CPU0",
+      "implementation": "Hard::prepare",
+      "input": {
+        "max_width": 4096,
+        "max_height": 2160,
+        "max_encoded_bytes": 33554432,
+        "formats": [
+          "baseline JPEG",
+          "progressive JPEG",
+          "PNG 8bit RGB/BGR"
+        ],
+        "preloaded_encoded": true
+      },
+      "output": {
+        "shape": [
+          640,
+          640,
+          3
+        ],
+        "bytes": 1228800
+      },
+      "parameter_key": "hard_eo:Prepare:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "Prepare",
+      "resource": "CPU1",
+      "implementation": "Hard::prepare",
+      "input": {
+        "max_width": 4096,
+        "max_height": 2160,
+        "max_encoded_bytes": 33554432,
+        "formats": [
+          "baseline JPEG",
+          "progressive JPEG",
+          "PNG 8bit RGB/BGR"
+        ],
+        "preloaded_encoded": true
+      },
+      "output": {
+        "shape": [
+          640,
+          640,
+          3
+        ],
+        "bytes": 1228800
+      },
+      "parameter_key": "hard_eo:Prepare:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "ImageMake_0",
+      "resource": "CPU0",
+      "implementation": "Hard::image_cpu(0)",
+      "input": {
+        "bytes": 614400,
+        "shape": [
+          320,
+          640,
+          3
+        ]
+      },
+      "output": {
+        "bytes": 819200,
+        "layout": "NCHWc4 int8"
+      },
+      "parameter_key": "hard_eo:ImageMake_0:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "ImageMake_0",
+      "resource": "CPU1",
+      "implementation": "Hard::image_cpu(0)",
+      "input": {
+        "bytes": 614400,
+        "shape": [
+          320,
+          640,
+          3
+        ]
+      },
+      "output": {
+        "bytes": 819200,
+        "layout": "NCHWc4 int8"
+      },
+      "parameter_key": "hard_eo:ImageMake_0:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "ImageMake_0",
+      "resource": "RP1",
+      "implementation": "Hard::image_fpga(0)",
+      "input": {
+        "bytes": 614400,
+        "shape": [
+          320,
+          640,
+          3
+        ]
+      },
+      "output": {
+        "bytes": 819200,
+        "layout": "NCHWc4 int8"
+      },
+      "parameter_key": "hard_eo:ImageMake_0:RP1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "ImageMake_1",
+      "resource": "CPU0",
+      "implementation": "Hard::image_cpu(1)",
+      "input": {
+        "bytes": 614400,
+        "shape": [
+          320,
+          640,
+          3
+        ]
+      },
+      "output": {
+        "bytes": 819200,
+        "layout": "NCHWc4 int8"
+      },
+      "parameter_key": "hard_eo:ImageMake_1:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "ImageMake_1",
+      "resource": "CPU1",
+      "implementation": "Hard::image_cpu(1)",
+      "input": {
+        "bytes": 614400,
+        "shape": [
+          320,
+          640,
+          3
+        ]
+      },
+      "output": {
+        "bytes": 819200,
+        "layout": "NCHWc4 int8"
+      },
+      "parameter_key": "hard_eo:ImageMake_1:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "ImageMake_1",
+      "resource": "RP1",
+      "implementation": "Hard::image_fpga(1)",
+      "input": {
+        "bytes": 614400,
+        "shape": [
+          320,
+          640,
+          3
+        ]
+      },
+      "output": {
+        "bytes": 819200,
+        "layout": "NCHWc4 int8"
+      },
+      "parameter_key": "hard_eo:ImageMake_1:RP1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "Join",
+      "resource": "CPU0",
+      "implementation": "Hard::join",
+      "input": {
+        "blocks": 2,
+        "block_bytes": 819200
+      },
+      "output": {
+        "bytes": 1638400,
+        "layout": "NCHWc4 int8"
+      },
+      "parameter_key": "hard_eo:Join:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "Join",
+      "resource": "CPU1",
+      "implementation": "Hard::join",
+      "input": {
+        "blocks": 2,
+        "block_bytes": 819200
+      },
+      "output": {
+        "bytes": 1638400,
+        "layout": "NCHWc4 int8"
+      },
+      "parameter_key": "hard_eo:Join:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "InputUpload",
+      "resource": "NPU",
+      "implementation": "Hard::upload",
+      "input": {
+        "bytes": 1638400,
+        "location": "PS"
+      },
+      "output": {
+        "bytes": 1638400,
+        "location": "SDK-owned PLDDR INPUT"
+      },
+      "parameter_key": "hard_eo:InputUpload:NPU",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "NPU",
+      "resource": "NPU",
+      "implementation": "Hard::run",
+      "input": {
+        "shape": [
+          1,
+          640,
+          640,
+          3
+        ],
+        "input_in_PLDDR": true
+      },
+      "output": {
+        "head_bytes": [
+          204800,
+          51200,
+          12800
+        ],
+        "layout": "NCHWc32 int8"
+      },
+      "parameter_key": "hard_eo:NPU:NPU",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "Decode",
+      "resource": "CPU0",
+      "implementation": "Hard::decode",
+      "input": {
+        "head_bytes": 268800,
+        "scales": "frozen new model metadata"
+      },
+      "output": {
+        "max_candidates": 25200,
+        "classes": 1,
+        "coordinate": "original image floating xyxy"
+      },
+      "parameter_key": "hard_eo:Decode:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "Decode",
+      "resource": "CPU1",
+      "implementation": "Hard::decode",
+      "input": {
+        "head_bytes": 268800,
+        "scales": "frozen new model metadata"
+      },
+      "output": {
+        "max_candidates": 25200,
+        "classes": 1,
+        "coordinate": "original image floating xyxy"
+      },
+      "parameter_key": "hard_eo:Decode:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "NMS",
+      "resource": "CPU0",
+      "implementation": "Hard::cpu_nms",
+      "input": {
+        "cpu_max_candidates": 25200,
+        "RP0_max_candidates": 8192,
+        "admission": "FPGA rejects n>8192; no truncation; CPU-only overflow class measured separately"
+      },
+      "output": {
+        "max_kept": 25200,
+        "layout": "resident detections; no rendering or JSON IO"
+      },
+      "parameter_key": "hard_eo:NMS:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "NMS",
+      "resource": "CPU1",
+      "implementation": "Hard::cpu_nms",
+      "input": {
+        "cpu_max_candidates": 25200,
+        "RP0_max_candidates": 8192,
+        "admission": "FPGA rejects n>8192; no truncation; CPU-only overflow class measured separately"
+      },
+      "output": {
+        "max_kept": 25200,
+        "layout": "resident detections; no rendering or JSON IO"
+      },
+      "parameter_key": "hard_eo:NMS:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "NMS",
+      "resource": "RP0",
+      "implementation": "Hard::fpga_nms",
+      "input": {
+        "cpu_max_candidates": 25200,
+        "RP0_max_candidates": 8192,
+        "admission": "FPGA rejects n>8192; no truncation; CPU-only overflow class measured separately"
+      },
+      "output": {
+        "max_kept": 25200,
+        "layout": "resident detections; no rendering or JSON IO"
+      },
+      "parameter_key": "hard_eo:NMS:RP0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    }
+  ],
+  "public_binary_entry": "python3 board/rtcal/run.py --app hard_eo --node <node_id> --resource <resource> --warmup 1 --repeat 3 ... --execute",
+  "public_runtime_C_ABI_exported": false,
+  "CLI_is_calibration_not_a_scheduler": true
+}

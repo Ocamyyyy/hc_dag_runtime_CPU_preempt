@@ -301,7 +301,8 @@ int main(int argc,char** argv) {
         check(argc==2,"source asset directory argument");
         const auto cores=available_cpu_cores();
         check(cores.size()>=3,"three CPU cores are required; no silent fallback");
-        RuntimeCpuTopology topology{cores[0],{{cores[1],cores[2]}},cores[0]};
+        RuntimeCpuTopology topology{cores[2],{{cores[0],cores[1]}},cores[2]};
+        if (cores.size() >= 4) topology.housekeeping_core = cores[3];
         topology.validate();
         auto invalid=topology;invalid.compute_cores[1]=invalid.control_core;
         bool refused=false;try { invalid.validate(); } catch(...) { refused=true; }

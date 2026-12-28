@@ -2,6 +2,12 @@
 
 本仓库实现异构 DAG 的任务模型、调度与运行时执行、CPU/FPGA/NPU Backend，以及面向具体星载应用的设备适配。保留单帧 FFT，区分 SAR CSA（30 节点/32 边）、硬实时 EO 640×640（7 节点/7 边）和软实时 EO 640×352（5 节点/4 边）。硬 EO 已接节点执行适配；软 EO 目前接入真实 CPU ImageMake/Decode/NMS，完整 FPGA/NPU Session 尚未接入，明确拒绝运行而非套用硬 EO。当前二进制均未板端验收。
 
+正式调度移植第一里程碑见 `docs/stage7_progress.md`：已导入新合同 SAR **31/36**、
+Hard EO **8/8**、Soft EO **6/5**，新增与固定交接SHA差分的C++预测/统一准入/效用内核，
+以及通用释放与JSONL记录。**尚未替换实际BaselineScheduler分派，也未完成新三任务真实
+Backend闭环**；不能将上一段历史板端入口视为新合同实现。`chapter4_runtime_inspect`仅
+做只读合同/模型检查，拒绝`--run`；SlackReclaim仅影子候选，不提供回收后的硬实时保证。
+
 ## 工程分层
 
 - `config/applications/`：静态任务图原型和应用注册表；真实星载应用统一从这里选择配置。
@@ -28,7 +34,10 @@ flowchart TB
 
     subgraph SCHEDULING["Scheduling Layer"]
         SCH["BaselineScheduler<br/>现有优先级 / 就绪队列"]
+        FORMAL["FormalScheduler C++内核<br/>Hard预测 / 统一路径账本 / Soft效用<br/>尚未连接正式在线分派"]
     end
+    NEWCFG["config/scheduling/chapter4<br/>正式31/36 · 8/8 · 6/5<br/>pin SHA / RTA / 固定映射"] --> FORMAL
+    FORMAL -. "下一里程碑；非当前实际分派" .-> RM
     subgraph RUNTIME["Runtime Layer"]
         RM["RuntimeManager · 控制核<br/>依赖推进 / 身份校验 / Busy / Job context admission"]
         DISP["Dispatcher · 控制核<br/>固定映射 CPU/FPGA/NPU 路由"]

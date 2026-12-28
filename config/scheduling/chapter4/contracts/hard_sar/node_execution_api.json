@@ -1,0 +1,2274 @@
+{
+  "version": "dagtest-rt-v1-pilot-20261227-r1",
+  "application": "hard_sar",
+  "source": "rtcal/src/sar_main.cpp",
+  "binary": "rtcal_sar",
+  "resource_core_map": {
+    "CPU0": 0,
+    "CPU1": 1,
+    "CONTROL2": 2
+  },
+  "entries": [
+    {
+      "node_id": "S2_0",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S2:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S2_0",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S2:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S2_0",
+      "resource": "RP0",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S2:RP0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S2_1",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S2:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S2_1",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S2:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S2_1",
+      "resource": "RP0",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S2:RP0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S2_2",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S2:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S2_2",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S2:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S2_2",
+      "resource": "RP0",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S2:RP0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S2_3",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S2:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S2_3",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S2:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S2_3",
+      "resource": "RP0",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S2:RP0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S3_0",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_m2_frame with frozen coefficients; exact frozen gain placement",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S3:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S3_0",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_m2_frame with frozen coefficients; exact frozen gain placement",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S3:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S3_0",
+      "resource": "RP1",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S3:RP1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S3_1",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_m2_frame with frozen coefficients; exact frozen gain placement",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S3:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S3_1",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_m2_frame with frozen coefficients; exact frozen gain placement",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S3:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S3_1",
+      "resource": "RP1",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S3:RP1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S3_2",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_m2_frame with frozen coefficients; exact frozen gain placement",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S3:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S3_2",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_m2_frame with frozen coefficients; exact frozen gain placement",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S3:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S3_2",
+      "resource": "RP1",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S3:RP1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S3_3",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_m2_frame with frozen coefficients; exact frozen gain placement",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S3:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S3_3",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_m2_frame with frozen coefficients; exact frozen gain placement",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S3:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S3_3",
+      "resource": "RP1",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S3:RP1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S5_0",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S5:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S5_0",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S5:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S5_0",
+      "resource": "RP0",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S5:RP0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S5_1",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S5:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S5_1",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S5:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S5_1",
+      "resource": "RP0",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S5:RP0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S5_2",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S5:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S5_2",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S5:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S5_2",
+      "resource": "RP0",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S5:RP0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S5_3",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S5:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S5_3",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S5:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S5_3",
+      "resource": "RP0",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S5:RP0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S6_0",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_m2_frame with frozen coefficients; exact frozen gain placement",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 8388608,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S6:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S6_0",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_m2_frame with frozen coefficients; exact frozen gain placement",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 8388608,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S6:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S6_0",
+      "resource": "RP1",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 8388608,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S6:RP1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S6_1",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_m2_frame with frozen coefficients; exact frozen gain placement",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 8388608,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S6:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S6_1",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_m2_frame with frozen coefficients; exact frozen gain placement",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 8388608,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S6:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S6_1",
+      "resource": "RP1",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 8388608,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S6:RP1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S6_2",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_m2_frame with frozen coefficients; exact frozen gain placement",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 8388608,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S6:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S6_2",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_m2_frame with frozen coefficients; exact frozen gain placement",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 8388608,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S6:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S6_2",
+      "resource": "RP1",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 8388608,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S6:RP1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S6_3",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_m2_frame with frozen coefficients; exact frozen gain placement",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 8388608,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S6:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S6_3",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_m2_frame with frozen coefficients; exact frozen gain placement",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 8388608,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S6:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S6_3",
+      "resource": "RP1",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 8388608,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S6:RP1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S7_0",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S7:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S7_0",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S7:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S7_0",
+      "resource": "RP0",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S7:RP0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S7_1",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S7:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S7_1",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S7:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S7_1",
+      "resource": "RP0",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S7:RP0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S7_2",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S7:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S7_2",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S7:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S7_2",
+      "resource": "RP0",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S7:RP0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S7_3",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S7:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S7_3",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S7:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S7_3",
+      "resource": "RP0",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S7:RP0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S9_0",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_m2_frame with frozen coefficients; exact frozen gain placement",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S9:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S9_0",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_m2_frame with frozen coefficients; exact frozen gain placement",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S9:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S9_0",
+      "resource": "RP1",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S9:RP1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S9_1",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_m2_frame with frozen coefficients; exact frozen gain placement",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S9:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S9_1",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_m2_frame with frozen coefficients; exact frozen gain placement",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S9:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S9_1",
+      "resource": "RP1",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S9:RP1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S9_2",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_m2_frame with frozen coefficients; exact frozen gain placement",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S9:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S9_2",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_m2_frame with frozen coefficients; exact frozen gain placement",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S9:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S9_2",
+      "resource": "RP1",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S9:RP1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S9_3",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_m2_frame with frozen coefficients; exact frozen gain placement",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S9:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S9_3",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_m2_frame with frozen coefficients; exact frozen gain placement",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S9:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S9_3",
+      "resource": "RP1",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S9:RP1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S10_0",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 3000
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S10:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S10_0",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 3000
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S10:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S10_0",
+      "resource": "RP0",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 3000
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S10:RP0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S10_1",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 3000
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S10:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S10_1",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 3000
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S10:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S10_1",
+      "resource": "RP0",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 3000
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S10:RP0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S10_2",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 3000
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S10:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S10_2",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 3000
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S10:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S10_2",
+      "resource": "RP0",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 3000
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S10:RP0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S10_3",
+      "resource": "CPU0",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 3000
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S10:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S10_3",
+      "resource": "CPU1",
+      "implementation": "resident Batch loop: rt_fft_frame with pre-created plan; frozen gains retained",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 3000
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S10:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S10_3",
+      "resource": "RP0",
+      "implementation": "resident Batch loop: sar_hw_prepare_resident checks/configuration inside each timed node; sar_hw_frame per row; no DPR inside execute",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 3000
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_key": "hard_sar:S10:RP0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S4_global",
+      "resource": "CPU0",
+      "implementation": "rt_s4 (four private block pointers -> row-major padded output)",
+      "input": {
+        "blocks": 4,
+        "block_bytes": 6144000,
+        "layout": "columns 2048x3000"
+      },
+      "output": {
+        "bytes": 33554432,
+        "shape": [
+          2048,
+          4096
+        ],
+        "layout": "row-major IQ16"
+      },
+      "parameter_key": "hard_sar:S4_global:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S4_global",
+      "resource": "CPU1",
+      "implementation": "rt_s4 (four private block pointers -> row-major padded output)",
+      "input": {
+        "blocks": 4,
+        "block_bytes": 6144000,
+        "layout": "columns 2048x3000"
+      },
+      "output": {
+        "bytes": 33554432,
+        "shape": [
+          2048,
+          4096
+        ],
+        "layout": "row-major IQ16"
+      },
+      "parameter_key": "hard_sar:S4_global:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S8_global",
+      "resource": "CPU0",
+      "implementation": "rt_s8 (four private block pointers -> cropped column-major output)",
+      "input": {
+        "blocks": 4,
+        "block_bytes": 8388608,
+        "shape": [
+          2048,
+          4096
+        ]
+      },
+      "output": {
+        "bytes": 24576000,
+        "shape": [
+          3000,
+          2048
+        ],
+        "layout": "column-major IQ16"
+      },
+      "parameter_key": "hard_sar:S8_global:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S8_global",
+      "resource": "CPU1",
+      "implementation": "rt_s8 (four private block pointers -> cropped column-major output)",
+      "input": {
+        "blocks": 4,
+        "block_bytes": 8388608,
+        "shape": [
+          2048,
+          4096
+        ]
+      },
+      "output": {
+        "bytes": 24576000,
+        "shape": [
+          3000,
+          2048
+        ],
+        "layout": "column-major IQ16"
+      },
+      "parameter_key": "hard_sar:S8_global:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S11_Merge",
+      "resource": "CPU0",
+      "implementation": "rt_s11 (four private block pointers -> row-major focused complex output)",
+      "input": {
+        "blocks": 4,
+        "block_bytes": 6144000,
+        "gain_u32_bytes": 12000
+      },
+      "output": {
+        "bytes": 24576000,
+        "shape": [
+          2048,
+          3000
+        ],
+        "layout": "row-major IQ16",
+        "gain_delivery": "immutable resident 3000xuint32 view"
+      },
+      "parameter_key": "hard_sar:S11_Merge:CPU0",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    },
+    {
+      "node_id": "S11_Merge",
+      "resource": "CPU1",
+      "implementation": "rt_s11 (four private block pointers -> row-major focused complex output)",
+      "input": {
+        "blocks": 4,
+        "block_bytes": 6144000,
+        "gain_u32_bytes": 12000
+      },
+      "output": {
+        "bytes": 24576000,
+        "shape": [
+          2048,
+          3000
+        ],
+        "layout": "row-major IQ16",
+        "gain_delivery": "immutable resident 3000xuint32 view"
+      },
+      "parameter_key": "hard_sar:S11_Merge:CPU1",
+      "calling_convention": "resident C++ worker closure/internal C helper; not an exported cross-process C ABI",
+      "submit": "queue to CPU0/CPU1 worker or CONTROL2 device worker; one outstanding shared-device call",
+      "begin": "after resource admission; record queue wait separately",
+      "completion": "RtWorker completion release fence; output_ready_ns before wake notification; consumer acquires",
+      "wait_scope": "node API until safe output publication; normal DMA/cache/handshake included",
+      "failure": "retain buffers/lease, quarantine output, stop; no reset or automatic retry"
+    }
+  ],
+  "public_binary_entry": "python3 board/rtcal/run.py --app hard_sar --node <node_id> --resource <resource> --warmup 1 --repeat 3 ... --execute",
+  "public_runtime_C_ABI_exported": false,
+  "CLI_is_calibration_not_a_scheduler": true
+}

@@ -6,11 +6,17 @@
 #include <set>
 #include <stdexcept>
 #include <sched.h>
+#include <time.h>
 
 namespace {
 int64_t time_us() {
     return std::chrono::duration_cast<std::chrono::microseconds>(
         std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+int64_t service_us() {
+    timespec value{};
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &value)) return -1;
+    return int64_t(value.tv_sec) * 1000000 + value.tv_nsec / 1000;
 }
 }
 
@@ -56,6 +62,7 @@ public:
                                   callback = std::move(callback), implementation, payload, lease, domain] () mutable {
             ExecutionResult result;
             const int64_t start = time_us();
+            const int64_t service_start = service_us();
             try {
                 if (sched_getcpu() != worker->get_core()) {
                     result.error_code = static_cast<int>(ExecutionError::AFFINITY_FAILED);
@@ -88,6 +95,9 @@ public:
             result.start_time_us = start;
             result.end_time_us = time_us();
             result.actual_exec_us = result.end_time_us - start;
+            const auto service_end = service_us();
+            if (service_start >= 0 && service_end >= service_start)
+                result.processor_service_us = service_end - service_start;
             if (result.status == ExecutionStatus::FAILED && !result.error_code)
                 result.error_code = static_cast<int>(ExecutionError::OPERATOR_FAILED);
             if (request.deadline_monotonic_us && result.end_time_us > request.deadline_monotonic_us) {

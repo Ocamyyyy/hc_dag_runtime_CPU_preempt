@@ -11,6 +11,8 @@
 #include <memory>
 #include <optional>
 #include <unordered_set>
+#include <iosfwd>
+#include <functional>
 #include "runtime/cpu_topology.h"
 
 enum class EventType {
@@ -34,6 +36,7 @@ struct RuntimeEvent {
     int64_t execution_end_us{0};
     bool node_succeeded = true;
     int node_error_code = 0;
+    std::string release_error;
 };
 
 struct RuntimeJobOutcome {
@@ -46,6 +49,25 @@ struct RuntimeJobOutcome {
     int64_t finish_monotonic_us{0};
     int64_t deadline_monotonic_us{0};
     unsigned unsettled_nodes{0};
+};
+
+struct RuntimeTraceRecord {
+    std::string event;
+    std::string task_id;
+    std::string job_id;
+    std::string node_id;
+    uint64_t request_id{0};
+    int resource_id{-1};
+    int64_t monotonic_us{0};
+    int64_t conservative_execution_us{0};
+    int64_t actual_occupancy_us{0};
+    int64_t processor_service_us{-1};
+    int error_code{0};
+    std::string detail{};
+    int64_t start_monotonic_us{0};
+    int64_t finish_monotonic_us{0};
+    int actual_cpu_core{-1};
+    int driver_cpu_core{-1};
 };
 
 std::vector<NodeInstance*> get_initial_ready_nodes(JobInstance&);
@@ -63,12 +85,19 @@ public:
     void start();
     void stop();
     int64_t now_us() const;
+    int64_t release_epoch_us() const { return start_time_us_; }
 
     void set_scheduler(std::shared_ptr<BaselineScheduler> s);
     void set_dispatcher(std::shared_ptr<Dispatcher> d);
     std::optional<RuntimeJobOutcome> get_job_outcome(
         const std::string& job_id) const;
     CpuBinding control_binding() const;
+    std::optional<std::string> submit_soft_job(
+        std::shared_ptr<const TaskTemplate> task,
+        std::unordered_map<std::string, std::shared_ptr<const ExecutionPayload>> payloads,
+        std::shared_ptr<const ExecutionPayload> input_context = {});
+    std::vector<RuntimeTraceRecord> trace_snapshot() const;
+    void write_trace(std::ostream& output) const;
 
 private:
     void event_loop();
@@ -85,6 +114,8 @@ private:
     void save_job_outcome(const JobInstance& job, JobState state);
     void submit_node(NodeInstance* node);
     void retire_terminal_jobs();
+    void admit_waiting_contexts();
+    void record_trace(RuntimeTraceRecord record);
 
     int                  core_;
     std::thread          thread_;
@@ -95,14 +126,19 @@ private:
     CpuBinding control_binding_;
 
     std::queue<RuntimeEvent>   eq_;
+    std::unordered_set<std::string> seen_release_ids_;
+    std::unordered_map<std::string,uint64_t> periodic_sequences_;
     std::mutex                 eq_mutex_;
     std::condition_variable    eq_cv_;
 
     std::unordered_map<std::string, std::unique_ptr<JobInstance>> active_jobs_;
     std::unordered_map<std::string, std::shared_ptr<const TaskTemplate>> templates_;
     std::vector<NodeInstance*> pending_backend_;
-    std::vector<RuntimeEvent> deferred_releases_;
-    std::unordered_set<std::string> deferred_release_ids_;
+    std::vector<std::string> waiting_contexts_;
+    std::unordered_set<std::string> admitted_jobs_;
+    std::atomic<uint64_t> next_external_job_{1};
+    mutable std::mutex trace_mutex_;
+    std::vector<RuntimeTraceRecord> trace_;
     std::unordered_map<std::string, RuntimeJobOutcome> job_outcomes_;
     struct InFlightExecution {
         std::string job_id;
@@ -122,15 +158,23 @@ private:
 
 class ReleaseTimer {
 public:
-    ReleaseTimer(RuntimeManager* mgr, const TaskTemplate* tmpl, int num_periods = 3);
+    using PayloadFactory = std::function<RuntimeEvent(uint64_t)>;
+    ReleaseTimer(RuntimeManager* mgr, const TaskTemplate* tmpl, int num_periods = 3,
+                 PayloadFactory factory = {});
+    ~ReleaseTimer();
     void start();
     void stop();
 private:
     void run();
     RuntimeManager*      mgr_;
     const TaskTemplate*  tmpl_;
+    std::shared_ptr<const TaskTemplate> owned_template_;
+    PayloadFactory payload_factory_;
     int                  num_periods_;
     std::thread          thread_;
     std::atomic<bool>    running_{false};
-    int                  counter_{0};
+    std::mutex wait_mutex_;
+    std::condition_variable wait_condition_;
+    bool startup_ready_{false};
+    CpuBinding release_binding_;
 };

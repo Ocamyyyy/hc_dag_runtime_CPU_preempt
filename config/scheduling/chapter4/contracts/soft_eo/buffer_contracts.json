@@ -1,0 +1,153 @@
+{
+  "version": "dagtest-rt-v1-pilot-20261227-r1",
+  "contracts": [
+    {
+      "node_id": "E0_PREPARE",
+      "input": {
+        "shape": [
+          1080,
+          1920,
+          3
+        ],
+        "max_encoded_bytes": 8388608,
+        "format": "baseline/progressive JPEG"
+      },
+      "output": {
+        "shape": [
+          352,
+          640,
+          4
+        ],
+        "bytes": 1802240
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": null
+    },
+    {
+      "node_id": "E1_IMAGEMake",
+      "input": {
+        "bytes": 1802240
+      },
+      "output": {
+        "bytes": 901120,
+        "layout": "NCHWc4 int8"
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "E2_NPU",
+      "input": {
+        "bytes": 901120
+      },
+      "output": {
+        "head_bytes": [
+          1351680,
+          337920,
+          84480
+        ],
+        "layout": "NCHWc32 int8"
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "E3_DECODE",
+      "input": {
+        "head_bytes": 1774080,
+        "classes": 80
+      },
+      "output": {
+        "max_candidates": 8192,
+        "overflow": "fail; do not silently truncate"
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": null
+    },
+    {
+      "node_id": "E4_NMS",
+      "input": {
+        "max_candidates": 8192,
+        "threshold_q15": 16384
+      },
+      "output": {
+        "mask_bytes_max": 1024,
+        "wire_bytes_max": 1056
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "E5_RESULT",
+      "input": {
+        "max_candidates": 8192,
+        "mask_bytes_max": 1024
+      },
+      "output": {
+        "max_records": 8192,
+        "format": "binary resident detection records; no SVG/JSON/JPEG output"
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": null
+    }
+  ],
+  "source_version": "dagtest-rt-v1",
+  "measurement_status": "OBSERVED_VALID_PILOT",
+  "cross_application_Session_handoff": "not implemented; independent boot/context required",
+  "scheduler_latency_budget": "not measured; must be accounted once outside resource service demand",
+  "uncovered_DDR_competition": "only isolated measured; serialize all device calls with DEVICE_IO_LOCK until concurrency is validated"
+}

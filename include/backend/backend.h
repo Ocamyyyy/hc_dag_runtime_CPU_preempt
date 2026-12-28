@@ -71,6 +71,7 @@ struct ExecutionResult {
     uint64_t completed_frames{0};
     bool buffers_quarantined{false};
     int driver_cpu_core{-1};
+    int64_t processor_service_us{-1};
 };
 
 class ExecutionBackend {

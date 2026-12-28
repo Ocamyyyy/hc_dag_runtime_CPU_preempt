@@ -1,0 +1,152 @@
+{
+  "version": "dagtest-rt-v1-pilot-20261227-r1",
+  "cpu_khz": 1000000,
+  "CPU_workers": [
+    0,
+    1
+  ],
+  "control_core": 2,
+  "OpenCV_threads": 1,
+  "OMP_NUM_THREADS": 1,
+  "OPENBLAS_NUM_THREADS": 1,
+  "condition": "isolated",
+  "node_warmup": 1,
+  "node_formal_repeat": 3,
+  "inputs_preloaded": true,
+  "workspace_and_buffers_resident": true,
+  "models": {
+    "hard_eo": [
+      {
+        "path": "model.json",
+        "bytes": 166246,
+        "sha256": "d324193f38662ff1ea62f13c3b937adc80ad8e14645dc14d49865a18f434428c"
+      },
+      {
+        "path": "model.raw",
+        "bytes": 7892776,
+        "sha256": "ffd21f2a5b5ee4311b267ebf11bf3ef91669147f0cf8f21545d0af7d8e42ae2f"
+      }
+    ],
+    "soft_eo": [
+      {
+        "path": "rp-root/assets/YoloV5_s_352x640_8_BY.json",
+        "bytes": 164144,
+        "sha256": "5c4f740b76a282c0a9cacaa052a08e40f355fce7e0638396d0fd2cdb74cf7a7e"
+      },
+      {
+        "path": "rp-root/assets/YoloV5_s_352x640_8_BY.raw",
+        "bytes": 8032616,
+        "sha256": "b93916f36b4d1c959de2d29a6cb709dcc00b613abfffabbc8cb93eabdb153ef9"
+      }
+    ]
+  },
+  "hardware_RM_pins": [
+    {
+      "resource": "RP0",
+      "RM": "FFT",
+      "sha256": "241916a611f31dd0cf8b1676e3f77c0480e2d9317b914fee06116c779fabcb06"
+    },
+    {
+      "resource": "RP0",
+      "RM": "NMS",
+      "sha256": "b07d25c2d228b1743687c6f68fb8dd53c62610841c51b433038c7ec239a3c3ed"
+    },
+    {
+      "resource": "RP1",
+      "RM": "M2",
+      "sha256": "135cf9ef0767de9ee66de032d3e72f26647ca27b26d8d617d183f62bad2db922"
+    },
+    {
+      "resource": "RP1",
+      "RM": "ImageMake",
+      "sha256": "268bc04edc623aef6a44c1899d5ce9a0ec669ae39eb363fcdde6a523f23c5bb5"
+    }
+  ],
+  "hard_eo": {
+    "model_input": [
+      640,
+      640
+    ],
+    "classes": 1,
+    "imagemake_task": [
+      640,
+      320
+    ],
+    "mean": 0,
+    "Q10_scale": 563,
+    "pad": 0,
+    "LUT": "validated frozen five-value compensation",
+    "confidence": 0.44,
+    "IoU": 0.45,
+    "CPU_NMS_max_candidates": 25200,
+    "RP0_NMS_max_candidates": 8192,
+    "oversize_FPGA_input": "reject; never silently truncate",
+    "codec_scope": {
+      "max_width": 4096,
+      "max_height": 2160,
+      "max_encoded_bytes": 33554432,
+      "formats": [
+        "baseline JPEG",
+        "progressive JPEG",
+        "PNG 8bit RGB/BGR"
+      ],
+      "preloaded_encoded": true
+    },
+    "coverage_note": "codec samples do not cover every allowed size/content; 25 percent cannot prove bound",
+    "RP0_NMS_coordinate_max": 65535,
+    "RP0_NMS_box_area_max": 8388607,
+    "NMS_sort": "descending score; tie by row index",
+    "RP0_NMS_IoU_q15": 14746
+  },
+  "soft_eo": {
+    "model_input": [
+      352,
+      640
+    ],
+    "classes": 80,
+    "source_shape": [
+      1080,
+      1920,
+      3
+    ],
+    "confidence": 0.25,
+    "IoU": 0.5,
+    "NMS_threshold_q15": 16384,
+    "max_candidates": 8192,
+    "overflow": "reject; never silently truncate",
+    "logical_head_channels": "3 anchors x 85 in physical groups of 128; padding channels excluded from numerical contract",
+    "NPU_numeric_reference_scenes": [
+      "A"
+    ],
+    "scene_B_NPU_numeric_reference": "NOT_CLAIMED; only B preprocessing/input references in this campaign"
+  },
+  "hard_sar": {
+    "full_shape": [
+      2048,
+      3000
+    ],
+    "batches": 4,
+    "S2_S3_S9_S10_batch": {
+      "frames": 750,
+      "samples_per_frame": 2048
+    },
+    "S5_S6_S7_batch": {
+      "frames": 512,
+      "samples_per_frame": 4096
+    },
+    "S4_output_shape": [
+      2048,
+      4096
+    ],
+    "pad_columns_each_side": 548,
+    "transform_modes": {
+      "S2": "FFT",
+      "S5": "FFT",
+      "S7": "IFFT with frozen Gain32",
+      "S10": "IFFT with frozen per-column gains"
+    },
+    "CPU_FPGA_references": "keep separate accepted arithmetic references; mixed-chain equivalence not proven",
+    "DPR_arithmetic_scope": "initial fixed FFT only; M2 after one-way admitted setup; FFT heterogeneous return blocked"
+  },
+  "pure_RM_compute_time": "not separately available; nested device/DMA envelopes cannot substitute"
+}

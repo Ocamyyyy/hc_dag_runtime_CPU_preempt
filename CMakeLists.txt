@@ -53,10 +53,15 @@ if(HC_BUILD_EO_DEVICE)
     target_link_libraries(eo_cpu_adapter_check PRIVATE eo_native_nodes)
 endif()
 
+add_library(file_integrity STATIC vendor/ffttest/src/sha256.c)
+target_include_directories(file_integrity PRIVATE vendor/ffttest/include)
+
 add_library(task_model_layer
-    src/model/task_model.cpp
+    src/model/task_model.cpp src/model/scheduling_contract.cpp
 )
 target_include_directories(task_model_layer PUBLIC include)
+target_include_directories(task_model_layer SYSTEM PRIVATE vendor/dagtest/deps/include)
+target_link_libraries(task_model_layer PUBLIC file_integrity)
 
 add_library(execution_backend
     src/backend/cpu_topology.cpp
@@ -83,25 +88,36 @@ add_library(execution_backend
     vendor/ffttest/src/m2_gpio.c
     vendor/ffttest/src/axis_switch.c
     vendor/ffttest/src/batch_json.c
-    vendor/ffttest/src/sha256.c
     src/backend/fpga_backend.cpp
 )
 target_include_directories(execution_backend
     PUBLIC include
     PRIVATE vendor/ffttest/include)
-target_link_libraries(execution_backend PUBLIC Threads::Threads)
+target_link_libraries(execution_backend PUBLIC file_integrity Threads::Threads)
 
-add_library(scheduling_layer src/scheduling/scheduler.cpp)
+add_library(scheduling_layer src/scheduling/scheduler.cpp
+    src/scheduling/formal_scheduler.cpp
+    src/scheduling/soft_policy.cpp
+    src/scheduling/scheduling_trace.cpp)
 target_include_directories(scheduling_layer PUBLIC include)
+target_include_directories(scheduling_layer SYSTEM PRIVATE vendor/dagtest/deps/include)
 target_link_libraries(scheduling_layer PUBLIC task_model_layer Threads::Threads)
 
 add_library(runtime_layer
     src/runtime/runtime_manager.cpp
     src/runtime/dispatcher.cpp
+    src/runtime/runtime_trace.cpp
 )
 target_include_directories(runtime_layer PUBLIC include)
+target_include_directories(runtime_layer SYSTEM PRIVATE vendor/dagtest/deps/include)
 target_link_libraries(runtime_layer
     PUBLIC execution_backend scheduling_layer task_model_layer Threads::Threads)
+
+add_executable(chapter4_runtime_inspect src/runtime/chapter4_inspect.cpp)
+target_include_directories(chapter4_runtime_inspect SYSTEM PRIVATE vendor/dagtest/deps/include)
+target_link_libraries(chapter4_runtime_inspect PRIVATE scheduling_layer)
+install(TARGETS chapter4_runtime_inspect RUNTIME DESTINATION bin)
+install(DIRECTORY config/scheduling config/runtime DESTINATION config)
 
 add_library(csa_cpu_operators
     vendor/csa/src/csa_typed_dag.c
@@ -192,4 +208,11 @@ if(HC_BUILD_HOST_TESTS)
     add_executable(sar_eo_runtime_test validation/host/sar_eo_runtime_test.cpp)
     target_link_libraries(sar_eo_runtime_test PRIVATE runtime_layer satellite_applications)
     add_test(NAME sar_eo_runtime COMMAND sar_eo_runtime_test ${CMAKE_CURRENT_SOURCE_DIR})
+    add_executable(formal_scheduler_test validation/host/formal_scheduler_test.cpp)
+    target_include_directories(formal_scheduler_test SYSTEM PRIVATE vendor/dagtest/deps/include)
+    target_link_libraries(formal_scheduler_test PRIVATE scheduling_layer)
+    add_test(NAME formal_scheduler COMMAND formal_scheduler_test ${CMAKE_CURRENT_SOURCE_DIR})
+    add_executable(runtime_release_test validation/host/runtime_release_test.cpp)
+    target_link_libraries(runtime_release_test PRIVATE runtime_layer)
+    add_test(NAME runtime_release COMMAND runtime_release_test)
 endif()
