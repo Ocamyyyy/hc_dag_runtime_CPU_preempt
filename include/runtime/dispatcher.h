@@ -18,6 +18,9 @@ public:
     BackendSubmission submit_fpga(NodeInstance* node);
     BackendSubmission submit_execution(NodeInstance* node);
     bool has_backend(int resource) const;
+    bool supports_preemption(int resource, int function_id) const;
+    ReconfigurationSubmitStatus configure(NodeInstance* node, uint64_t identity);
+    std::optional<RpStateSnapshot> rp_state(int resource, int rp) const;
     void shutdown();
     const std::unordered_map<int, std::shared_ptr<CpuWorker>>& get_cpu_workers() const {
         return cpu_workers_;

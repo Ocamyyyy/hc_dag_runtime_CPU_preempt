@@ -18,6 +18,7 @@ extern "C" {
 #include <fstream>
 #include <linux/memfd.h>
 #include <sys/syscall.h>
+#include "runtime/cpu_worker.h"
 
 extern "C" int sha256_fd(int, char[65]);
 
@@ -101,6 +102,7 @@ ExecutionResult cpu_execute(const ExecutionRequest& request) {
         return failure;
     };
     for (uint64_t local = 0; local < frames; ++local) {
+        CpuWorker::checkpoint();
         if (request.deadline_monotonic_us && now_us() >= request.deadline_monotonic_us)
             return batch_failure("CSA deadline reached between frames; output incomplete");
         if (!read_frame(payload->inputs[0], local, input.data(), bytes)) return batch_failure("CSA input read failed");
@@ -180,13 +182,13 @@ bool register_csa_cpu_functions(ExecutionRegistry& registry, int resource, int c
             parameters.push_back({"peak_safe",0,1});
         }
         if (!registry.add_function({entry.function,symbol,contract,parameters,inputs,outputs}) ||
-            !registry.add_implementation({entry.function,NodeType::CPU,"frozen-csa-cpu",cpu_execute}) ||
+            !registry.add_implementation({entry.function,NodeType::CPU,"frozen-csa-cpu",cpu_execute,true}) ||
             !registry.add_capability({resource,ResourceKind::CPU,core,-1,entry.function,-1,
                                       "cpu:" + std::to_string(core),{}})) return false;
     }
     if (!registry.add_function({2048,"legacy.sar.2048.forward",contract,
                                 {{"stage",2,2},{"samples",2048,2048}},{iq},{iq}}) ||
-        !registry.add_implementation({2048,NodeType::CPU,"legacy-alias-to-frozen-s2",cpu_execute}) ||
+        !registry.add_implementation({2048,NodeType::CPU,"legacy-alias-to-frozen-s2",cpu_execute,true}) ||
         !registry.add_capability({resource,ResourceKind::CPU,core,-1,2048,-1,
                                   "cpu:" + std::to_string(core),{}})) return false;
     return true;

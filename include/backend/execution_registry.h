@@ -41,6 +41,7 @@ struct FunctionImplementation {
     NodeType device{NodeType::UNKNOWN};
     std::string implementation_id;
     FunctionExecutor execute;
+    bool cooperative_cpu{false};
 };
 
 class ExecutionRegistry {
@@ -54,6 +55,7 @@ public:
                                                          NodeType device) const;
     std::optional<FunctionDefinition> definition(int function_id) const;
     std::shared_ptr<void> try_acquire_domain(const ExecutionTarget& target) const;
+    bool is_private_cpu_domain(const ExecutionTarget& target) const;
 private:
     mutable std::mutex mutex_;
     bool frozen_{false};

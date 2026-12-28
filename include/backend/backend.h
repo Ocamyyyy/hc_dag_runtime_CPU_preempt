@@ -48,6 +48,17 @@ struct ExecutionPayload {
     std::map<std::string,std::string> trace_tags;
 };
 
+enum class ExecutionProgressKind { START, PREEMPT, RESUME };
+struct ExecutionProgress {
+    ExecutionProgressKind kind{ExecutionProgressKind::START};
+    uint64_t request_id{0};
+    std::string job_id;
+    std::string node_id;
+    int resource_id{-1};
+    int64_t monotonic_us{0};
+    int64_t processor_service_us{0};
+};
+
 struct ExecutionRequest {
     uint64_t request_id{0};
     std::string job_id;
@@ -57,6 +68,7 @@ struct ExecutionRequest {
     std::shared_ptr<const ExecutionPayload> payload;
     int64_t deadline_monotonic_us{0};
     int priority{0};
+    std::function<void(ExecutionProgress)> on_progress;
 };
 
 struct ExecutionResult {
@@ -89,6 +101,7 @@ public:
 
     virtual std::string backend_name() const = 0;
     virtual bool is_preemptable() const = 0;
+    virtual bool supports_preemption(int) const { return false; }
 };
 
 using Backend = ExecutionBackend;
@@ -124,7 +137,7 @@ class ExecutionRegistry;
 class CpuBackend final : public ExecutionBackend {
 public:
     CpuBackend(std::shared_ptr<CpuWorker> worker,
-               std::shared_ptr<const ExecutionRegistry> registry);
+               std::shared_ptr<const ExecutionRegistry> registry, bool cooperative_preemption = false);
     ~CpuBackend() override;
     CpuBackend(const CpuBackend&) = delete;
     CpuBackend& operator=(const CpuBackend&) = delete;
@@ -133,7 +146,8 @@ public:
                         CompletionCallback on_complete) override;
     void shutdown() override;
     std::string backend_name() const override { return "CpuBackend"; }
-    bool is_preemptable() const override { return false; }
+    bool is_preemptable() const override;
+    bool supports_preemption(int function_id) const override;
     std::shared_ptr<CpuWorker> worker() const;
 private:
     class Impl;

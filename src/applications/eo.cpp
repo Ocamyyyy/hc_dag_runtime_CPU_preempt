@@ -122,7 +122,7 @@ public:
                     std::size_t bytes = 0;
                     checked(dag_output(native, tickets.at(half), &data, &bytes));
                     write(0, data, bytes);
-                } else if (function == EoFunction::JOIN_TRANSFER) {
+                } else if (function == EoFunction::JOIN_TRANSFER || function == EoFunction::JOIN) {
                     const unsigned char* joined = nullptr;
                     std::size_t bytes = 0;
                     checked(dag_join(native, tickets[0], tickets[1], &joined, &bytes));
@@ -131,9 +131,18 @@ public:
                         std::memcmp(joined, upper.data(), upper.size()) ||
                         std::memcmp(joined + upper.size(), lower.data(), lower.size()))
                         throw std::runtime_error("EO join Buffer/ticket identity differs");
-                    checked(dag_upload_input(native, joined, bytes));
-                    const uint64_t resident[2]{epoch, bytes};
-                    write(0, resident, sizeof(resident));
+                    if (function == EoFunction::JOIN) write(0,joined,bytes);
+                    else {
+                        checked(dag_upload_input(native, joined, bytes));
+                        const uint64_t resident[2]{epoch, bytes};
+                        write(0, resident, sizeof(resident));
+                    }
+                } else if (function == EoFunction::INPUT_UPLOAD) {
+                    auto joined = read(0);
+                    if (joined.size() != 1638400) throw std::runtime_error("EO upload requires the complete joined PS input");
+                    checked(dag_upload_input(native,joined.data(),joined.size()));
+                    const uint64_t resident[2]{epoch,joined.size()};
+                    write(0,resident,sizeof(resident));
                 } else if (function == EoFunction::YOLOV5) {
                     auto input = read(0);
                     uint64_t resident[2]{};
@@ -236,6 +245,8 @@ bool register_eo_functions(ExecutionRegistry& registry, const EoMapping& mapping
     const std::vector<Definition> definitions{
         {300, "eo.prepare", {}, {rgb, rgb}}, {310, "eo.imagemake", {rgb}, {c4}},
         {320, "eo.join_transfer", {c4, c4}, {token}},
+        {321, "eo.join", {c4,c4}, {"eo.c4.i8.full"}},
+        {322, "eo.input_upload", {"eo.c4.i8.full"}, {token}},
         {330, "eo.yolov5s.rawheads", {token}, {heads[0], heads[1], heads[2]}},
         {340, "eo.decode", {heads[0], heads[1], heads[2]}, {detections}},
         {350, "eo.nms", {detections}, {detections}}};
@@ -247,7 +258,7 @@ bool register_eo_functions(ExecutionRegistry& registry, const EoMapping& mapping
                                     definition.inputs, definition.outputs})) return false;
     }
     if (!eo_sdk_available() || !session) return true;
-    for (int function : {300, 310, 320, 340, 350}) {
+    for (int function : {300, 310, 320, 321, 340, 350}) {
         if (!registry.add_implementation({function, NodeType::CPU, "dagtest-real-node-api",
             [session](const ExecutionRequest& request) { return session->execute(request); }})) return false;
         for (unsigned index = 0; index < 2; ++index)
@@ -259,6 +270,9 @@ bool register_eo_functions(ExecutionRegistry& registry, const EoMapping& mapping
             !registry.add_capability({entry.resource_id, ResourceKind::DFX_RP, -1, entry.rp_id,
                 entry.function_id, entry.bitstream_id, "eo.shared-session-dma-cdma-npu", {}})) return false;
     }
+    if (!registry.add_implementation({322,NodeType::NPU,"icraft-owned-input-upload",{}}) ||
+        !registry.add_capability({mapping.npu_resource,ResourceKind::STATIC_NPU,-1,-1,322,-1,
+                                  "eo.shared-session-dma-cdma-npu",{}})) return false;
     return registry.add_implementation({330, NodeType::NPU, "icraft-3.6.2-static-buyi", {}}) &&
         registry.add_capability({mapping.npu_resource, ResourceKind::STATIC_NPU, -1, -1,
             330, -1, "eo.shared-session-dma-cdma-npu", {}});
@@ -349,6 +363,49 @@ std::unordered_map<std::string, std::shared_ptr<const ExecutionPayload>> bind_eo
     nms->outputs.push_back(buffer("kept", 1008008, detections, BufferAccess::WRITE));
     result["NPU"] = npu; result["Decode"] = decode; result["NMS"] = nms;
     return result;
+}
+
+TaskTemplate build_eo_formal_task(const EoMapping& mapping) {
+    auto task = build_eo_task(mapping);
+    const auto previous = task.edges;
+    task.task_id = "hard_eo";
+    task.edges.clear();
+    for (auto& node : task.nodes) {
+        node.task_id = task.task_id;
+        node.predecessors.clear(); node.successors.clear();
+        if (node.node_id == "JoinTransfer") { node.node_id = "Join"; node.function_id = 321; }
+    }
+    NodeTemplate upload{};
+    upload.node_id = "InputUpload"; upload.task_id = task.task_id; upload.function_id = 322;
+    upload.node_type = NodeType::NPU; upload.assigned_resource_id = mapping.npu_resource;
+    upload.assigned_cpu_core = -1;
+    task.nodes.push_back(upload);
+    const auto connect = [&](std::string source,std::string target) {
+        if (source == "JoinTransfer") source = "InputUpload";
+        if (target == "JoinTransfer") target = "Join";
+        task.edges.emplace_back(source,target);
+        for (auto& node : task.nodes) {
+            if (node.node_id == source) node.successors.push_back(target);
+            if (node.node_id == target) node.predecessors.push_back(source);
+        }
+    };
+    for (const auto& edge : previous) connect(edge.first,edge.second);
+    connect("Join","InputUpload");
+    return task;
+}
+
+std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>> bind_eo_formal_payloads(unsigned image) {
+    auto payloads = bind_eo_payloads(image);
+    const auto original = std::dynamic_pointer_cast<const InvocationPayload>(payloads.at("JoinTransfer"));
+    auto join = std::make_shared<InvocationPayload>(*original);
+    auto upload = std::make_shared<InvocationPayload>();
+    upload->contract_version = contract;
+    auto joined = std::make_shared<BufferStorage>(1638400);
+    join->outputs = {{"joined-PS","eo.c4.i8.full",joined,0,1638400,BufferAccess::WRITE}};
+    upload->inputs = {{"joined-PS","eo.c4.i8.full",joined,0,1638400,BufferAccess::READ}};
+    upload->outputs = original->outputs;
+    payloads.erase("JoinTransfer"); payloads["Join"] = join; payloads["InputUpload"] = upload;
+    return payloads;
 }
 
 namespace {

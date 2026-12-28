@@ -3,7 +3,7 @@
 #include "fpga_types.h"
 #include <array>
 
-enum class EoFunction { PREPARE = 300, IMAGE_MAKE = 310, JOIN_TRANSFER = 320,
+enum class EoFunction { PREPARE = 300, IMAGE_MAKE = 310, JOIN_TRANSFER = 320, JOIN = 321, INPUT_UPLOAD = 322,
                         YOLOV5 = 330, DECODE = 340, NMS = 350 };
 
 struct EoMapping {
@@ -32,6 +32,8 @@ bool eo_sdk_available();
 bool register_eo_functions(ExecutionRegistry& registry, const EoMapping& mapping,
                             std::shared_ptr<EoSession> session);
 TaskTemplate build_eo_task(const EoMapping& mapping);
+TaskTemplate build_eo_formal_task(const EoMapping& mapping);
+std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>> bind_eo_formal_payloads(unsigned image_index);
 TaskTemplate build_soft_eo_task(const EoMapping& mapping);
 bool register_soft_eo_cpu_functions(ExecutionRegistry& registry, const EoMapping& mapping);
 std::vector<RpCompatibilityEntry> eo_resident_compatibility(const EoMapping& mapping);

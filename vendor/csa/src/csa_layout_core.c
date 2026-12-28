@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+extern void hc_cpu_checkpoint(void) __attribute__((weak));
 
 #ifndef RENAME_NOREPLACE
 #define RENAME_NOREPLACE (1U << 0)
@@ -68,6 +69,7 @@ int csa_layout_transform_fds(int input_fd,int output_fd,const struct csa_layout_
  uint64_t target=inverse?in_bytes:out_bytes;
  if(prepare_output(output_fd,target))return -1;
  for(uint32_t az0=0;az0<g->n_az;az0+=CSA_LAYOUT_TILE){
+  if(hc_cpu_checkpoint)hc_cpu_checkpoint();
   uint32_t rows=g->n_az-az0;if(rows>CSA_LAYOUT_TILE)rows=CSA_LAYOUT_TILE;
   for(uint32_t rg0=0;rg0<g->n_rg;rg0+=CSA_LAYOUT_TILE){
    uint32_t cols=g->n_rg-rg0;if(cols>CSA_LAYOUT_TILE)cols=CSA_LAYOUT_TILE;

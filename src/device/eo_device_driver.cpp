@@ -39,7 +39,7 @@ public:
             (request.target.node_type != NodeType::FPGA && request.target.node_type != NodeType::NPU)) return false;
         if (request.target.node_type == NodeType::FPGA && !resident(request.target)) return false;
         if (request.target.node_type == NodeType::NPU && (request.target.resource_id != mapping.npu_resource ||
-            request.target.function_id != 330 || request.target.rp_id != -1 || request.target.configuration_id != -1)) return false;
+            (request.target.function_id != 330 && request.target.function_id != 322) || request.target.rp_id != -1 || request.target.configuration_id != -1)) return false;
         busy = true;
         identities.insert(request.request_id);
         pending = Work{std::move(request), std::move(callback)};

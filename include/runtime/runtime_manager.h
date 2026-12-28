@@ -14,11 +14,15 @@
 #include <iosfwd>
 #include <functional>
 #include "runtime/cpu_topology.h"
+#include "scheduling/formal_scheduler.h"
+#include "fpga_types.h"
 
 enum class EventType {
     JOB_RELEASE,
     NODE_COMPLETE,
     RESOURCE_IDLE,
+    CPU_PROGRESS,
+    CONFIG_COMPLETE,
     SHUTDOWN
 };
 
@@ -37,6 +41,8 @@ struct RuntimeEvent {
     bool node_succeeded = true;
     int node_error_code = 0;
     std::string release_error;
+    std::optional<ExecutionProgress> progress;
+    std::optional<ReconfigurationResult> configuration_result;
 };
 
 struct RuntimeJobOutcome {
@@ -90,6 +96,9 @@ public:
 
     void set_scheduler(std::shared_ptr<BaselineScheduler> s);
     void set_dispatcher(std::shared_ptr<Dispatcher> d);
+    void set_formal_scheduler(std::shared_ptr<chapter4::FormalScheduler> scheduler,
+                              chapter4::PolicyWeights weights = {});
+    void write_formal_trace(std::ostream& output) const;
     std::optional<RuntimeJobOutcome> get_job_outcome(
         const std::string& job_id) const;
     CpuBinding control_binding() const;
@@ -117,6 +126,36 @@ private:
     void retire_terminal_jobs();
     void admit_waiting_contexts();
     void record_trace(RuntimeTraceRecord record);
+    void formal_dispatch();
+    void formal_progress(const RuntimeEvent& event);
+    bool formal_release(JobInstance& job);
+    void formal_completed(NodeInstance& node, bool success);
+    void formal_submitted(NodeInstance& node);
+    void formal_configured(const RuntimeEvent& event);
+    std::shared_ptr<chapter4::FormalScheduler> formal_;
+    chapter4::PolicyWeights formal_weights_;
+    chapter4::Schedule formal_jobs_;
+    std::map<std::string,chapter4::Ref> formal_refs_;
+    std::map<int,int64_t> formal_sequences_;
+    struct DeviceFlight {
+        chapter4::Ref ref;
+        std::string job_id, node_id;
+        int resource{-1};
+        chapter4::Tick start{0}, end{0}, rec_end{0};
+        bool configuring{false};
+    };
+    std::map<int,DeviceFlight> formal_devices_;
+    std::map<uint64_t,std::pair<std::string,std::string>> formal_configurations_;
+    std::map<int,std::string> formal_resident_;
+    std::map<chapter4::Ref, std::pair<std::string,std::string>> formal_owners_;
+    std::set<chapter4::Ref> formal_budgeted_;
+    std::set<std::pair<int,chapter4::Tick>> formal_releases_;
+    std::map<chapter4::Ref,int64_t> formal_service_;
+    uint64_t next_configuration_id_{1};
+    chapter4::Tick formal_tick() const;
+    std::optional<chapter4::Ref> formal_ref(const NodeInstance& node) const;
+    bool formal_launch(NodeInstance* node, const std::optional<chapter4::SoftAction>& action = {});
+    void formal_plan();
 
     int                  core_;
     std::thread          thread_;

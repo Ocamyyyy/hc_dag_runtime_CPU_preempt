@@ -85,6 +85,6 @@ void RuntimeManager::write_trace(std::ostream& output) const {
             {"tags",event.tags},
             {"actual_occupancy_us",event.actual_occupancy_us}, {"processor_service_us",event.processor_service_us},
             {"error_code",event.error_code}, {"detail",event.detail},
-            {"formal_scheduler_dispatch",false}}.dump() << '\n';
+            {"formal_scheduler_dispatch",bool(formal_)}}.dump() << '\n';
     }
 }

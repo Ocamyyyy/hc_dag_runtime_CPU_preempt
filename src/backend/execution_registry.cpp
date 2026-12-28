@@ -111,6 +111,15 @@ std::shared_ptr<void> ExecutionRegistry::try_acquire_domain(const ExecutionTarge
     return {};
 }
 
+bool ExecutionRegistry::is_private_cpu_domain(const ExecutionTarget& target) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    for (const auto& capability : capabilities_)
+        if (capability.kind == ResourceKind::CPU && capability.resource_id == target.resource_id &&
+            capability.cpu_core == target.cpu_core && capability.function_id == target.function_id &&
+            capability.serialization_domain == "cpu:" + std::to_string(target.cpu_core)) return frozen_;
+    return false;
+}
+
 SubmitStatus ExecutionRegistry::validate(const ExecutionRequest& request) const {
     std::lock_guard<std::mutex> lock(mutex_);
     if (!frozen_) return SubmitStatus::NOT_INITIALIZED;

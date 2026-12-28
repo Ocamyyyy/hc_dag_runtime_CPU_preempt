@@ -118,6 +118,7 @@ public:
     void materialize(int task, Tick release);
     void record_saving(const Saving& saving);
     void record_overrun(Ref node, Tick measured, Tick budget);
+    void suspend_soft(const std::string& reason);
     void write_trace(std::ostream& output) const;
     double remaining(PathKey key) const;
     const std::map<PathKey, double>& future_reservations() const { return future_; }

@@ -132,6 +132,8 @@ void RuntimeManager::event_loop() {
             if (event->type == EventType::JOB_RELEASE) handle_job_release(*event);
             if (event->type == EventType::NODE_COMPLETE) handle_node_complete(*event);
             if (event->type == EventType::RESOURCE_IDLE) handle_resource_idle(*event);
+            if (event->type == EventType::CPU_PROGRESS) formal_progress(*event);
+            if (event->type == EventType::CONFIG_COMPLETE) formal_configured(*event);
         }
         if (running_) try_dispatch();
         retire_terminal_jobs();
@@ -141,6 +143,7 @@ void RuntimeManager::event_loop() {
 
 void RuntimeManager::enqueue_node(NodeInstance* node) {
     if (!running_) return;
+    if (formal_) return;
     if (node->tmpl->node_type == NodeType::CPU) scheduler_->enqueue(node);
     else if (node->tmpl->node_type == NodeType::FPGA || node->tmpl->node_type == NodeType::NPU)
         pending_backend_.push_back(node);
@@ -170,6 +173,7 @@ void RuntimeManager::submit_node(NodeInstance* node) {
     submitted.tags["backend_name"] = submission.backend_name;
     submitted.tags["submit_call_us"] = std::to_string(submission_us);
     record_trace(std::move(submitted));
+    if (formal_) formal_submitted(*node);
 }
 
 void RuntimeManager::fail_job_submission(NodeInstance* node, SubmitStatus status) {
@@ -198,6 +202,8 @@ void RuntimeManager::save_job_outcome(const JobInstance& job, JobState state) {
     outcome.total_nodes = job.total_nodes;
     outcome.release_monotonic_us = start_time_us_ + job.release_time_us;
     outcome.deadline_monotonic_us = job.tmpl->deadline_us > 0 ? start_time_us_ + job.absolute_deadline_us : 0;
+    for (const auto& configuration : formal_configurations_)
+        if (configuration.second.first == job.job_id) ++outcome.unsettled_nodes;
     for (const auto& entry : job.node_instances) {
         outcome.node_traces.emplace(entry.first, entry.second.trace);
         outcome.finish_monotonic_us = std::max(outcome.finish_monotonic_us, entry.second.trace.t_finish_us);
@@ -213,7 +219,7 @@ void RuntimeManager::save_job_outcome(const JobInstance& job, JobState state) {
 }
 
 void RuntimeManager::handle_job_release(const RuntimeEvent& event) {
-    if ((!event.task_tmpl && !event.task_template) || !scheduler_ || !dispatcher_) return;
+    if ((!event.task_tmpl && !event.task_template) || (!scheduler_ && !formal_) || !dispatcher_) return;
     std::vector<NodeInstance*> ready;
     bool admitted = true;
     {
@@ -242,6 +248,11 @@ void RuntimeManager::handle_job_release(const RuntimeEvent& event) {
             entry.second.deadline_monotonic_us = prototype->deadline_us > 0 ? start_time_us_ + job->absolute_deadline_us : 0;
         }
         active_jobs_[event.job_id] = std::move(job);
+        if (formal_ && !formal_release(*active_jobs_.at(event.job_id))) {
+            active_jobs_.at(event.job_id)->state.store(JobState::FAILED);
+            save_job_outcome(*active_jobs_.at(event.job_id),JobState::FAILED);
+            admitted = false;
+        }
         if (admitted) admitted_jobs_.insert(event.job_id);
         ++jobs_released_;
         record_trace({"JOB_RELEASE", prototype->task_id, event.job_id, {}, 0, -1, event.timestamp_us});
@@ -337,6 +348,7 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
         completion.tags["rp_id"] = std::to_string(node.tmpl->assigned_region_id);
         completion.tags["configuration_id"] = std::to_string(node.tmpl->configuration_id);
         record_trace(std::move(completion));
+        if (formal_) formal_completed(node,success);
         const auto measured = node.tmpl->node_type == NodeType::CPU ? node.trace.processor_service_us : node.trace.total_node_us;
         if (node.tmpl->wcet_us > 0 && measured > node.tmpl->wcet_us)
             record_trace({"BUDGET_OVERRUN_OBSERVED", job.task_id, node.job_id, node.node_id,
@@ -372,7 +384,9 @@ void RuntimeManager::retire_terminal_jobs() {
         auto& job = *iterator->second;
         const bool outstanding = std::any_of(job.node_instances.begin(), job.node_instances.end(),
             [](const auto& entry) { return entry.second.state.load() == NodeState::DISPATCHED; });
-        if (job.state.load() == JobState::ACTIVE || outstanding) { ++iterator; continue; }
+        const bool configuring = std::any_of(formal_configurations_.begin(),formal_configurations_.end(),
+            [&](const auto& entry) { return entry.second.first == job.job_id; });
+        if (job.state.load() == JobState::ACTIVE || outstanding || configuring) { ++iterator; continue; }
         if (scheduler_) scheduler_->discard_job(job.job_id);
         pending_backend_.erase(std::remove_if(pending_backend_.begin(), pending_backend_.end(),
             [&](auto* node) { return node->job_id == job.job_id; }), pending_backend_.end());
@@ -404,6 +418,14 @@ void RuntimeManager::admit_waiting_contexts() {
 }
 
 void RuntimeManager::try_dispatch() {
+    if (formal_) {
+        try { formal_dispatch(); }
+        catch (const std::exception& error) {
+            formal_->suspend_soft(error.what());
+            record_trace({"FORMAL_RUNTIME_BLOCKED",{},{},{},0,-1,time_us(),0,0,-1,0,error.what()});
+        }
+        return;
+    }
     if (!running_ || !scheduler_ || !dispatcher_) return;
     for (const auto& entry : dispatcher_->get_cpu_workers()) {
         const int resource = entry.first;

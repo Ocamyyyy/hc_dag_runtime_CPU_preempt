@@ -5,9 +5,80 @@
 #include <pthread.h>
 #include <sched.h>
 #include <stdexcept>
+#include <sys/mman.h>
+#include <ucontext.h>
+#include <time.h>
+#include <unistd.h>
 
 namespace {
-thread_local const CpuWorker* current_worker = nullptr;
+thread_local CpuWorker* current_worker = nullptr;
+int64_t service_ns() {
+    timespec value{};
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID,&value)) return -1;
+    return int64_t(value.tv_sec)*1000000000 + value.tv_nsec;
+}
+}
+
+struct CpuWorker::Fiber {
+    ucontext_t context{};
+    void* memory{MAP_FAILED};
+    std::size_t size{0};
+    bool initialized{false}, complete{false};
+    int error{0};
+    int64_t received_ns{0}, anchor_ns{0};
+    explicit Fiber(bool stack = true) {
+        if (!stack) return;
+        const auto page = static_cast<std::size_t>(sysconf(_SC_PAGESIZE));
+        size = 1024*1024 + 2*page;
+        memory = mmap(nullptr,size,PROT_NONE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
+        if (memory == MAP_FAILED) throw std::bad_alloc();
+        if (mprotect(static_cast<char*>(memory)+page,size-2*page,PROT_READ|PROT_WRITE)) {
+            munmap(memory,size); memory = MAP_FAILED;
+            throw std::bad_alloc();
+        }
+        context.uc_stack.ss_sp = static_cast<char*>(memory)+page;
+        context.uc_stack.ss_size = size-2*page;
+    }
+    ~Fiber() { if (memory != MAP_FAILED) munmap(memory,size); }
+};
+
+extern "C" void hc_cpu_checkpoint() { CpuWorker::checkpoint(); }
+
+int CpuWorker::context_error() {
+    return current_worker && current_worker->current_ && current_worker->current_->fiber
+        ? current_worker->current_->fiber->error : 0;
+}
+
+int64_t CpuWorker::processor_service_us() {
+    const auto now = service_ns();
+    if (now < 0) return -1;
+    if (current_worker && current_worker->current_ && current_worker->current_->fiber) {
+        const auto& fiber = *current_worker->current_->fiber;
+        return (fiber.received_ns + std::max<int64_t>(0,now-fiber.anchor_ns))/1000;
+    }
+    return now/1000;
+}
+
+void CpuWorker::checkpoint() {
+    auto* worker = current_worker;
+    if (!worker || !worker->current_ || !worker->current_->fiber || worker->current_->fiber->error ||
+        worker->next_priority_.load() >= worker->current_->priority) return;
+    {
+        std::lock_guard<std::mutex> lock(worker->mutex_);
+        if (worker->queue_.empty() || worker->queue_.top()->priority >= worker->current_->priority) return;
+    }
+    auto& work = *worker->current_;
+    auto& fiber = *work.fiber;
+    if (work.suspended) work.suspended(false,processor_service_us());
+    fiber.received_ns += std::max<int64_t>(0,service_ns()-fiber.anchor_ns);
+    if (swapcontext(&fiber.context,&worker->dispatcher_context_->context)) std::terminate();
+    if (work.suspended) work.suspended(true,processor_service_us());
+}
+
+void CpuWorker::fiber_entry() {
+    auto& work = *current_worker->current_;
+    work.operation();
+    work.fiber->complete = true;
 }
 
 CpuWorker::CpuWorker(int core, RuntimeManager* manager, NodeExecutor executor)
@@ -46,9 +117,27 @@ void CpuWorker::stop() {
 }
 
 bool CpuWorker::post(int priority, std::function<void()> operation) {
+    return post_work(priority,std::move(operation),{},false);
+}
+
+bool CpuWorker::post_cooperative(int priority, std::function<void()> operation,
+                                  std::function<void(bool,int64_t)> suspended) {
+    return post_work(priority,std::move(operation),std::move(suspended),true);
+}
+
+bool CpuWorker::post_work(int priority, std::function<void()> operation,
+                          std::function<void(bool,int64_t)> suspended, bool cooperative) {
+    auto work = std::make_shared<Work>();
+    work->priority = priority;
+    work->operation = std::move(operation);
+    work->suspended = std::move(suspended);
+    work->cooperative = cooperative;
+    if (cooperative) work->fiber = std::make_shared<Fiber>();
     std::lock_guard<std::mutex> lock(mutex_);
-    if (closed_ || !ready_ || !operation) return false;
-    queue_.push({priority, next_sequence_++, std::move(operation)});
+    if (closed_ || !ready_ || !work->operation) return false;
+    work->sequence = next_sequence_++;
+    queue_.push(std::move(work));
+    next_priority_.store(queue_.top()->priority);
     is_idle_.store(false);
     condition_.notify_all();
     return true;
@@ -56,6 +145,7 @@ bool CpuWorker::post(int priority, std::function<void()> operation) {
 
 void CpuWorker::worker_loop() {
     current_worker = this;
+    dispatcher_context_ = std::make_unique<Fiber>(false);
     int error = EINVAL;
     if (cpu_core_ >= 0 && cpu_core_ < CPU_SETSIZE) {
         cpu_set_t cores;
@@ -74,18 +164,34 @@ void CpuWorker::worker_loop() {
     }
     condition_.notify_all();
     while (true) {
-        std::function<void()> operation;
         {
             std::unique_lock<std::mutex> lock(mutex_);
             condition_.wait(lock, [this] { return closed_ || !queue_.empty(); });
             if (queue_.empty() && closed_) break;
-            operation = queue_.top().operation;
+            current_ = queue_.top();
             queue_.pop();
+            next_priority_.store(queue_.empty() ? INT_MAX : queue_.top()->priority);
         }
         actual_core_.store(sched_getcpu());
-        operation();
+        if (current_->fiber) {
+            auto& fiber = *current_->fiber;
+            if (!fiber.initialized) {
+                const auto stack = fiber.context.uc_stack;
+                if (getcontext(&fiber.context)) fiber.error = errno;
+                fiber.context.uc_stack = stack;
+                fiber.context.uc_link = &dispatcher_context_->context;
+                if (!fiber.error) makecontext(&fiber.context,&CpuWorker::fiber_entry,0);
+                fiber.initialized = true;
+            }
+            fiber.anchor_ns = service_ns();
+            if (fiber.error) { current_->operation(); fiber.complete = true; }
+            else if (swapcontext(&dispatcher_context_->context,&fiber.context)) std::terminate();
+        } else current_->operation();
         {
             std::lock_guard<std::mutex> lock(mutex_);
+            if (current_->fiber && !current_->fiber->complete) queue_.push(current_);
+            current_.reset();
+            next_priority_.store(queue_.empty() ? INT_MAX : queue_.top()->priority);
             is_idle_.store(queue_.empty());
         }
     }

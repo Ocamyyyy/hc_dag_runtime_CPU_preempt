@@ -5,6 +5,10 @@
 #include <mutex>
 #include <queue>
 #include <thread>
+#include <memory>
+#include <climits>
+
+extern "C" void hc_cpu_checkpoint();
 
 class RuntimeManager;
 
@@ -18,6 +22,11 @@ public:
     void stop();
     void submit(NodeInstance* node);
     bool post(int priority, std::function<void()> operation);
+    bool post_cooperative(int priority, std::function<void()> operation,
+                          std::function<void(bool, int64_t)> suspended);
+    static void checkpoint();
+    static int64_t processor_service_us();
+    static int context_error();
     int get_core() const { return cpu_core_; }
     int get_actual_core() const { return actual_core_.load(); }
     int get_affinity_error() const { return affinity_error_.load(); }
@@ -25,15 +34,24 @@ public:
     bool is_current_thread() const;
     bool accepting();
 private:
+    struct Fiber;
     struct Work {
         int priority;
         uint64_t sequence;
         std::function<void()> operation;
-        bool operator>(const Work& other) const {
-            return priority != other.priority ? priority > other.priority
-                                               : sequence > other.sequence;
+        std::function<void(bool,int64_t)> suspended;
+        std::shared_ptr<Fiber> fiber;
+        bool cooperative{false};
+    };
+    struct Later {
+        bool operator()(const std::shared_ptr<Work>& first, const std::shared_ptr<Work>& second) const {
+            return first->priority != second->priority ? first->priority > second->priority
+                                                      : first->sequence > second->sequence;
         }
     };
+    bool post_work(int priority, std::function<void()> operation,
+                   std::function<void(bool,int64_t)> suspended, bool cooperative);
+    static void fiber_entry();
     void worker_loop();
     int cpu_core_;
     RuntimeManager* mgr_;
@@ -41,7 +59,10 @@ private:
     std::mutex mutex_;
     std::mutex join_mutex_;
     std::condition_variable condition_;
-    std::priority_queue<Work, std::vector<Work>, std::greater<Work>> queue_;
+    std::priority_queue<std::shared_ptr<Work>, std::vector<std::shared_ptr<Work>>, Later> queue_;
+    std::shared_ptr<Work> current_;
+    std::unique_ptr<Fiber> dispatcher_context_;
+    std::atomic<int> next_priority_{INT_MAX};
     std::thread thread_;
     uint64_t next_sequence_{0};
     bool started_{false};

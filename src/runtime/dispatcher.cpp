@@ -1,6 +1,7 @@
 #include "runtime/dispatcher.h"
 #include <chrono>
 #include <iostream>
+#include "backend/fpga_backend.h"
 
 namespace {
 int64_t time_us() {
@@ -54,6 +55,38 @@ bool Dispatcher::has_backend(int resource) const {
     return backends_.count(resource) != 0;
 }
 
+bool Dispatcher::supports_preemption(int resource, int function) const {
+    const auto backend = backends_.find(resource);
+    return backend != backends_.end() && backend->second->supports_preemption(function);
+}
+
+std::optional<RpStateSnapshot> Dispatcher::rp_state(int resource, int rp) const {
+    const auto backend = backends_.find(resource);
+    if (backend == backends_.end()) return {};
+    const auto fpga = std::dynamic_pointer_cast<FpgaBackend>(backend->second);
+    return fpga ? fpga->get_rp_state(resource,rp) : std::nullopt;
+}
+
+ReconfigurationSubmitStatus Dispatcher::configure(NodeInstance* node, uint64_t identity) {
+    const auto backend = backends_.find(node->tmpl->assigned_resource_id);
+    const auto fpga = backend == backends_.end() ? nullptr : std::dynamic_pointer_cast<FpgaBackend>(backend->second);
+    if (!fpga) return ReconfigurationSubmitStatus::INVALID_REQUEST;
+    ReconfigurationRequest request;
+    request.configuration_request_id = identity;
+    request.resource_id = node->tmpl->assigned_resource_id;
+    request.rp_id = node->tmpl->assigned_region_id;
+    request.function_id = node->tmpl->function_id;
+    request.bitstream_id = node->tmpl->configuration_id;
+    request.expected_config_us = node->tmpl->conservative_reconfiguration_us;
+    return fpga->configure(std::move(request),[manager=mgr_,job=node->job_id,name=node->node_id](ReconfigurationResult result) {
+        RuntimeEvent event;
+        event.type = EventType::CONFIG_COMPLETE;
+        event.job_id = job; event.node_id = name;
+        event.configuration_result = std::move(result);
+        manager->post_event(std::move(event));
+    });
+}
+
 BackendSubmission Dispatcher::submit_fpga(NodeInstance* node) {
     return submit_execution(node);
 }
@@ -72,6 +105,13 @@ BackendSubmission Dispatcher::submit_execution(NodeInstance* node) {
     request.expected_exec_us = std::max(0, node->tmpl->accel_exec_us);
     request.payload = node->execution_payload;
     request.priority = node->trace.task_priority;
+    request.on_progress = [manager=mgr_](ExecutionProgress progress) {
+        RuntimeEvent event;
+        event.type = EventType::CPU_PROGRESS;
+        event.job_id = progress.job_id; event.node_id = progress.node_id;
+        event.progress = std::move(progress);
+        manager->post_event(std::move(event));
+    };
     request.deadline_monotonic_us = node->deadline_monotonic_us;
     const uint64_t identity = request.request_id;
     const auto status = backend->second->submit(std::move(request), [manager = mgr_](ExecutionResult result) {

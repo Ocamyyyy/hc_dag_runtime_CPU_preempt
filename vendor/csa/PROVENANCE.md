@@ -1,5 +1,11 @@
 # CSA execution subset provenance
 
+Stage-8 local instrumentation: `src/csa_layout_core.c` calls an optional weak
+`hc_cpu_checkpoint` at the existing outer tile boundary. No indexing, arithmetic,
+padding, file operation order or DMA sequence changes. Without CpuWorker linkage
+the hook is absent. `src/applications/csa.cpp` checkpoints between complete frames.
+Only the local copy is instrumented; SOURCE_SHA256SUMS still records the original.
+
 The stage-5 FPGA extension adds byte-identical `csa_fpga_backend.c`,
 `csa_fpga_formal_bridge.c` and their headers from the same frozen interface
 project. They are compiled into a private adapter library behind the existing

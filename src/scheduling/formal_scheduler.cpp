@@ -273,6 +273,12 @@ Tick union_length(std::vector<Interval> intervals) {
 FormalScheduler::FormalScheduler(Contract contract, Mode mode)
     : contract_(std::move(contract)), mode_(mode) {}
 
+void FormalScheduler::suspend_soft(const std::string& reason) {
+    overrun_ = true;
+    ++revision_;
+    trace_.push_back({"RUNTIME_SAFETY_GATE",now_,{-1,0,-1},{},0,0,0,reason});
+}
+
 void FormalScheduler::materialize(int task_id, Tick release) {
     const auto& task = contract_.tasks.at(task_id);
     for (const auto& path : task.initial_slack) {
@@ -314,6 +320,7 @@ void FormalScheduler::update(Schedule schedule, Tick now) {
     }
     schedule_ = std::move(schedule);
     now_ = now;
+    trace_.push_back({"PREDICTION_UPDATE",now_,{-1,0,-1},{},0,0,0,"actual runtime snapshot; committed debits retained"});
     for (const auto& entry : schedule_) materialize(entry.second.task, entry.second.release);
     ++revision_;
 }

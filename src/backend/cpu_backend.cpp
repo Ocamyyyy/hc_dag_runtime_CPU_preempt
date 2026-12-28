@@ -13,18 +13,13 @@ int64_t time_us() {
     return std::chrono::duration_cast<std::chrono::microseconds>(
         std::chrono::steady_clock::now().time_since_epoch()).count();
 }
-int64_t service_us() {
-    timespec value{};
-    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &value)) return -1;
-    return int64_t(value.tv_sec) * 1000000 + value.tv_nsec / 1000;
-}
 }
 
 class CpuBackend::Impl {
 public:
     Impl(std::shared_ptr<CpuWorker> configured_worker,
-         std::shared_ptr<const ExecutionRegistry> configured_registry)
-        : worker(std::move(configured_worker)), registry(std::move(configured_registry)) {}
+         std::shared_ptr<const ExecutionRegistry> configured_registry, bool preempt)
+        : worker(std::move(configured_worker)), registry(std::move(configured_registry)), cooperative(preempt) {}
 
     bool initialize() {
         std::lock_guard<std::mutex> lock(mutex);
@@ -45,26 +40,41 @@ public:
         const auto status = registry->validate(request);
         if (status != SubmitStatus::ACCEPTED) return status;
         if (identities.count(request.request_id)) return SubmitStatus::INVALID_REQUEST;
-        if (active) return SubmitStatus::RESOURCE_BUSY;
+        if (active && !cooperative) return SubmitStatus::RESOURCE_BUSY;
         const auto implementation = registry->implementation(request.target.function_id, NodeType::CPU);
         if (!implementation || !implementation->execute) return SubmitStatus::UNSUPPORTED_TARGET;
-        auto domain = registry->try_acquire_domain(request.target);
-        if (!domain) return SubmitStatus::RESOURCE_BUSY;
+        const bool resumable = cooperative && implementation->cooperative_cpu &&
+                               registry->is_private_cpu_domain(request.target);
+        if (cooperative && !resumable) return SubmitStatus::UNSUPPORTED_TARGET;
+        auto domain = resumable ? std::shared_ptr<void>{} : registry->try_acquire_domain(request.target);
+        if (!resumable && !domain) return SubmitStatus::RESOURCE_BUSY;
         auto payload = std::dynamic_pointer_cast<const InvocationPayload>(request.payload);
         auto lease = std::make_shared<BufferLease>();
         const auto lease_status = lease->acquire(*payload);
         if (lease_status != SubmitStatus::ACCEPTED) return lease_status;
         const auto identity = request.request_id;
-        active = true;
+        ++active;
         identities.insert(identity);
         const int priority = request.priority;
-        bool posted = worker->post(priority, [this, request = std::move(request),
+        const auto progress = [notify=request.on_progress,identity,job=request.job_id,node=request.node_id,
+                               resource=request.target.resource_id](bool resumed,int64_t service) {
+            if (!notify) return;
+            try { notify({resumed ? ExecutionProgressKind::RESUME : ExecutionProgressKind::PREEMPT,
+                          identity,job,node,resource,time_us(),service}); } catch (...) {}
+        };
+        auto operation = [this, request = std::move(request),
                                   callback = std::move(callback), implementation, payload, lease, domain] () mutable {
             ExecutionResult result;
             const int64_t start = time_us();
-            const int64_t service_start = service_us();
+            const int64_t service_start = CpuWorker::processor_service_us();
             try {
-                if (sched_getcpu() != worker->get_core()) {
+                if (request.on_progress)
+                    request.on_progress({ExecutionProgressKind::START,request.request_id,request.job_id,
+                        request.node_id,request.target.resource_id,start,0});
+                if (CpuWorker::context_error()) {
+                    result.error_code = static_cast<int>(ExecutionError::OPERATOR_FAILED);
+                    result.error_message = "CPU execution context initialization failed";
+                } else if (sched_getcpu() != worker->get_core()) {
                     result.error_code = static_cast<int>(ExecutionError::AFFINITY_FAILED);
                     result.error_message = "CPU Worker is not running on its configured core";
                 } else if (request.deadline_monotonic_us && start >= request.deadline_monotonic_us) {
@@ -95,7 +105,7 @@ public:
             result.start_time_us = start;
             result.end_time_us = time_us();
             result.actual_exec_us = result.end_time_us - start;
-            const auto service_end = service_us();
+            const auto service_end = CpuWorker::processor_service_us();
             if (service_start >= 0 && service_end >= service_start)
                 result.processor_service_us = service_end - service_start;
             if (result.status == ExecutionStatus::FAILED && !result.error_code)
@@ -116,12 +126,17 @@ public:
             try { callback(std::move(result)); } catch (...) {}
             {
                 std::lock_guard<std::mutex> state_lock(mutex);
-                active = false;
+                --active;
             }
             condition.notify_all();
-        });
+        };
+        bool posted = false;
+        try {
+            posted = resumable ? worker->post_cooperative(priority,std::move(operation),progress)
+                               : worker->post(priority,std::move(operation));
+        } catch (...) {}
         if (!posted) {
-            active = false;
+            --active;
             identities.erase(identity);
             return SubmitStatus::CLOSED;
         }
@@ -147,14 +162,15 @@ public:
     std::condition_variable condition;
     std::set<uint64_t> identities;
     bool initialized{false};
-    bool active{false};
+    std::size_t active{0};
+    bool cooperative{false};
     bool closing{false};
     bool closed{false};
 };
 
 CpuBackend::CpuBackend(std::shared_ptr<CpuWorker> worker,
-                       std::shared_ptr<const ExecutionRegistry> registry)
-    : impl_(std::make_unique<Impl>(std::move(worker), std::move(registry))) {}
+                       std::shared_ptr<const ExecutionRegistry> registry, bool cooperative)
+    : impl_(std::make_unique<Impl>(std::move(worker), std::move(registry),cooperative)) {}
 CpuBackend::~CpuBackend() { shutdown(); }
 bool CpuBackend::initialize() { return impl_->initialize(); }
 SubmitStatus CpuBackend::submit(ExecutionRequest request, CompletionCallback callback) {
@@ -162,3 +178,8 @@ SubmitStatus CpuBackend::submit(ExecutionRequest request, CompletionCallback cal
 }
 void CpuBackend::shutdown() { impl_->shutdown(); }
 std::shared_ptr<CpuWorker> CpuBackend::worker() const { return impl_->worker; }
+bool CpuBackend::is_preemptable() const { return impl_->cooperative; }
+bool CpuBackend::supports_preemption(int function_id) const {
+    const auto implementation = impl_->registry->implementation(function_id,NodeType::CPU);
+    return impl_->cooperative && implementation && implementation->cooperative_cpu;
+}

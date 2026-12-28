@@ -125,6 +125,7 @@ target_link_libraries(scheduling_layer PUBLIC task_model_layer Threads::Threads)
 
 add_library(runtime_layer
     src/runtime/runtime_manager.cpp
+    src/runtime/formal_runtime.cpp
     src/runtime/dispatcher.cpp
     src/runtime/runtime_trace.cpp
 )
@@ -242,4 +243,7 @@ if(HC_BUILD_HOST_TESTS)
     target_include_directories(sar_reference_replay_test SYSTEM PRIVATE vendor/dagtest/deps/include)
     target_link_libraries(sar_reference_replay_test PRIVATE runtime_layer satellite_applications)
     add_test(NAME sar_reference_replay COMMAND sar_reference_replay_test ${CMAKE_CURRENT_SOURCE_DIR})
+    add_executable(online_runtime_test validation/host/online_runtime_test.cpp)
+    target_link_libraries(online_runtime_test PRIVATE runtime_layer satellite_applications)
+    add_test(NAME online_runtime COMMAND online_runtime_test)
 endif()
