@@ -38,6 +38,8 @@ bool RuntimeManager::hold_execution_result(const RuntimeEvent& event, NodeInstan
     physical.actual_cpu_core = result.actual_target.cpu_core;
     physical.tags = {{"backend_status",std::to_string(static_cast<int>(result.status))},
         {"dag_advance_allowed","false"}, {"timing_mode","CONSERVATIVE_COMPATIBLE"}};
+    const auto timings=execution_timing_tags(result.timing);
+    physical.tags.insert(timings.begin(),timings.end());
     record_trace(std::move(physical));
     if (result.status != ExecutionStatus::SUCCEEDED) return false;
     if (node.tmpl->node_type == NodeType::CPU) {

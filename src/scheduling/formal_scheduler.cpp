@@ -275,6 +275,8 @@ FormalScheduler::FormalScheduler(Contract contract, Mode mode)
 
 void FormalScheduler::suspend_soft(const std::string& reason) {
     overrun_ = true;
+    if (safety_reasons_.count(reason) || safety_reasons_.size() >= 64) return;
+    safety_reasons_.insert(reason);
     ++revision_;
     record_trace({"RUNTIME_SAFETY_GATE",now_,{-1,0,-1},{},0,0,0,reason});
 }
@@ -348,6 +350,7 @@ Admission FormalScheduler::assess(Candidate candidate) const {
         result.reason = "INVALID_ACTION"; return result;
     }
     const Tick end = checked_add(now_, candidate.duration);
+    if (feedback_) return assess_feedback(candidate);
     struct View { const Task* task; Tick release; const JobSnapshot* job; std::map<int, Interval> windows; };
     std::vector<View> views;
     for (const auto& task_entry : contract_.tasks) {
@@ -446,17 +449,39 @@ void FormalScheduler::record_saving(const Saving& saving) {
         throw std::invalid_argument("saving requires matching completed Hard node");
     if (saving.conservative_execution != node.execution || saving.conservative_configuration != node.reconfiguration)
         throw std::invalid_argument("saving differs from imported analysis demand");
+    if (saving.same_execution_boundary && saving.actual_execution > node.execution)
+        record_overrun(saving.node,saving.actual_execution,node.execution);
+    if (saving.same_configuration_boundary && saving.actual_configuration > node.reconfiguration)
+        record_overrun(saving.node,saving.actual_configuration,node.reconfiguration);
     savings_.insert(saving.node);
     const Tick execution = saving.same_execution_boundary ? std::max<Tick>(0, node.execution - saving.actual_execution) : 0;
     const Tick configuration = saving.same_configuration_boundary ? std::max<Tick>(0, node.reconfiguration - saving.actual_configuration) : 0;
     for (const auto& path : task.paths) if (std::find(path.second.begin(), path.second.end(), node.id) != path.second.end()) {
-        record_trace({"SAVING_CANDIDATE_ONLY", now_, {task.id, job->second.release, path.first},
+        const PathKey key{task.id,job->second.release,path.first};
+        record_trace({"SAVING_CANDIDATE_ONLY", now_, key,
                           saving.node, 0, execution, configuration,
+                          feedback_ ? "candidate checked against remaining-work envelope" :
                           mode_ == Mode::SlackReclaim ? "NO_CERTIFICATE: never credited to admission" : "shadow only"});
+        if (feedback_ && !overrun_ && !std::all_of(path.second.begin(),path.second.end(),[&](int identity) {
+            return job->second.completed.count(identity);
+        })) {
+            const auto headroom = feedback_headroom(0);
+            const Tick potential = checked_add(execution,configuration);
+            const Tick capacity = headroom ? std::max<Tick>(0,*headroom-static_cast<Tick>(std::ceil(std::max(0.0,remaining(key))))) : 0;
+            const Tick credit = std::min(potential,capacity);
+            if (credit) {
+                current_[key] = remaining(key)+credit;
+                credited_[key] = checked_add(credited_[key],credit);
+                certified_total_ = checked_add(certified_total_,credit);
+                record_trace({"PATH_RECLAIM",now_,key,saving.node,0,execution,configuration,
+                    "SERIAL_RESIDUAL_ENVELOPE_V1; upper demands only; commitments retained",current_.at(key),task.initial_slack.at(path.first),credit});
+                ++revision_;
+            }
+        }
     }
-    if ((saving.same_execution_boundary && node.minimum_execution && saving.actual_execution < *node.minimum_execution) ||
+    if (!feedback_ && ((saving.same_execution_boundary && node.minimum_execution && saving.actual_execution < *node.minimum_execution) ||
         (saving.same_configuration_boundary && node.type == NodeType::FPGA && node.minimum_reconfiguration &&
-         saving.actual_configuration < *node.minimum_reconfiguration)) {
+         saving.actual_configuration < *node.minimum_reconfiguration))) {
         overrun_ = true;
         ++revision_;
         record_trace({"TIMING_LOWER_BOUND_VIOLATION", now_, {-1,0,-1}, saving.node, 0, 0, 0,
@@ -471,6 +496,7 @@ void FormalScheduler::record_saving(const Saving& saving) {
 void FormalScheduler::record_overrun(Ref node, Tick measured, Tick budget) {
     if (measured <= budget) return;
     overrun_ = true;
+    if (!overrun_nodes_.insert(node).second) return;
     ++revision_;
     record_trace({"BUDGET_OVERRUN", now_, {-1, 0, -1}, node, 0, 0, 0,
                       std::to_string(measured) + ">" + std::to_string(budget)});
@@ -491,8 +517,16 @@ void FormalScheduler::retire_settled_job(JobKey identity, bool aborted) {
             iterator = current_.erase(iterator);
         } else ++iterator;
     }
+    for (auto iterator=credited_.begin();iterator!=credited_.end();) {
+        if (std::get<0>(iterator->first)==job.task && std::get<1>(iterator->first)==job.release) iterator=credited_.erase(iterator);
+        else ++iterator;
+    }
     for (auto iterator = savings_.begin(); iterator != savings_.end();) {
         if (iterator->task == job.task && iterator->job == job.id) iterator = savings_.erase(iterator);
+        else ++iterator;
+    }
+    for (auto iterator=overrun_nodes_.begin();iterator!=overrun_nodes_.end();) {
+        if (iterator->task==job.task && iterator->job==job.id) iterator=overrun_nodes_.erase(iterator);
         else ++iterator;
     }
     const auto retired = retired_release_.find(identity.first);
@@ -503,8 +537,8 @@ void FormalScheduler::retire_settled_job(JobKey identity, bool aborted) {
 }
 
 bool ResidentIdentity::operator==(const ResidentIdentity& other) const {
-    return std::tie(resource, rp, shell, rm, bitstream_sha256) ==
-           std::tie(other.resource, other.rp, other.shell, other.rm, other.bitstream_sha256);
+    return std::tie(resource, rp, shell, rm, bitstream_sha256, configuration_id) ==
+           std::tie(other.resource, other.rp, other.shell, other.rm, other.bitstream_sha256, other.configuration_id);
 }
 ResidencyLedger::ResidencyLedger(std::vector<ResidentIdentity> whitelist) : whitelist_(std::move(whitelist)) {
     if (whitelist_.empty()) throw std::invalid_argument("explicit RP/RM/bitstream identity whitelist required");

@@ -19,18 +19,18 @@ struct EoMapping {
 class EoSession {
 public:
     explicit EoSession(std::string new_output_directory, bool experimental_npu_dpr = false);
-    ~EoSession();
-    bool initialize();
-    void shutdown();
+    virtual ~EoSession();
+    virtual bool initialize();
+    virtual void shutdown();
     bool healthy() const;
     bool fpga_residency_known() const;
     bool configure_soft_model(std::string json_path,std::string raw_path);
-    bool supports_soft_model() const;
+    virtual bool supports_soft_model() const;
     bool configure_shared_device(std::string firmware_root);
-    bool shared_device() const;
-    FpgaDriverResult configure(const ReconfigurationRequest& request,const std::string& basename,
+    virtual bool shared_device() const;
+    virtual FpgaDriverResult configure(const ReconfigurationRequest& request,const std::string& basename,
                                uint64_t bytes,const std::string& sha256,const std::string& rm);
-    ExecutionResult execute(const ExecutionRequest& request);
+    virtual ExecutionResult execute(const ExecutionRequest& request);
 private:
     class Impl;
     std::unique_ptr<Impl> impl_;

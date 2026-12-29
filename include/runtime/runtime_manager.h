@@ -93,6 +93,11 @@ struct RuntimeTotals {
     uint64_t released{0}, completed{0}, failed{0}, dropped{0}, completed_nodes{0}, hard_deadline_misses{0};
 };
 
+struct SoftStreamStatistics {
+    uint64_t requested{0}, admitted{0}, rejected_full{0}, completed{0}, failed{0};
+    uint64_t active{0}, peak_active{0}, response_total_us{0}, response_max_us{0};
+};
+
 std::vector<NodeInstance*> get_initial_ready_nodes(JobInstance&);
 std::vector<NodeInstance*> advance_dag(JobInstance&, const std::string&, int64_t);
 
@@ -131,6 +136,9 @@ public:
     uint64_t trace_history_evictions() const;
     RuntimeUsage usage_after_stop() const;
     RuntimeTotals totals() const;
+    void set_configuration_reuse(std::vector<chapter4::ResidentIdentity> whitelist);
+    void set_soft_queue_capacity(unsigned capacity);
+    std::map<std::string,SoftStreamStatistics> soft_statistics() const;
 
 private:
     void event_loop();
@@ -181,6 +189,12 @@ private:
     void formal_continue_batches();
     std::map<uint64_t,std::pair<std::string,std::string>> formal_configurations_;
     std::map<int,std::string> formal_resident_;
+    std::unique_ptr<chapter4::ResidencyLedger> residency_;
+    std::vector<chapter4::ResidentIdentity> residency_whitelist_;
+    std::map<uint64_t,chapter4::ResidentIdentity> residency_pending_;
+    void refresh_residency();
+    std::optional<chapter4::ResidentIdentity> resident_target(const NodeInstance& node) const;
+    std::vector<chapter4::Saving> pending_savings_;
     std::map<chapter4::Ref, std::pair<std::string,std::string>> formal_owners_;
     std::set<chapter4::Ref> formal_budgeted_;
     std::set<std::pair<int,chapter4::Tick>> formal_releases_;
@@ -240,6 +254,8 @@ private:
     std::atomic<int> jobs_completed_{0};
     std::atomic<int> jobs_failed_{0};
     std::atomic<uint64_t> jobs_dropped_{0}, successful_nodes_{0}, hard_deadline_misses_{0};
+    unsigned soft_queue_capacity_{0};
+    std::map<std::string,SoftStreamStatistics> soft_statistics_;
 
     std::shared_ptr<BaselineScheduler>  scheduler_;
     std::shared_ptr<Dispatcher>         dispatcher_;

@@ -129,6 +129,10 @@ public:
     double remaining(PathKey key) const;
     const std::map<PathKey, double>& future_reservations() const { return future_; }
     bool soft_enabled() const { return !overrun_; }
+    void enable_actual_feedback();
+    bool actual_feedback() const { return feedback_; }
+    void set_soft_occupancies(std::vector<FixedOccupancy> occupancies);
+    Tick certified_total() const { return certified_total_; }
     const Contract& contract() const { return contract_; }
     const Schedule& schedule() const { return schedule_; }
     SoftDecision select_cpu_fpga(const SoftQueues& queues, const std::set<int>& idle,
@@ -147,12 +151,21 @@ private:
         Tick configuration_candidate{0};
         std::string detail;
         double remaining_budget{-1}, initial_budget{-1};
+        Tick certified{0};
     };
     Contract contract_;
     Mode mode_;
     Tick now_{0};
     uint64_t revision_{0};
     bool overrun_{false};
+    std::set<Ref> overrun_nodes_;
+    std::set<std::string> safety_reasons_;
+    bool feedback_{false};
+    Tick certified_total_{0};
+    std::vector<FixedOccupancy> soft_occupancies_;
+    std::map<PathKey,Tick> credited_;
+    std::optional<Tick> feedback_headroom(Tick added) const;
+    Admission assess_feedback(Candidate candidate) const;
     Schedule schedule_;
     std::map<PathKey, double> current_;
     std::map<PathKey, double> future_;
@@ -172,6 +185,7 @@ struct ResidentIdentity {
     std::string shell;
     std::string rm;
     std::string bitstream_sha256;
+    int configuration_id{-1};
     bool operator==(const ResidentIdentity& other) const;
 };
 

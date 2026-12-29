@@ -1,0 +1,53 @@
+{
+  "schema": "runtime-calibration-plan-v1",
+  "hardware_profile": "TRY9B-D-NATIVE-SIX-20261224",
+  "cpu_compute": [0, 1],
+  "cpu_control_and_device": 2,
+  "cpu_trace": 3,
+  "warmups": 1,
+  "measurements": 3,
+  "empirical_margin": 0.25,
+  "timing_lower_bound_certified": false,
+  "wcet_certified": false,
+  "families": {
+    "SAR": [
+      {"node": "S2_0", "function_id": 100, "resources": [0, 1, 10]},
+      {"node": "S3_0", "function_id": 110, "resources": [0, 1, 11]},
+      {"node": "S4_global", "function_id": 200, "resources": [0, 1]},
+      {"node": "S5_0", "function_id": 120, "resources": [0, 1, 10]},
+      {"node": "S6_0", "function_id": 130, "resources": [0, 1, 11]},
+      {"node": "S7_0", "function_id": 140, "resources": [0, 1, 10]},
+      {"node": "S8_global", "function_id": 210, "resources": [0, 1]},
+      {"node": "S9_0", "function_id": 150, "resources": [0, 1, 11]},
+      {"node": "S10_0", "function_id": 160, "resources": [0, 1, 10]},
+      {"node": "S11_Merge", "function_id": 220, "resources": [0, 1]}
+    ],
+    "HardEO": [
+      {"node": "Prepare", "function_id": 300, "resources": [0, 1]},
+      {"node": "ImageMake_0", "function_id": 310, "resources": [0, 1, 11]},
+      {"node": "ImageMake_1", "function_id": 310, "resources": [0, 1, 11]},
+      {"node": "Join", "function_id": 321, "resources": [0, 1]},
+      {"node": "InputUpload", "function_id": 322, "resources": [20]},
+      {"node": "NPU", "function_id": 330, "resources": [20]},
+      {"node": "Decode", "function_id": 340, "resources": [0, 1]},
+      {"node": "NMS", "function_id": 350, "resources": [0, 1, 10]}
+    ],
+    "SoftEO": [
+      {"node": "E0_PREPARE", "function_id": 400, "resources": [0, 1]},
+      {"node": "E1_IMAGEMake", "function_id": 410, "resources": [0, 1, 11]},
+      {"node": "E2_NPU", "function_id": 420, "resources": [20]},
+      {"node": "E3_DECODE", "function_id": 430, "resources": [0, 1]},
+      {"node": "E4_NMS", "function_id": 441, "resources": [0, 1, 10]},
+      {"node": "E5_RESULT", "function_id": 450, "resources": [0, 1]}
+    ]
+  },
+  "configuration_domains": {"10": ["Bypass", "FFT", "NMS"], "11": ["Bypass", "M2", "ImageMake"]},
+  "model_switches": [["hard640", "hard640"], ["hard640", "soft352"], ["soft352", "soft352"], ["soft352", "hard640"]],
+  "known_adapter_blockers": [
+    {"application": "SAR", "function_ids": [110, 130, 150], "resources": [11], "reason": "shared_csa_ops has no M2 coefficient/execute callbacks; static CsaFpgaDeviceDriver must not be initialized beside the shared W3 session"},
+    {"application": "HardEO", "function_ids": [350], "resources": [0, 1], "reason": "formal shared registry omits private CPU NMS implementation"},
+    {"application": "HardEO", "function_ids": [310], "resources": [11], "reason": "private CPU Job tickets are not yet bridged to shared-session ImageMake and Join"},
+    {"application": "SoftEO", "function_ids": [441], "resources": [10], "reason": "class-aware mask ABI is not the Hard EO kept-detections ABI; shared adapter not registered"}
+  ],
+  "status": "SOFTWARE_PLAN_NOT_A_MEASURED_OR_FROZEN_PARAMETER_CONTRACT"
+}

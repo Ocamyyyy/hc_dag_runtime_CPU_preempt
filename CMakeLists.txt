@@ -122,6 +122,7 @@ endif()
 
 add_library(scheduling_layer src/scheduling/scheduler.cpp
     src/scheduling/formal_scheduler.cpp
+    src/scheduling/feedback_envelope.cpp
     src/scheduling/soft_policy.cpp
     src/scheduling/scheduling_trace.cpp)
 target_include_directories(scheduling_layer PUBLIC include)
@@ -222,6 +223,9 @@ install(FILES docs/stage10_single_job_runtime.md DESTINATION docs)
 install(FILES docs/experimental_npu_dpr.md DESTINATION docs)
 install(FILES docs/stage11_v2_dual_model.md DESTINATION docs)
 install(FILES docs/formal_joint_single_job.md DESTINATION docs)
+install(FILES docs/device_workers_calibration.md DESTINATION docs)
+install(DIRECTORY config/calibration DESTINATION config)
+install(PROGRAMS tools/calibration_report.py DESTINATION tools)
 install(FILES README.md DESTINATION .)
 if(HC_BUILD_EO_DEVICE)
     set_target_properties(sar_eo_runtime_board_test PROPERTIES
@@ -275,6 +279,10 @@ if(HC_BUILD_HOST_TESTS)
     add_executable(formal_device_runtime_test validation/host/formal_device_runtime_test.cpp)
     target_link_libraries(formal_device_runtime_test PRIVATE runtime_layer)
     add_test(NAME formal_device_runtime COMMAND formal_device_runtime_test)
+    add_executable(runtime_feedback_test validation/host/runtime_feedback_test.cpp)
+    target_link_libraries(runtime_feedback_test PRIVATE runtime_layer)
+    add_test(NAME runtime_feedback COMMAND runtime_feedback_test)
+    set_tests_properties(runtime_feedback PROPERTIES TIMEOUT 20)
     add_executable(frozen_deployment_test validation/host/frozen_deployment_test.cpp)
     target_include_directories(frozen_deployment_test SYSTEM PRIVATE vendor/dagtest/deps/include)
     target_link_libraries(frozen_deployment_test PRIVATE scheduling_layer)
@@ -309,9 +317,15 @@ if(HC_BUILD_HOST_TESTS)
     target_include_directories(joint_rp_protocol_test PRIVATE vendor/dagtest/hw)
     target_link_libraries(joint_rp_protocol_test PRIVATE satellite_applications)
     add_test(NAME joint_rp_protocol COMMAND joint_rp_protocol_test)
+    add_executable(device_workers_test validation/host/device_workers_test.cpp)
+    target_link_libraries(device_workers_test PRIVATE satellite_applications)
+    add_test(NAME device_workers COMMAND device_workers_test)
+    set_tests_properties(device_workers PROPERTIES TIMEOUT 20)
     set_tests_properties(experimental_dpr experimental_dpr_timeout PROPERTIES TIMEOUT 10)
     add_test(NAME firmware_preparation COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/firmware_preparation_test.py ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME calibration_report COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/calibration_report_test.py ${CMAKE_CURRENT_SOURCE_DIR})
     add_test(NAME pilot_cli COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/pilot_cli_test.py $<TARGET_FILE:formal_joint_board_test>
         ${CMAKE_CURRENT_SOURCE_DIR} $<TARGET_FILE:chapter4_runtime_inspect>)

@@ -233,6 +233,7 @@ public:
                 result.completed_frames = driver_result.completed_frames;
                 result.buffers_quarantined = driver_result.buffers_quarantined;
                 result.driver_cpu_core = driver_result.actual_cpu_core;
+                result.timing = driver_result.timing;
                 if (driver_result.cancelled) result.status = ExecutionStatus::CANCELLED;
 
                 emit({driver_result.success ? FpgaEventType::COMPLETE
@@ -364,6 +365,7 @@ public:
                 result.experimental_npu_dpr = driver_result.experimental_npu_dpr;
                 result.npu_session_at_submit = driver_result.npu_session_at_config_submit;
                 result.npu_call_active_at_submit = driver_result.npu_call_active_at_config_submit;
+                result.timing = driver_result.timing;
                 emit({driver_result.success ? FpgaEventType::COMPLETE
                                             : FpgaEventType::FAIL,
                       FpgaOperationDomain::CONFIGURATION,

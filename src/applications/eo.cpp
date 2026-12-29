@@ -34,6 +34,9 @@ bool eo_invocation_extent_valid(const ExecutionRequest& request, bool shared_dev
 }
 
 namespace {
+int64_t execution_clock_us() {
+    return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
 constexpr const char* contract = "dagtest-eo-v2";
 constexpr const char* rgb = "eo.rgb.u8.half";
 constexpr const char* c4 = "eo.c4.i8.half";
@@ -162,8 +165,12 @@ public:
         ready = false;
         closed = true;
     }
-    ExecutionResult execute(const ExecutionRequest& request) {
+    ExecutionResult execute(const ExecutionRequest& request, ExecutionTiming& timing) {
+        const auto waiting=execution_clock_us();
         std::lock_guard<std::mutex> lock(mutex);
+        timing.api_start_us=execution_clock_us();
+        timing.shared_wait_us=timing.api_start_us-waiting;
+        timing.shared_domain="W3_GLOBAL_SESSION_LEASE_ENGINEERING_PROTECTION";
         if (!ready || closed || poisoned) return failure("EO SDK/session unavailable or quarantined", poisoned);
 #ifdef HC_HAS_EO_SDK
         if (ffttest_session_is_quarantined()) {
@@ -422,9 +429,12 @@ bool EoSession::configure_shared_device(std::string firmware_root){
 bool EoSession::shared_device()const{std::lock_guard<std::mutex> lock(impl_->mutex);return impl_->shared_mode;}
 FpgaDriverResult EoSession::configure(const ReconfigurationRequest& request,const std::string& basename,
                                     uint64_t bytes,const std::string& sha256,const std::string& rm){
+    const auto waiting=execution_clock_us();
     std::lock_guard<std::mutex> lock(impl_->mutex);FpgaDriverResult result;
     const auto stamp=[](){return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();};
     result.start_time_us=stamp();result.error_code=static_cast<int>(FpgaErrorCode::DRIVER_CONFIG_FAILED);
+    result.timing.api_start_us=result.start_time_us;result.timing.shared_wait_us=result.start_time_us-waiting;
+    result.timing.shared_domain="W3_GLOBAL_SESSION_LEASE_ENGINEERING_PROTECTION";
 #ifdef HC_HAS_EO_SDK
     if(!impl_->ready||impl_->closed||impl_->poisoned||!impl_->shared_mode||
        basename.empty()||basename.size()>=128||basename=="."||basename==".."||
@@ -438,9 +448,12 @@ FpgaDriverResult EoSession::configure(const ReconfigurationRequest& request,cons
         else{
             struct ConfigurationGuard{~ConfigurationGuard(){hc_fpga_configuration_release();}} configuration_guard;
             Bit bit{};strcpy(bit.filename,basename.c_str());strcpy(bit.sha,sha256.c_str());bit.bytes=bytes;bit.rp=request.rp_id;
-            const std::string kind=rm=="FFT"?"fft":rm=="NMS"?"nms":rm=="ImageMake"?"imagemake":rm=="Bypass"?"bypass":"invalid";
+            const std::string kind=rm=="FFT"?"fft":rm=="NMS"?"nms":rm=="ImageMake"?"imagemake":rm=="M2"?"m2":rm=="Bypass"?"bypass":"invalid";
             strcpy(bit.kind,kind.c_str());DagDprTiming timing{};
             result.success=kind!="invalid"&&!dag_shared_configure(&bit,impl_->firmware_root.c_str(),&timing);
+            result.timing.configuration_prepare_us=timing.precheck_ns/1000;
+            result.timing.configuration_load_call_us=timing.request_complete_ns/1000;
+            result.timing.configuration_restore_us=timing.restore_ready_ns/1000;
             if(result.success)result.success=!hc_fpga_configuration_completed();
             result.experimental_npu_dpr=true;result.npu_session_at_config_submit=npu_context!=0;
             result.npu_call_active_at_config_submit=(npu_context&2)!=0;
@@ -452,9 +465,14 @@ FpgaDriverResult EoSession::configure(const ReconfigurationRequest& request,cons
     (void)request;(void)basename;(void)bytes;(void)sha256;(void)rm;
     result.error_message="real shared FPGA/EO adapter not compiled";
 #endif
-    result.end_time_us=stamp();return result;
+    result.end_time_us=stamp();result.timing.api_end_us=result.end_time_us;return result;
 }
-ExecutionResult EoSession::execute(const ExecutionRequest& request) { return impl_->execute(request); }
+ExecutionResult EoSession::execute(const ExecutionRequest& request) {
+    ExecutionTiming timing;
+    auto result=impl_->execute(request,timing);
+    timing.api_end_us=execution_clock_us();result.timing=std::move(timing);
+    return result;
+}
 bool eo_sdk_available() {
 #ifdef HC_HAS_EO_SDK
     return true;

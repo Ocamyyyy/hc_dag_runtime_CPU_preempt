@@ -9,6 +9,7 @@ struct ExperimentResources {
     std::function<RuntimeEvent(int,uint64_t)> payload_factory;
     bool hardware_qualified{false};
     std::string initialization_evidence;
+    std::vector<chapter4::ResidentIdentity> residency_whitelist;
 };
 
 struct ExperimentOptions {
@@ -16,6 +17,8 @@ struct ExperimentOptions {
     chapter4::Tick window_end{900001};
     int64_t timeout_ms{180000};
     RuntimeTimingMode timing_mode{RuntimeTimingMode::CONSERVATIVE_COMPATIBLE};
+    bool configuration_reuse{false};
+    unsigned soft_queue_capacity{3};
     ExperimentScope scope{ExperimentScope::PHYSICAL_DEVICES};
     std::string output_directory;
     std::function<bool()> cancelled;

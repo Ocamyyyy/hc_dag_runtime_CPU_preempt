@@ -60,6 +60,7 @@ public:
         ++active;
         identities.insert(identity);
         const int priority = request.priority;
+        const auto enqueued = time_us();
         const auto service_origin = std::make_shared<int64_t>(0);
         const auto progress = [notify=request.on_progress,identity,job=request.job_id,node=request.node_id,
                                resource=request.target.resource_id,service_origin](bool resumed,int64_t service) {
@@ -68,7 +69,7 @@ public:
                           identity,job,node,resource,time_us(),std::max<int64_t>(0,service-*service_origin)}); } catch (...) {}
         };
         auto operation = [this, request = std::move(request),
-                                  callback = std::move(callback), implementation, payload, lease, domain,service_origin] () mutable {
+                                  callback = std::move(callback), implementation, payload, lease, domain,service_origin,enqueued] () mutable {
             ExecutionResult result;
             const int64_t start = time_us();
             const int64_t service_start = CpuWorker::processor_service_us();
@@ -117,6 +118,10 @@ public:
             result.start_time_us = start;
             result.end_time_us = time_us();
             result.actual_exec_us = result.end_time_us - start;
+            result.timing.enqueued_us=enqueued;result.timing.worker_start_us=start;
+            result.timing.api_start_us=start;result.timing.api_end_us=result.end_time_us;
+            result.timing.shared_wait_us=0;
+            result.timing.shared_domain=domain ? "CPU_SERIALIZATION_DOMAIN" : "PRIVATE_CPU_CONTEXT";
             const auto service_end = CpuWorker::processor_service_us();
             if (service_start >= 0 && service_end >= service_start)
                 result.processor_service_us = service_end - service_start;

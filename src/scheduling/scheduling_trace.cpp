@@ -15,7 +15,8 @@ std::string FormalScheduler::trace_row(const Trace& event) const {
             {"soft_debit_ticks", event.debit}, {"candidate_execution_saving_ticks", event.execution_candidate},
             {"remaining_path_slack_ticks",event.remaining_budget}, {"initial_path_slack_ticks",event.initial_budget},
             {"candidate_configuration_saving_ticks", event.configuration_candidate},
-            {"certified_saving_ticks", 0}, {"used_saving_ticks", 0},
+            {"certified_saving_ticks", event.certified}, {"used_saving_ticks", 0},
+            {"feedback_certificate",feedback_ ? "SERIAL_RESIDUAL_ENVELOPE_V1" : "NONE"},
             {"detail", event.detail}, {"hardware_certified", false}};
     return row.dump();
 }

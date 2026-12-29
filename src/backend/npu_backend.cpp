@@ -68,6 +68,7 @@ public:
                     result.completed_frames = completion.completed_frames;
                     result.buffers_quarantined = completion.buffers_quarantined;
                     result.driver_cpu_core = completion.actual_cpu_core;
+                    result.timing = completion.timing;
                     result.error_code = completion.error_code;
                     if (!completion.success && !result.error_code)
                         result.error_code = static_cast<int>(ExecutionError::OPERATOR_FAILED);

@@ -27,6 +27,16 @@ void RuntimeManager::set_dispatcher(std::shared_ptr<Dispatcher> dispatcher) {
     dispatcher_ = std::move(dispatcher);
 }
 
+void RuntimeManager::set_soft_queue_capacity(unsigned capacity) {
+    if (running_ || thread_.joinable() || !capacity) throw std::invalid_argument("positive Soft capacity required before start");
+    soft_queue_capacity_ = capacity;
+}
+
+std::map<std::string,SoftStreamStatistics> RuntimeManager::soft_statistics() const {
+    std::lock_guard<std::mutex> lock(jobs_mutex_);
+    return soft_statistics_;
+}
+
 std::optional<RuntimeJobOutcome> RuntimeManager::get_job_outcome(const std::string& id) const {
     std::lock_guard<std::mutex> lock(jobs_mutex_);
     const auto outcome = job_outcomes_.find(id);
@@ -301,6 +311,15 @@ void RuntimeManager::save_job_outcome(const JobInstance& job, JobState state) {
     if (first) {
         if (state == JobState::COMPLETED) ++jobs_completed_;
         else ++jobs_failed_;
+        if (job.tmpl->criticality == Criticality::LO) {
+            auto& statistics = soft_statistics_[job.task_id];
+            if (state == JobState::COMPLETED) {
+                ++statistics.completed;
+                const auto response = static_cast<uint64_t>(std::max<int64_t>(0,outcome.finish_monotonic_us-outcome.release_monotonic_us));
+                statistics.response_total_us += response;
+                statistics.response_max_us = std::max(statistics.response_max_us,response);
+            } else ++statistics.failed;
+        }
         if (job.tmpl->criticality == Criticality::HI && outcome.deadline_monotonic_us &&
             outcome.finish_monotonic_us > outcome.deadline_monotonic_us) ++hard_deadline_misses_;
     }
@@ -342,11 +361,17 @@ void RuntimeManager::handle_job_release(const RuntimeEvent& event) {
         if (active_jobs_.count(event.job_id) || job_outcomes_.count(event.job_id)) return;
         std::shared_ptr<const TaskTemplate> prototype = event.task_template
             ? event.task_template : std::make_shared<TaskTemplate>(*event.task_tmpl);
+        if (prototype->criticality == Criticality::LO) {
+            ++soft_statistics_[prototype->task_id].requested;
+            auto bounded = std::make_shared<TaskTemplate>(*prototype);
+            if (soft_queue_capacity_) bounded->max_active_jobs = soft_queue_capacity_;
+            if (bounded->max_active_jobs) bounded->drop_incoming_when_full = true;
+            prototype = std::move(bounded);
+        }
         if (prototype->max_active_jobs) {
             unsigned owners = 0;
             for (const auto& entry : active_jobs_)
-                if (entry.second->task_id == prototype->task_id && admitted_jobs_.count(entry.first) &&
-                    (!prototype->drop_incoming_when_full || entry.second->state.load()==JobState::ACTIVE)) ++owners;
+                if (entry.second->task_id == prototype->task_id && admitted_jobs_.count(entry.first)) ++owners;
             if (owners >= prototype->max_active_jobs) {
                 if (prototype->criticality == Criticality::LO && prototype->drop_incoming_when_full) {
                     RuntimeJobOutcome dropped;
@@ -360,8 +385,15 @@ void RuntimeManager::handle_job_release(const RuntimeEvent& event) {
                     trim_job_outcomes();
                     ++jobs_released_;
                     ++jobs_dropped_;
+                    auto& statistics = soft_statistics_[prototype->task_id];
+                    ++statistics.rejected_full;
                     record_trace({"JOB_DROPPED",prototype->task_id,event.job_id,{},0,-1,event.timestamp_us,
                                   0,0,-1,0,"incoming Soft job dropped at per-stream active limit; no node submitted"});
+                    RuntimeTraceRecord queue{"SOFT_QUEUE",prototype->task_id,event.job_id,{},0,-1,time_us()};
+                    queue.tags = {{"active",std::to_string(statistics.active)},{"capacity",std::to_string(prototype->max_active_jobs)},
+                        {"requested",std::to_string(statistics.requested)},{"admitted",std::to_string(statistics.admitted)},
+                        {"rejected_full",std::to_string(statistics.rejected_full)}};
+                    record_trace(std::move(queue));
                     return;
                 }
                 waiting_contexts_.push_back(event.job_id);
@@ -390,6 +422,17 @@ void RuntimeManager::handle_job_release(const RuntimeEvent& event) {
             admitted = false;
         }
         if (admitted) admitted_jobs_.insert(event.job_id);
+        if (admitted && prototype->criticality == Criticality::LO) {
+            auto& statistics = soft_statistics_[prototype->task_id];
+            ++statistics.admitted;
+            ++statistics.active;
+            statistics.peak_active = std::max(statistics.peak_active,statistics.active);
+            RuntimeTraceRecord queue{"SOFT_QUEUE",prototype->task_id,event.job_id,{},0,-1,time_us()};
+            queue.tags = {{"active",std::to_string(statistics.active)},{"capacity",std::to_string(prototype->max_active_jobs)},
+                {"requested",std::to_string(statistics.requested)},{"admitted",std::to_string(statistics.admitted)},
+                {"rejected_full",std::to_string(statistics.rejected_full)}};
+            record_trace(std::move(queue));
+        }
         ++jobs_released_;
         record_trace({"JOB_RELEASE", prototype->task_id, event.job_id, {}, 0, -1, event.timestamp_us});
         if (!admitted) record_trace({"CONTEXT_WAIT", prototype->task_id, event.job_id, {}, 0, -1, time_us()});
@@ -490,6 +533,10 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
         completion.driver_cpu_core = node.trace.driver_cpu_core;
         if (node.execution_payload) completion.tags = node.execution_payload->trace_tags;
         completion.tags["backend_name"] = node.trace.backend_name;
+        if (event.execution_result) {
+            const auto timings=execution_timing_tags(event.execution_result->timing);
+            completion.tags.insert(timings.begin(),timings.end());
+        }
         completion.tags["device_type"] = node.tmpl->node_type == NodeType::CPU ? "CPU" :
             node.tmpl->node_type == NodeType::NPU ? "NPU" : "FPGA";
         completion.tags["dependency_advance_source"] = uses_logical_budgets() ?
@@ -565,6 +612,9 @@ void RuntimeManager::retire_terminal_jobs() {
                 const bool aborted = job.state.load() != JobState::COMPLETED;
                 if (aborted) formal_->suspend_soft("settled failed Hard job retired; no budget refunds");
                 formal_->update(formal_jobs_,formal_tick());
+                pending_savings_.erase(std::remove_if(pending_savings_.begin(),pending_savings_.end(),[&](const auto& saving) {
+                    return saving.node.task == identity.first && saving.node.job == identity.second;
+                }),pending_savings_.end());
                 formal_->retire_settled_job(identity,aborted);
                 formal_jobs_.erase(identity);
             }
@@ -582,6 +632,16 @@ void RuntimeManager::retire_terminal_jobs() {
         if (scheduler_) scheduler_->discard_job(job.job_id);
         pending_backend_.erase(std::remove_if(pending_backend_.begin(), pending_backend_.end(),
             [&](auto* node) { return node->job_id == job.job_id; }), pending_backend_.end());
+        if (job.tmpl->criticality == Criticality::LO && admitted_jobs_.count(job.job_id)) {
+            auto& statistics = soft_statistics_[job.task_id];
+            if (statistics.active) --statistics.active;
+            RuntimeTraceRecord queue{"SOFT_QUEUE",job.task_id,job.job_id,{},0,-1,time_us()};
+            queue.tags = {{"active",std::to_string(statistics.active)},
+                {"completed",std::to_string(statistics.completed)},{"failed",std::to_string(statistics.failed)},
+                {"response_total_us",std::to_string(statistics.response_total_us)},
+                {"response_max_us",std::to_string(statistics.response_max_us)}};
+            record_trace(std::move(queue));
+        }
         templates_.erase(job.job_id);
         admitted_jobs_.erase(job.job_id);
         waiting_contexts_.erase(std::remove(waiting_contexts_.begin(), waiting_contexts_.end(), job.job_id), waiting_contexts_.end());

@@ -30,6 +30,9 @@ struct Options {
     bool experimental_npu_dpr{false},acknowledge_unverified_dpr{false};
     std::string firmware_root{"/lib/firmware"};
     std::string firmware_mode{"external"};
+    std::string timing_mode{"CONSERVATIVE_COMPATIBLE"};
+    bool configuration_reuse{false};
+    unsigned soft_queue_capacity{3};
     int64_t timeout_ms{180000},window_ms{900001};
 };
 Options parse(int argc,char** argv) {
@@ -41,6 +44,8 @@ Options parse(int argc,char** argv) {
         else if(option=="--single-job"){result.single=true;result.single_requested=true;}
         else if(option=="--periodic"){result.periodic=true;result.single=false;}
         else if(option=="--verify-assets")result.verify_assets=true;
+        else if(option=="--no-rm-reuse")result.configuration_reuse=false;
+        else if(option=="--rm-reuse")result.configuration_reuse=true;
         else if(option=="--experimental-npu-dpr")result.experimental_npu_dpr=true;
         else if(option=="--acknowledge-unverified-dpr")result.acknowledge_unverified_dpr=true;
         else if(option=="--confirm-current-boot"){}
@@ -54,6 +59,12 @@ Options parse(int argc,char** argv) {
             else if(option=="--output")result.output=value;
             else if(option=="--firmware-root")result.firmware_root=value;
             else if(option=="--firmware-mode")result.firmware_mode=value;
+            else if(option=="--timing-mode")result.timing_mode=value;
+            else if(option=="--soft-queue-capacity") {
+                size_t consumed=0;const auto capacity=std::stoul(value,&consumed);
+                if(consumed!=value.size() || !capacity || capacity>3)throw std::invalid_argument("Soft capacity must be 1..3 within frozen capacity");
+                result.soft_queue_capacity=static_cast<unsigned>(capacity);
+            }
             else if(option=="--timeout-ms"||option=="--window-ms") {
                 size_t consumed=0;const auto number=std::stoll(value,&consumed);
                 if(consumed!=value.size()||number<=0)throw std::invalid_argument("positive integer milliseconds required");
@@ -66,6 +77,8 @@ Options parse(int argc,char** argv) {
         throw std::invalid_argument("experimental NPU/DPR requires both --experimental-npu-dpr and --acknowledge-unverified-dpr");
     if(result.single_requested&&result.periodic)throw std::invalid_argument("--single-job and --periodic are exclusive");
     if(result.sar_mode!="Normal"&&result.sar_mode!="ReferenceReplay")throw std::invalid_argument("unknown SAR input mode");
+    if(result.timing_mode!="ACTUAL_FEEDBACK"&&result.timing_mode!="CONSERVATIVE_COMPATIBLE")throw std::invalid_argument("unknown timing mode");
+    if(result.configuration_reuse && result.timing_mode!="ACTUAL_FEEDBACK")throw std::invalid_argument("RM reuse requires ACTUAL_FEEDBACK residual safety checks; fixed-model baseline must retain its timing assumptions");
     if(result.firmware_mode!="external"&&result.firmware_mode!="bundled")throw std::invalid_argument("firmware-mode must be external or bundled");
     if(result.periodic&&result.timeout_ms<=result.window_ms)throw std::invalid_argument("periodic mode requires timeout longer than its release window");
     result.root=std::filesystem::canonical(result.root);return result;
@@ -179,7 +192,8 @@ int main(int argc,char** argv) {
         if(!registry->freeze())throw std::runtime_error("registry freeze failed");
         const auto capabilities=registry->capabilities();
         Json report{{"schema","formal-joint-board-inspection-v1"},{"inspection_completed",true},{"hardware_executed",false},
-            {"ready_for_run",false},{"single_job",options.single},{"sar_mode",options.sar_mode},{"timing_mode","CONSERVATIVE_COMPATIBLE"},
+            {"ready_for_run",false},{"single_job",options.single},{"sar_mode",options.sar_mode},{"timing_mode",options.timing_mode},
+            {"configuration_reuse",options.configuration_reuse},{"soft_queue_capacity",options.soft_queue_capacity},
             {"timeout_ms",options.timeout_ms},{"release_horizon_ms",options.window_ms},{"output_directory",options.output},
             {"frozen_periods_changed",false},{"future_reservation_rules_changed",false},{"initial_bypass_confirmed",false},
             {"control_core",topology.control_core},{"compute_cores",topology.compute_cores},{"housekeeping_core",topology.housekeeping_core},
@@ -257,6 +271,14 @@ int main(int argc,char** argv) {
         if(!options.single)errors.push_back("this hardware integration milestone supports --single-job only; periodic hardware runs are not qualified");
         if(!options.experimental_npu_dpr)errors.push_back("explicit --experimental-npu-dpr --acknowledge-unverified-dpr required for this Session-resident DPR experiment");
         report["boot_file_checked"]=false;
+        report["device_worker_architecture"]={{"workers",{"CONFIG","RP0","RP1","NPU"}},
+            {"target_cpu",topology.device_core},{"physical_session_count",1},
+            {"global_W3_engineering_lock_retained",true},{"physical_parallelism_verified",false}};
+        report["resource_capabilities"]=Json::array();
+        for(const auto& capability:registry->capabilities())report["resource_capabilities"].push_back({
+            {"function_id",capability.function_id},{"resource_id",capability.resource_id},
+            {"cpu_core",capability.cpu_core},{"rp_id",capability.rp_id},{"configuration_id",capability.configuration_id},
+            {"serialization_domain",capability.serialization_domain}});
         report["firmware_mode"]=options.firmware_mode;
         report["firmware_copy_required"]=options.firmware_mode=="bundled";
         report["flags_written"]=false;
@@ -365,7 +387,7 @@ int main(int argc,char** argv) {
                 for(const auto& node:tasks.at(identity)->nodes){
                     auto invocation=std::make_shared<InvocationPayload>(*std::dynamic_pointer_cast<const InvocationPayload>(event.node_payloads.at(node.node_id)));
                     invocation->trace_tags["task_stream_id"]=std::to_string(identity);
-                    invocation->trace_tags["device_worker_policy"]="ONE_SHARED_HARDWARE_SESSION_SERIALIZED";
+                    invocation->trace_tags["device_worker_policy"]="FOUR_CPU2_DEVICE_WORKERS_SHARED_W3_SESSION_GUARDED";
                     event.node_payloads[node.node_id]=invocation;
                     ExecutionRequest request;request.request_id=1;request.job_id="initial-payload-check";request.node_id=node.node_id;
                     request.target={node.node_type,node.assigned_resource_id,node.assigned_cpu_core,node.assigned_region_id,node.function_id,node.configuration_id};
@@ -375,16 +397,27 @@ int main(int argc,char** argv) {
                 return event;
             };
             resources.hardware_qualified=true;
+            for(const auto& entry:inventory.at("firmware"))resources.residency_whitelist.push_back({
+                entry.at("resource_id"),entry.at("rp_id"),inventory.at("hardware_profile"),entry.at("rm"),entry.at("sha256"),entry.at("configuration_id")});
             resources.initialization_evidence="EXPLICIT_EXPERIMENTAL_AUTHORIZATION; VERIFIED_ASSET_SHA; ACTUAL_INITIAL_BYPASS_CHECK_BEFORE_EPOCH; NOT_A_HARDWARE_SAFETY_CERTIFICATE";
             ExperimentOptions experiment;experiment.single_job=true;experiment.timeout_ms=options.timeout_ms;experiment.window_end=options.window_ms;
-            experiment.timing_mode=RuntimeTimingMode::CONSERVATIVE_COMPATIBLE;experiment.output_directory=output.string();experiment.cancelled=[](){return stopped!=0;};
+            experiment.timing_mode=options.timing_mode=="ACTUAL_FEEDBACK"?RuntimeTimingMode::ACTUAL_FEEDBACK:RuntimeTimingMode::CONSERVATIVE_COMPATIBLE;
+            experiment.configuration_reuse=options.configuration_reuse;experiment.soft_queue_capacity=options.soft_queue_capacity;
+            experiment.output_directory=output.string();experiment.cancelled=[](){return stopped!=0;};
             const auto save_events=[&]{std::ofstream stream(output/"fpga_events.jsonl");
                 for(const auto& event:device_events->events)stream<<Json{{"domain",static_cast<int>(event.domain)},{"event",static_cast<int>(event.type)},
                     {"request_id",event.request_id},{"resource_id",event.resource_id},{"rp_id",event.rp_id},{"function_id",event.function_id},
                     {"configuration_id",event.bitstream_id},{"start_monotonic_us",event.start_time_us},{"end_monotonic_us",event.end_time_us},{"error_code",event.error_code},
                     {"phase",event.domain==FpgaOperationDomain::CONFIGURATION?(event.request_id>=UINT64_MAX-1?"INITIALIZATION_DPR":"TASK_DPR"):"TASK_EXECUTION"}}.dump()<<'\n';
                 stream<<Json{{"recording_complete",!device_events->overflow},{"initial_bypass_events_included",true}}.dump()<<'\n';
-                stream.close();if(!stream||device_events->overflow)throw std::runtime_error("device event archive incomplete");};
+                stream.close();if(!stream||device_events->overflow)throw std::runtime_error("device event archive incomplete");
+                Json workers=Json::array();
+                for(const auto& worker:driver->statistics())workers.push_back({{"name",worker.name},{"target_core",worker.target_core},
+                    {"actual_core",worker.actual_core},{"affinity_error",worker.affinity_error},
+                    {"accepted",worker.accepted},{"completed",worker.completed},{"peak_pending",worker.peak_pending}});
+                std::ofstream worker_report(output/"device_workers.json");
+                worker_report<<Json{{"workers",workers},{"shared_W3_engineering_lock_retained",true},{"physical_parallelism_verified",false}}.dump(2)<<'\n';
+                worker_report.close();if(!worker_report)throw std::runtime_error("device worker statistics incomplete");};
             int result=1;
             hardware_process_started=true;
             try{result=run_formal_experiment(deployment,tasks,topology,std::move(resources),experiment);}

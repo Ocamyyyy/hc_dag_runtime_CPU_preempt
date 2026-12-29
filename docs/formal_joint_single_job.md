@@ -28,7 +28,7 @@ flowchart TB
   CPU["原CpuBackend + CpuWorker 0/1<br/>私有EO上下文 / CSA与Soft真实CPU算子 / 安全点"]
   FPGA["原FpgaBackend / RPStateManager<br/>独立CONFIG与SUBMIT / 共享Rec"] --> DRIVER
   NPU["原NpuBackend<br/>Hard640 / Soft352"] --> DRIVER
-  DRIVER["扩展原EoDeviceDriver<br/>一个设备Worker CPU2 / 有界队列 / 一个物理会话"] --> HW
+  DRIVER["原EoDeviceDriver<br/>CPU2四Worker: CONFIG/RP0/RP1/NPU<br/>有界队列 / 一个物理会话 / W3保护仍保留"] --> HW
   HW["原W3 DMA/CDMA/PS allocator + 双驻留SDK<br/>RP0 FFT或NMS / RP1 ImageMake / FPGA Manager"]
   CPU & HW --> EVENTS["实际完成 / 数据可见 / 失败隔离<br/>逻辑预算释放 / 预测及路径账本 / Trace写盘CPU3"]
   EVENTS --> R
@@ -42,7 +42,7 @@ flowchart TB
 - CONFIG复用RPTest目标排空、隔离、Manager写入、状态检查和非目标保持检查；
   RP1恢复run/kind/Writer；RP0释放目标复位，清除FFT模式缓存并重置NMS ARM记账。
   FFT模式配置/NMS ARM在下一次真实SUBMIT进行。CONFIG不推进DAG。
-- 一个设备Worker串行保护DMA/CDMA/Router/配置/模型操作，是当前工程保护，
+- 四个设备Worker独立派发，但EoSession/W3全局状态仍通过工程锁串行保护DMA/CDMA/Router/配置/模型操作，
   **不表示硬件天然不能并行**，也不证明DPR与NPU计算重叠。排队及额外阻塞可能造成预算超限；
   保留原超限/Soft暂停机制，不承诺本轮板测必然全部通过。
 - Hard CPU调用独立Job的CPU-only原节点API，不再持有硬件Session mutex计算或让控制线程算节点；

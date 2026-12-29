@@ -27,6 +27,8 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
     const std::map<int,std::shared_ptr<const TaskTemplate>>& tasks,
     const RuntimeCpuTopology& topology,ExperimentResources resources,const ExperimentOptions& options) {
     topology.validate();
+    if (options.configuration_reuse && options.timing_mode!=RuntimeTimingMode::ACTUAL_FEEDBACK)
+        throw std::invalid_argument("configuration reuse requires actual-feedback safety mode");
     if(options.timeout_ms<=0 || options.window_end<=deployment.window_start || options.output_directory.empty() ||
        !resources.prepare_before_epoch || !resources.payload_factory || tasks.size()!=deployment.contract.tasks.size())
         throw std::invalid_argument("complete experiment configuration and prepared application bindings required");
@@ -58,6 +60,7 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
     RuntimeManager manager(topology.control_core);
     auto dispatcher=std::make_shared<Dispatcher>(&manager);
     auto scheduler=std::make_shared<chapter4::FormalScheduler>(deployment.contract);
+    if (options.timing_mode == RuntimeTimingMode::ACTUAL_FEEDBACK) scheduler->enable_actual_feedback();
     const auto weight=[&](const char* key){const auto found=deployment.policy_weights.find(key);return found==deployment.policy_weights.end()?0:found->second;};
     const chapter4::PolicyWeights weights{weight("weight_aoi"),weight("weight_progress"),weight("weight_queue"),
         weight("weight_reuse"),weight("weight_reconfiguration"),weight("weight_occupancy")};
@@ -74,6 +77,8 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
         const auto payloads_ready=stamp_us();
         for(const auto& backend:resources.backends)dispatcher->register_execution_backend(backend.first,backend.second);
         manager.set_dispatcher(dispatcher);manager.set_timing_mode(options.timing_mode);manager.set_formal_scheduler(scheduler,weights);
+        manager.set_soft_queue_capacity(options.soft_queue_capacity);
+        if (options.configuration_reuse) manager.set_configuration_reuse(resources.residency_whitelist);
         for(const auto& task:tasks)for(const auto& node:task.second->nodes)
             if(node.node_type==NodeType::CPU && !dispatcher->supports_preemption(node.assigned_resource_id,node.function_id))
                 throw std::runtime_error("CPU function lacks actual safe-point preemption qualification");
@@ -95,7 +100,10 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
             {"tick_ns",deployment.contract.tick_ns}, {"frozen_clock_preserved",deployment.contract.tick_ns==1000000},
             {"source_sha256",deployment.contract.source_sha256},{"release",deployment.release},
             {"release_commit",deployment.release_commit},{"mapping_id",deployment.mapping_id},
-            {"manifest_sha256",deployment.manifest_sha256},{"certified_reclaim_us",0}});
+            {"manifest_sha256",deployment.manifest_sha256},
+            {"timing_mode",options.timing_mode == RuntimeTimingMode::ACTUAL_FEEDBACK ? "ACTUAL_FEEDBACK" : "CONSERVATIVE_COMPATIBLE"},
+            {"configuration_reuse",options.configuration_reuse},{"soft_queue_capacity",options.soft_queue_capacity},
+            {"feedback_certificate",scheduler->actual_feedback() ? "SERIAL_RESIDUAL_ENVELOPE_V1" : "NONE"}});
         manager.start();
         for(const auto& entry:counts)if(entry.second) {
             const int task_id=entry.first;const auto prototype=tasks.at(task_id);
@@ -135,6 +143,14 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
                 {"actual_last_backend_end_us",outcome->actual_last_backend_end_us-manager.release_epoch_us()}, {"deadline_miss",miss}});
         }
         const auto usage=manager.usage_after_stop();
+        Json streams=Json::object();
+        for (const auto& stream : manager.soft_statistics()) {
+            const auto& statistics=stream.second;
+            streams[stream.first]={{"requested",statistics.requested},{"admitted",statistics.admitted},
+                {"rejected_full",statistics.rejected_full},{"completed",statistics.completed},{"failed",statistics.failed},
+                {"active",statistics.active},{"peak_active",statistics.peak_active},
+                {"response_total_us",statistics.response_total_us},{"response_max_us",statistics.response_max_us}};
+        }
         const bool all_terminal=totals.completed+totals.failed+totals.dropped==expected_jobs;
         const bool target_met=options.single_job?(completed_jobs==expected_jobs && completed_nodes==expected_nodes):all_terminal;
         const bool passed=target_met && !failed && !hard_miss &&
@@ -144,7 +160,8 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
             {"released_jobs",totals.released},{"dropped_jobs",totals.dropped},
             {"timed_out",timed_out},{"cancelled",cancelled},{"hard_deadline_miss",hard_miss},{"jobs",outcomes},
             {"peak_active_jobs",usage.peak_active_jobs},{"live_jobs",usage.live_jobs},{"live_requests",usage.live_requests},
-            {"live_hard_predictions",usage.live_hard_predictions},{"numerical_acceptance","NOT_PERFORMED"},{"certified_reclaim_us",0}});
+            {"live_hard_predictions",usage.live_hard_predictions},{"numerical_acceptance","NOT_PERFORMED"},
+            {"soft_streams",streams},{"certified_path_credit_ticks_sum_not_global",scheduler->certified_total()}});
         std::cout<<"FORMAL_EXPERIMENT jobs="<<completed_jobs<<" nodes="<<completed_nodes<<" passed="<<passed
                  <<" scope="<<(physical?"PHYSICAL_DEVICES":"HOST_PROTOCOL_VALIDATION")<<'\n';
         return passed?0:1;

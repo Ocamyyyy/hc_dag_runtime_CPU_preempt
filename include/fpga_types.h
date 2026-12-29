@@ -108,6 +108,7 @@ struct ReconfigurationResult {
     bool experimental_npu_dpr{false};
     bool npu_session_at_submit{false};
     bool npu_call_active_at_submit{false};
+    ExecutionTiming timing;
 };
 
 struct FpgaEvent {

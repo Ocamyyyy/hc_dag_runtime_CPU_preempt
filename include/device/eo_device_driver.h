@@ -8,6 +8,12 @@ struct EoFirmwareBinding {
     uint64_t bytes{0};
 };
 
+struct DeviceWorkerStatistics {
+    std::string name;
+    int target_core{-1}, actual_core{-1}, affinity_error{0};
+    uint64_t accepted{0}, completed{0}, peak_pending{0};
+};
+
 class EoDeviceDriver final : public IFpgaDeviceDriver {
 public:
     EoDeviceDriver(std::shared_ptr<EoSession> session,
@@ -21,6 +27,7 @@ public:
     bool resident_configuration(const ExecutionTarget& target) const override;
     bool is_callback_thread() const override;
     void shutdown() override;
+    std::vector<DeviceWorkerStatistics> statistics() const;
 private:
     class Impl;
     std::unique_ptr<Impl> impl_;

@@ -8,6 +8,7 @@ void RuntimeManager::set_formal_scheduler(std::shared_ptr<chapter4::FormalSchedu
     if (running_ || !scheduler || scheduler->contract().tick_ns <= 0 || scheduler->contract().tick_ns%1000)
         throw std::invalid_argument("install formal scheduler before start with a microsecond-representable clock");
     formal_ = std::move(scheduler);
+    if (residency_ && !formal_->actual_feedback()) throw std::invalid_argument("RM reuse requires actual-feedback safety checks");
     formal_weights_ = weights;
     scheduler_.reset();
     if (trace_archive_) set_trace_archive(trace_archive_);
@@ -16,6 +17,44 @@ void RuntimeManager::set_formal_scheduler(std::shared_ptr<chapter4::FormalSchedu
 void RuntimeManager::write_formal_trace(std::ostream& output) const {
     if (running_ || thread_.joinable()) throw std::logic_error("stop Runtime before exporting the formal ledger");
     if (formal_) formal_->write_trace(output);
+}
+
+void RuntimeManager::set_configuration_reuse(std::vector<chapter4::ResidentIdentity> whitelist) {
+    if (running_ || thread_.joinable() || !dispatcher_) throw std::logic_error("install residency before start, after Dispatcher");
+    if (!formal_ || !formal_->actual_feedback()) throw std::invalid_argument("RM reuse cannot use frozen fixed-duration admission windows");
+    for (const auto& target : whitelist)
+        if (target.configuration_id < 0) throw std::invalid_argument("residency requires explicit configuration identity");
+    residency_ = std::make_unique<chapter4::ResidencyLedger>(whitelist);
+    residency_whitelist_ = std::move(whitelist);
+    for (const auto& target : residency_whitelist_) {
+        const auto state = dispatcher_->rp_state(target.resource,target.rp);
+        if (state && state->state == RpState::READY && state->current_bitstream_id == target.configuration_id) {
+            const auto identity = next_configuration_id_++;
+            residency_->begin(identity,target,true);
+            residency_->complete(identity,true,true);
+        }
+    }
+}
+
+std::optional<chapter4::ResidentIdentity> RuntimeManager::resident_target(const NodeInstance& node) const {
+    for (const auto& identity : residency_whitelist_)
+        if (identity.resource == node.execution_resource() && identity.rp == node.tmpl->assigned_region_id &&
+            identity.configuration_id == node.tmpl->configuration_id) return identity;
+    return {};
+}
+
+void RuntimeManager::refresh_residency() {
+    formal_resident_.clear();
+    if (!residency_) return;
+    for (const auto& target : residency_whitelist_) {
+        const auto state = dispatcher_->rp_state(target.resource,target.rp);
+        if (!state || state->state == RpState::ERROR || state->state == RpState::UNCONFIGURED) {
+            residency_->invalidate(target.resource,target.rp);
+            continue;
+        }
+        if (state->state == RpState::READY && state->current_bitstream_id == target.configuration_id &&
+            residency_->reusable(target,true,true)) formal_resident_[target.resource] = target.rm;
+    }
 }
 
 chapter4::Tick RuntimeManager::formal_tick() const {
@@ -107,6 +146,13 @@ void RuntimeManager::formal_plan() {
         fixed.push_back({entry.first,std::max(now+1,entry.second.end),0,{}});
     formal_jobs_ = chapter4::predict_hard(formal_->contract(),formal_jobs_,now,fixed);
     formal_->update(formal_jobs_,now);
+    if (formal_->actual_feedback()) {
+        std::vector<chapter4::FixedOccupancy> soft;
+        for (const auto& flight : fixed) if (!flight.hard_node) soft.push_back(flight);
+        formal_->set_soft_occupancies(std::move(soft));
+        for (const auto& saving : pending_savings_) formal_->record_saving(saving);
+        pending_savings_.clear();
+    }
     const auto scale = formal_->contract().tick_ns/1000;
     for (const auto& job : formal_jobs_) for (const auto& prediction : job.second.predictions) {
         const auto owner = formal_owners_.find({job.second.task,job.second.id,prediction.first});
@@ -165,16 +211,30 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
     const auto occupied = formal_devices_.find(node->tmpl->assigned_resource_id);
     if (occupied != formal_devices_.end() &&
         (!(occupied->second.ref == ref) || occupied->second.configuring)) return false;
+    const auto target = resident_target(*node);
+    if (residency_ && node->tmpl->node_type == NodeType::FPGA && !target) {
+        fail_job_submission(node,SubmitStatus::INVALID_REQUEST);
+        return false;
+    }
+    const auto state = node->tmpl->node_type == NodeType::FPGA ? dispatcher_->rp_state(node->execution_resource(),node->tmpl->assigned_region_id) : std::nullopt;
+    const bool reuse = residency_ && target && state && state->state == RpState::READY &&
+        state->current_bitstream_id == target->configuration_id && residency_->reusable(*target,true,true);
     if (node->tmpl->node_type == NodeType::FPGA && node->tmpl->conservative_reconfiguration_us > 0 &&
-        !formal_budgeted_.count(ref)) {
+        !formal_budgeted_.count(ref) && !reuse) {
         if (std::any_of(formal_devices_.begin(),formal_devices_.end(),
             [](const auto& entry) { return entry.second.configuring; })) return false;
         const auto identity = next_configuration_id_++;
         const auto status = dispatcher_->configure(node,identity);
         if (status == ReconfigurationSubmitStatus::CONFIGURATION_PORT_BUSY || status == ReconfigurationSubmitStatus::RP_BUSY) return false;
         if (status != ReconfigurationSubmitStatus::ACCEPTED) {
+            if (residency_) residency_->invalidate(node->execution_resource(),node->tmpl->assigned_region_id);
             formal_->suspend_soft("CONFIG rejected");
             fail_job_submission(node,SubmitStatus::DRIVER_REJECTED); return false;
+        }
+        if (residency_) {
+            if (!target) throw std::logic_error("accepted CONFIG outside resident whitelist");
+            residency_->begin(identity,*target,true);
+            residency_pending_[identity] = *target;
         }
         if (action) formal_commit_action(*action,"config-"+std::to_string(identity));
         node->trace.configuration_submit_us = start_time_us_+now_us();
@@ -191,6 +251,16 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
         record_trace({"CONFIG_BEGIN",node->tmpl->task_id,node->job_id,node->node_id,identity,
                       demand.resource,start_time_us_+now_us()});
         return true;
+    }
+    if (reuse && !formal_budgeted_.count(ref)) {
+        node->trace.planned_configuration_us = node->tmpl->conservative_reconfiguration_us;
+        node->trace.actual_configuration_us = 0;
+        RuntimeTraceRecord reused{"CONFIG_REUSE",node->tmpl->task_id,node->job_id,node->node_id,0,
+            node->execution_resource(),start_time_us_+now_us(),node->tmpl->conservative_reconfiguration_us};
+        reused.tags = {{"rm",target->rm},{"bitstream_sha256",target->bitstream_sha256},
+            {"configuration_id",std::to_string(target->configuration_id)},{"rec_occupied","false"},
+            {"hard",formal_->contract().tasks.at(ref.task).hard ? "true" : "false"}};
+        record_trace(std::move(reused));
     }
     submit_node(node);
     if (node->state.load() != NodeState::DISPATCHED) {
@@ -220,7 +290,16 @@ void RuntimeManager::formal_configured(const RuntimeEvent& event) {
     physical_configuration_seen_.erase(result.configuration_request_id);
     formal_configurations_.erase(pending);
     const bool success = result.status == ReconfigurationStatus::SUCCEEDED && !event.logical_cancelled;
-    node.trace.actual_configuration_us = result.actual_config_us;
+    if (residency_ && residency_pending_.count(result.configuration_request_id)) {
+        const auto state = dispatcher_->rp_state(result.resource_id,result.rp_id);
+        residency_->complete(result.configuration_request_id,success,state && state->state == RpState::READY && state->current_bitstream_id == result.bitstream_id);
+        residency_pending_.erase(result.configuration_request_id);
+    }
+    const auto unit = formal_->contract().tick_ns/1000;
+    formal_->record_overrun(*formal_ref(node),(result.actual_config_us+unit-1)/unit,
+        formal_->contract().tasks.at(formal_ref(node)->task).nodes.at(formal_ref(node)->node).reconfiguration);
+    node.trace.actual_configuration_us = std::max(result.actual_config_us,
+        result.end_time_us-node.trace.configuration_submit_us);
     node.trace.planned_configuration_us = node.tmpl->conservative_reconfiguration_us;
     RuntimeTraceRecord record{event.logical_release ? (success ? "CONFIG_BUDGET_RELEASE" : "CONFIG_BUDGET_CANCELLED") :
         success ? "CONFIG_COMPLETE" : "CONFIG_FAIL",job->second->task_id,event.job_id,event.node_id,
@@ -238,6 +317,8 @@ void RuntimeManager::formal_configured(const RuntimeEvent& event) {
         {"logical_start_us",std::to_string(node.trace.configuration_submit_us-start_time_us_)},
         {"logical_release_us",std::to_string(start_time_us_+now_us()-start_time_us_)},
         {"planned_configuration_us",std::to_string(node.tmpl->conservative_reconfiguration_us)}};
+    const auto configuration_timing=execution_timing_tags(result.timing);
+    record.tags.insert(configuration_timing.begin(),configuration_timing.end());
     record_trace(std::move(record));
     if (!success) {
         const auto batch = formal_batches_.find(result.resource_id);
@@ -328,13 +409,18 @@ void RuntimeManager::formal_completed(NodeInstance& node, bool success) {
     if (task.hard) {
         formal_jobs_.at({ref->task,ref->job}).completed.insert(ref->node);
         const auto& demand = task.nodes.at(ref->node);
-        const auto actual = node.tmpl->node_type == NodeType::CPU ? node.trace.processor_service_us : node.trace.total_node_us;
+        const auto actual = node.tmpl->node_type == NodeType::CPU ? node.trace.processor_service_us :
+            std::max(node.trace.total_node_us,node.trace.t_finish_us-node.trace.t_dispatch_us);
         const auto unit = formal_->contract().tick_ns/1000;
         if (actual >= 0) formal_->record_overrun(*ref,(actual+unit-1)/unit,demand.execution);
         record_trace({"SAVING_CANDIDATE_ONLY",task.name,node.job_id,node.node_id,node.trace.request_id,
                       node.tmpl->assigned_resource_id,node.trace.t_finish_us,node.tmpl->wcet_us,actual,-1,0,
                       "no safety certificate; never credited to admission"});
-        if (!uses_logical_budgets() && demand.minimum_execution && actual >= 0 && actual < *demand.minimum_execution*unit)
+        if (formal_->actual_feedback()) pending_savings_.push_back({*ref,demand.execution,
+            actual >= 0 ? (actual+unit-1)/unit : demand.execution,demand.reconfiguration,
+            (node.trace.actual_configuration_us+unit-1)/unit,true,actual >= 0,
+            node.tmpl->node_type == NodeType::FPGA});
+        else if (!uses_logical_budgets() && demand.minimum_execution && actual >= 0 && actual < *demand.minimum_execution*unit)
             formal_->suspend_soft("actual execution below imported minimum; no variable-duration certificate");
     }
 }
@@ -353,6 +439,7 @@ void RuntimeManager::formal_dispatch() {
         }
     }
     formal_plan();
+    refresh_residency();
     std::map<chapter4::Ref,NodeInstance*> ready;
     chapter4::SoftQueues soft;
     std::set<int> idle;
@@ -387,7 +474,7 @@ void RuntimeManager::formal_dispatch() {
         std::stable_sort(queue.second.begin(),queue.second.end(),[](const auto& first,const auto& second) {
             return std::tie(first.release,first.node) < std::tie(second.release,second.node);
         });
-    const auto decision = formal_->select_cpu_fpga(soft,idle,{},
+    const auto decision = formal_->select_cpu_fpga(soft,idle,formal_resident_,
         std::none_of(formal_devices_.begin(),formal_devices_.end(),[](const auto& entry) { return entry.second.configuring; }),formal_weights_);
     for (const auto& action : decision.cpu) {
         auto* node = ready.at(action.instances.front());
