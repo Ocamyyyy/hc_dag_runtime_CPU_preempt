@@ -23,6 +23,8 @@ public:
     void shutdown();
     bool healthy() const;
     bool fpga_residency_known() const;
+    bool configure_soft_model(std::string json_path,std::string raw_path);
+    bool supports_soft_model() const;
     ExecutionResult execute(const ExecutionRequest& request);
 private:
     class Impl;
@@ -40,6 +42,8 @@ TaskTemplate build_soft_eo_formal_task(const EoMapping& mapping);
 std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>>
     bind_soft_eo_formal_payloads(std::shared_ptr<BufferStorage> encoded_image);
 bool register_soft_eo_cpu_functions(ExecutionRegistry& registry, const EoMapping& mapping);
+bool register_soft_eo_npu_function(ExecutionRegistry& registry,const EoMapping& mapping,
+                                   std::shared_ptr<EoSession> session);
 std::vector<RpCompatibilityEntry> eo_resident_compatibility(const EoMapping& mapping);
 std::unordered_map<std::string, std::shared_ptr<const ExecutionPayload>>
     bind_eo_payloads(unsigned image_index);

@@ -4,10 +4,15 @@
 允许 Session 驻留/forward API 窗口中的合法 CONFIG，保留 Rec、DMA/Buffer 和失败隔离。
 这不是重叠/数值安全认证；真实组合 provider 与51节点联合入口仍未接完。
 
-最新增量见`docs/stage10_single_job_runtime.md`：四任务单 Job 控制器、保守逻辑资源预算、
+最新映射与双模型移植增量见 `docs/stage11_v2_dual_model.md`：默认完整加载冻结 v2
+QHA/91834（`72ee495fa78ee209`），包括新 RTA 和路径预算；已移植共享 Device 的
+352/640 双驻留 Session 与真实 Soft NPU 调用，尚待本运行时板测和组合设备接线。
+
+上一增量见`docs/stage10_single_job_runtime.md`：四任务单 Job 控制器、保守逻辑资源预算、
 实际结果与逻辑释放分离、CPU预约抢占恢复、51节点主机协议回归及只读联合检查入口已增加。
 用户提供的 RPTest 双模型 A→B→A 板测证据已按 SHA 归档：**双驻留串行切换通过，但本运行时
-驱动迁移、Session后DPR和51节点真实联合板测仍未完成**。`formal_joint_board_test` 默认只读，
+组合驱动接线和51节点真实联合板测仍未完成**。Session/DPR安全性仍由用户验证，显式实验授权
+并未被移除。`formal_joint_board_test` 默认只读，
 当前 `--run` 明确返回2，不启动设备，不能用主机协议测试替代真实计算验收。
 
 第九阶段见`docs/stage9_frozen_runtime.md`：正式双Soft交接包已本地化并增加四任务加载，
@@ -27,7 +32,7 @@ flowchart TB
   D --> FPGA["FpgaBackend + RPStateManager<br/>CONFIG独立于SUBMIT"]
   D --> NPU["NpuBackend<br/>不可抢占执行协议"]
   FPGA --> FD["Device/Application<br/>本地CSA会话 / FPGA Manager / DMA / Router"]
-  NPU --> ND["本地EO SDK与Hard Session<br/>Soft模型/切换与安全共存接线待完成"]
+  NPU --> ND["本地EO SDK / 352+640共享Device<br/>双驻留串行调用已移植，组合RP接线/板测待完成"]
   CPU --> A["应用适配 csa.cpp / eo.cpp<br/>真实计算与有所有权Buffer"]
   CPU & FPGA & NPU --> V["异步实际完成与进度事件<br/>CONFIG_COMPLETE不能推进DAG"]
   V --> R

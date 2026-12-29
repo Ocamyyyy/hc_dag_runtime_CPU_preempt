@@ -6,7 +6,7 @@ import tempfile
 
 
 def main():
-    executable, source = sys.argv[1:]
+    executable, source, inspector = sys.argv[1:]
     with tempfile.TemporaryDirectory(prefix="hc-pilot-cli-") as scratch:
         output = Path(scratch) / "must-not-exist"
         base = [executable, "--root", source, "--single-job", "--output", str(output)]
@@ -14,10 +14,16 @@ def main():
         report = json.loads(inspected.stdout)
         assert report["scheduled_computation_nodes"] == 51 and len(report["tasks"]) == 4
         assert not report["hardware_executed"] and not report["ready_for_run"]
+        assert report["deployment"]["release"] == "chapter4-formal-dual-soft-20261229-v2"
+        assert report["deployment"]["release_commit"] == "167a0c14f8695eb932bd55deae16de5c800c07e7"
+        assert report["deployment"]["mapping_id"] == "72ee495fa78ee209"
+        sar = report["tasks"][1]["bindings"]
+        for node, resource in ((8, 1), (10, 10), (11, 1), (16, 10), (20, 1), (22, 1), (23, 1)):
+            assert sar[node]["resource_id"] == resource
         qualification = report["npu_switch_qualification"]
         assert qualification["status"] == "VERIFIED_TWO_RESIDENT_SESSIONS_ABA_BIT_EXACT_PASS"
         assert qualification["DPR_count"] == 0 and not qualification["post_session_DPR_qualified"]
-        assert not qualification["physical_free_allowed"] and not qualification["runtime_adapter_ported"]
+        assert not qualification["physical_free_allowed"] and qualification["runtime_adapter_ported"]
         assert [task["release_count"] for task in report["tasks"]] == [1, 1, 1, 1]
         assert [task["period_us"] for task in report["tasks"]] == [15001000, 90001000, 15000000, 15000000]
         assert [task["offset_us"] for task in report["tasks"]] == [0, 0, 7300000, 14800000]
@@ -34,6 +40,18 @@ def main():
         assert policy["dpr_admission_policy"] == "EXPERIMENTAL_UNVERIFIED_NPU_DPR"
         assert policy["dpr_experimental_authorization"] and not policy["dpr_safety_certified"]
         assert not policy["hardware_executed"] and not policy["ready_for_run"]
+        checked = subprocess.run([inspector, "--scenario", str(Path(source) / "config/scheduling/formal_dual_soft.json"),
+                                  "--inspect-only"], capture_output=True, text=True, check=True)
+        checked = json.loads(checked.stdout)
+        assert checked["frozen_release_commit"] == report["deployment"]["release_commit"]
+        assert checked["mapping_id"] == report["deployment"]["mapping_id"]
+        profile = json.loads((Path(source) / "config/scheduling/formal_dual_soft.json").read_text())
+        profile["deployment_package"] = str(Path(source) / "references/chapter4/formal_dual_soft_20261229_v2")
+        profile["commit"] = "51323ca00819b0d93b9d08925987faafca226166"
+        mismatched = Path(scratch) / "mismatched-v1-v2.json"
+        mismatched.write_text(json.dumps(profile))
+        mismatch = subprocess.run([inspector, "--scenario", str(mismatched)], capture_output=True, text=True)
+        assert mismatch.returncode != 0 and "release/commit differs" in mismatch.stderr
     print("PILOT_CLI_PASS read-only 4/51 plan, unchanged periods, explicit blocked run, no output directory or hardware initialization")
 
 

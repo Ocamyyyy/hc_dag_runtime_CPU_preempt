@@ -1,0 +1,13 @@
+{
+  "search_summary_sha256": "e8b486baff91733f4d94254b964f7a77c84633cfa1c258e56844cb299d8931a4",
+  "original_mixed_input_sha256": "28be83dabbb7d1e1fdb1a1da1a299d4212cbb514a318010ca62c102d54dedd44",
+  "deployment_guard": {
+    "runtime_interface.json": "d8837128a916cf4e0cfb7fc4a7260ec6c1adb8438347dd5711fb33bbb17ef9ef",
+    "frozen_scenario.json": "5f102a0408035a81ff2d20b8e5da5a35758a1756f6ba7c79b140de1e9bce00e5",
+    "manifest.json": "7fa8bbb8ea44ac410f4276dce654592763f18da7425e881da60bdab23c85eae1",
+    "SHA256SUMS": "f1d71ac266ad38f48501eb18b77aea9d407a540b5c42fd03067617ea847f295d"
+  },
+  "runtime_ticks": 900001,
+  "soft_mapping_policy": "balanced",
+  "deployment_updated": false
+}

@@ -33,7 +33,6 @@ int main(int argc, char** argv) {
             if (!deployment.empty() || !input.empty() || !digest.empty()) throw std::invalid_argument("--scenario is exclusive");
             std::ifstream stream(scenario); profile = nlohmann::json::parse(stream);
             if (profile.at("schema")!="chapter4-runtime-deployment-profile-v1" ||
-                profile.at("commit")!="51323ca00819b0d93b9d08925987faafca226166" ||
                 profile.at("features").at("hard_resident_dpr_skip")!=false ||
                 profile.at("features").at("certified_slack_reclaim")!=false)
                 throw std::invalid_argument("unsupported or uncertified deployment profile");
@@ -44,6 +43,8 @@ int main(int argc, char** argv) {
         const auto frozen = deployment.empty() ? std::optional<chapter4::FrozenDeployment>{} :
             chapter4::FrozenDeployment::load(deployment);
         const auto contract = frozen ? frozen->contract : chapter4::Contract::load(input,digest);
+        if(!profile.is_null() && (!frozen || profile.at("commit")!=frozen->release_commit || profile.at("release")!=frozen->release))
+            throw std::invalid_argument("deployment profile release/commit differs from pinned package");
         using Json = nlohmann::json;
         Json result{{"schema","chapter4-port-inspection-v1"}, {"source_sha256",contract.source_sha256},
             {"parameter_version",contract.parameter_version}, {"tick_ns",contract.tick_ns},
@@ -58,7 +59,10 @@ int main(int argc, char** argv) {
             result["logical_to_physical"] = profile.at("logical_to_physical");
         }
         if (frozen) {
-            result["frozen_release_commit"] = "51323ca00819b0d93b9d08925987faafca226166";
+            result["frozen_release_commit"] = frozen->release_commit;
+            result["frozen_release"] = frozen->release;
+            result["mapping_id"] = frozen->mapping_id;
+            result["manifest_sha256"] = frozen->manifest_sha256;
             result["window_ms"] = {frozen->window_start,frozen->window_end};
             result["initial_rp"] = contract.initial_rm;
             result["policy_weights"] = frozen->policy_weights;

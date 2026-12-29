@@ -1,0 +1,149 @@
+[
+  {
+    "task": "hard_eo",
+    "type": "cpu",
+    "resource": 1,
+    "rm": null,
+    "nodes": [
+      "Prepare",
+      "ImageMake_0",
+      "ImageMake_1",
+      "Join",
+      "Decode"
+    ]
+  },
+  {
+    "task": "hard_eo",
+    "type": "fpga",
+    "resource": 10,
+    "rm": "NMS",
+    "nodes": [
+      "NMS"
+    ]
+  },
+  {
+    "task": "hard_eo",
+    "type": "npu",
+    "resource": 20,
+    "rm": null,
+    "nodes": [
+      "InputUpload",
+      "NPU"
+    ]
+  },
+  {
+    "task": "hard_sar",
+    "type": "cpu",
+    "resource": 0,
+    "rm": null,
+    "nodes": [
+      "S9_1",
+      "S11_Merge"
+    ]
+  },
+  {
+    "task": "hard_sar",
+    "type": "cpu",
+    "resource": 1,
+    "rm": null,
+    "nodes": [
+      "S2_0",
+      "S2_1",
+      "S2_2",
+      "S2_3",
+      "S3_0",
+      "S3_1",
+      "S3_2",
+      "S3_3",
+      "S5_0",
+      "S5_3",
+      "S6_0",
+      "S6_1",
+      "S6_2",
+      "S6_3",
+      "S9_0",
+      "S9_2",
+      "S9_3",
+      "S10_0",
+      "S10_1",
+      "S10_2",
+      "S10_3",
+      "S4_global",
+      "S8_global"
+    ]
+  },
+  {
+    "task": "hard_sar",
+    "type": "fpga",
+    "resource": 10,
+    "rm": "FFT",
+    "nodes": [
+      "S5_1",
+      "S5_2",
+      "S7_0",
+      "S7_1",
+      "S7_2",
+      "S7_3"
+    ]
+  },
+  {
+    "task": "soft_eo_1",
+    "type": "cpu",
+    "resource": "CPU_ONLINE",
+    "rm": null,
+    "nodes": [
+      "E0_PREPARE",
+      "E3_DECODE",
+      "E4_NMS",
+      "E5_RESULT"
+    ]
+  },
+  {
+    "task": "soft_eo_1",
+    "type": "fpga",
+    "resource": 11,
+    "rm": "ImageMake",
+    "nodes": [
+      "E1_IMAGEMake"
+    ]
+  },
+  {
+    "task": "soft_eo_1",
+    "type": "npu",
+    "resource": 20,
+    "rm": null,
+    "nodes": [
+      "E2_NPU"
+    ]
+  },
+  {
+    "task": "soft_eo_2",
+    "type": "cpu",
+    "resource": "CPU_ONLINE",
+    "rm": null,
+    "nodes": [
+      "E0_PREPARE",
+      "E3_DECODE",
+      "E4_NMS",
+      "E5_RESULT"
+    ]
+  },
+  {
+    "task": "soft_eo_2",
+    "type": "fpga",
+    "resource": 11,
+    "rm": "ImageMake",
+    "nodes": [
+      "E1_IMAGEMake"
+    ]
+  },
+  {
+    "task": "soft_eo_2",
+    "type": "npu",
+    "resource": 20,
+    "rm": null,
+    "nodes": [
+      "E2_NPU"
+    ]
+  }
+]

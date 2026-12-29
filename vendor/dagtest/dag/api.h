@@ -22,6 +22,7 @@ typedef struct {
 /* Creation opens hardware only if hardware/npu is selected. All returned memory
  * belongs to the runtime. Creation itself never performs DPR. */
 DagRuntime *dag_create(const DagConfig *,char *error,size_t error_cap);
+DagRuntime *dag_create_dual(const DagConfig *,const char *soft_json,const char *soft_raw,char *error,size_t error_cap);
 void dag_destroy(DagRuntime *);
 const char *dag_error(DagRuntime *);
 int dag_job_begin(DagRuntime *,uint64_t job,int verify,int warmup);
@@ -39,6 +40,7 @@ int dag_join(DagRuntime *,DagTicket half0,DagTicket half1,const unsigned char **
 int dag_npu(DagRuntime *,const unsigned char *c4,size_t bytes);
 int dag_upload_input(DagRuntime *,const unsigned char *c4,size_t bytes);
 int dag_run_npu(DagRuntime *);
+int dag_soft_npu(DagRuntime *,const void *input,size_t bytes,const int8_t **heads,size_t sizes[3]);
 int dag_transfer_probe(DagRuntime *,const unsigned char *c4,size_t bytes);
 int dag_reference_input(DagRuntime *,unsigned image_id,const unsigned char **,size_t *);
 int dag_reference_heads(DagRuntime *,unsigned image_id); /* setup, no device access */

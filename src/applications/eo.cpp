@@ -49,7 +49,8 @@ public:
         owns_hardware = true;
         char error[512]{};
         const DagConfig config{output.c_str(), 1, 1};
-        native = dag_create(&config, error, sizeof(error));
+        native = soft_json.empty()?dag_create(&config,error,sizeof(error)):
+            dag_create_dual(&config,soft_json.c_str(),soft_raw.c_str(),error,sizeof(error));
         if (!native) {
             std::cerr << "[EO] native initialization failed: " << error << '\n';
             poisoned = true;
@@ -73,7 +74,7 @@ public:
         if (closed) return;
 #ifdef HC_HAS_EO_SDK
         if (native) {
-            if (!poisoned && !experimental_dpr) dag_destroy(native);
+            if (!poisoned && !experimental_dpr && soft_json.empty()) dag_destroy(native);
             else std::cerr << "[EO] quarantined native Session/context retained until process exit; no physical reuse\n";
             native = nullptr;
         }
@@ -99,7 +100,8 @@ public:
             return failure("EO nodes represent one image, not CSA Batch ranges");
         std::shared_ptr<void> transaction;
         if (experimental_dpr) {
-            const bool npu_call=request.target.node_type==NodeType::NPU && request.target.function_id==330;
+            const bool npu_call=request.target.node_type==NodeType::NPU &&
+                (request.target.function_id==330 || request.target.function_id==420);
             const auto function=request.target.function_id;
             const bool pure_cpu=request.target.node_type==NodeType::CPU &&
                 (function==300 || function==310 || function==321 || function==340 || function==350);
@@ -125,7 +127,11 @@ public:
         const auto checked = [&](int result) { if (result) throw std::runtime_error(dag_error(native)); };
         const auto function = static_cast<EoFunction>(request.target.function_id);
         try {
-            if (function == EoFunction::PREPARE) {
+            if (request.target.function_id==420) {
+                auto input=read(0);const int8_t* raw[3]{};std::size_t sizes[3]{};
+                checked(dag_soft_npu(native,input.data(),input.size(),raw,sizes));
+                for(unsigned index=0;index<3;++index)write(index,raw[index],sizes[index]);
+            } else if (function == EoFunction::PREPARE) {
                 if (!job.empty() && !finished) return failure("one EO image may own the persistent session at a time");
                 job = request.job_id;
                 finished = false;
@@ -248,7 +254,7 @@ public:
     DagRuntime* native{nullptr};
     std::array<DagTicket, 2> tickets{};
 #endif
-    std::string output, job;
+    std::string output, job, soft_json, soft_raw;
     uint64_t epoch{0};
     mutable std::mutex mutex;
     bool ready{false}, closed{false}, poisoned{false}, owns_hardware{false}, finished{true};
@@ -273,6 +279,15 @@ bool EoSession::fpga_residency_known() const {
 #else
     return false;
 #endif
+}
+bool EoSession::configure_soft_model(std::string json_path,std::string raw_path) {
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    if(impl_->ready || impl_->closed || impl_->owns_hardware || json_path.empty() || raw_path.empty())return false;
+    impl_->soft_json=std::move(json_path);impl_->soft_raw=std::move(raw_path);return true;
+}
+bool EoSession::supports_soft_model() const {
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    return !impl_->soft_json.empty()&&!impl_->soft_raw.empty();
 }
 ExecutionResult EoSession::execute(const ExecutionRequest& request) { return impl_->execute(request); }
 bool eo_sdk_available() {
@@ -608,6 +623,14 @@ bool register_soft_eo_cpu_functions(ExecutionRegistry& registry,const EoMapping&
                 -1,function,-1,"cpu:"+std::to_string(mapping.cpu_cores[slot]),{}})) return false;
     }
     return true;
+}
+
+bool register_soft_eo_npu_function(ExecutionRegistry& registry,const EoMapping& mapping,
+                                  std::shared_ptr<EoSession> session) {
+    if(!eo_sdk_available() || !session || !session->supports_soft_model())return false;
+    return registry.add_implementation({420,NodeType::NPU,"icraft-3.6.2-dual-resident-soft352",{}}) &&
+        registry.add_capability({mapping.npu_resource,ResourceKind::STATIC_NPU,-1,-1,420,-1,
+                                "eo.shared-session-dma-cdma-npu",{}});
 }
 
 TaskTemplate build_soft_eo_task(const EoMapping& mapping) {

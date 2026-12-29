@@ -1,0 +1,28 @@
+{
+  "version": "dagtest-rt-v1-pilot-20261227-r1",
+  "task": "hard_sar",
+  "buffers": "preallocated, prefaulted, held resident; error quarantines output",
+  "ownership": "CPU_READY->BACKEND->CPU_READY; acquire/release fences; completed blocks preserved across allowed DPR",
+  "CPU_workers": [
+    0,
+    1
+  ],
+  "control_core": 2,
+  "housekeeping_core": 3,
+  "device_driver_serial": true,
+  "shared_device_mutex": "RP0/RP1/NPU/CDMA are distinct resources but existing adapter serializes device calls; no unsupported overlap",
+  "queue_wait": "record separately before node formal start; RTA blocking exactly once",
+  "node_boundary": "resource admitted/start -> safe output publication; no posthoc subtraction",
+  "cpu_time": "CLOCK_THREAD_CPUTIME_ID; wall separately CLOCK_MONOTONIC",
+  "device_occupancy": "nonpreemptive resource grant -> safe output publication; controller queue before grant excluded",
+  "DPR_policy": "../dpr_capabilities.json",
+  "Session_recreation_after_every_DPR_required": false,
+  "physical_free_allowed": false,
+  "source_version": "dagtest-rt-v1",
+  "measurement_status": "OBSERVED_VALID_PILOT",
+  "cross_application_Session_handoff": "not implemented; independent boot/context required",
+  "scheduler_latency_budget": "not measured; must be accounted once outside resource service demand",
+  "uncovered_DDR_competition": "only isolated measured; serialize all device calls with DEVICE_IO_LOCK until concurrency is validated",
+  "node_execution_api": "node_execution_api.json",
+  "binding_status": "resident in-process methods and calibration CLI; runtime scheduler integration not supplied"
+}

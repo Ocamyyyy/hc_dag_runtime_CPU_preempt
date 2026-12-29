@@ -1,0 +1,26 @@
+{
+  "status": "RELEASE_SOFTWARE_CHECKS_PASSED",
+  "tests_passed": 63,
+  "tests_failed": 0,
+  "test_seconds": 12.14,
+  "test_scope": [
+    "v2 and v1 freeze tests",
+    "supplement statistical/reuse tests",
+    "dual Soft comparison tests",
+    "NPU resource/RTA tests",
+    "unified NPU runtime tests",
+    "activity energy tests",
+    "Chapter4 input tests",
+    "static mapping tests"
+  ],
+  "formal_search_rerun": false,
+  "mixed_simulation_rerun": false,
+  "candidate_identity_verified": true,
+  "rta_paths_regenerated": true,
+  "finite_trace_counts_verified": true,
+  "independent_loader_test": "PASSED_DETACHED_ISOLATED_PYTHON_WITH_ALL_PATH_RTA_COMPARISON",
+  "standard_library_runtime_load": "PASSED_WITH_ISOLATED_PYTHON_NO_SITE_PACKAGES",
+  "runtime_smoke_steps": 20,
+  "old_release_unchanged": true,
+  "backend_board_experiment": false
+}

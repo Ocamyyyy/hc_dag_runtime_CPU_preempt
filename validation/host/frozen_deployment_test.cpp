@@ -21,6 +21,26 @@ int main(int argc, char** argv) {
         require(argc == 2,"source root required");
         const auto root = std::filesystem::path(argv[1])/"references/chapter4/formal_dual_soft_20261229";
         const auto frozen = chapter4::FrozenDeployment::load(root.string());
+        const auto latest_root=root.parent_path()/"formal_dual_soft_20261229_v2";
+        const auto latest=chapter4::FrozenDeployment::load(latest_root.string());
+        require(latest.mapping_id=="72ee495fa78ee209"&&latest.release_commit=="167a0c14f8695eb932bd55deae16de5c800c07e7",
+                "v2 release metadata comes from the pinned tag rather than old manifest source_commit");
+        require(latest.contract.source_sha256=="8a15e7900abb66ee15d00cfa18a0d0790567fddfab7c9c4dfa5b4ea1700901e6","v2 complete interface identity");
+        double minimum=static_cast<double>(INT64_MAX);
+        for(const auto& path:latest.contract.tasks.at(1).initial_slack)minimum=std::min(minimum,path.second);
+        require(minimum==1616,"v2 SAR path budget replaces old 1620");
+        unsigned mapping_changes=0;
+        const std::map<int,int> expected_changes{{8,1},{10,10},{11,1},{16,10},{20,1},{22,1},{23,1}};
+        for(const auto& node:latest.contract.tasks.at(1).nodes) {
+            if(node.second.resource!=frozen.contract.tasks.at(1).nodes.at(node.first).resource) {
+                require(expected_changes.count(node.first)&&expected_changes.at(node.first)==node.second.resource,"v2 QHA SAR mapping change");
+                ++mapping_changes;
+            }
+        }
+        require(mapping_changes==7,"all seven v2 SAR changes loaded");
+        std::ifstream rta_stream(latest_root/"runtime_interface.json");const auto latest_json=nlohmann::json::parse(rta_stream);
+        require(latest_json.at("hard_rta").at("0").at("response_ticks")==11949 &&
+            latest_json.at("hard_rta").at("1").at("response_ticks")==88384,"v2 RTA bounds, not old analysis");
         const auto& tasks = frozen.contract.tasks;
         require(tasks.size() == 4 && frozen.window_end == 900001,"four frozen instances/window");
         require(tasks.at(0).nodes.size() == 8 && edge_count(tasks.at(0)) == 8,"Hard EO 8/8");
@@ -94,20 +114,22 @@ int main(int argc, char** argv) {
         for(unsigned index=0; index<8300; ++index) bounded.update({},index);
         require(archived==8300 && bounded.trace_evictions()==108,"scheduler ring is bounded; every update reaches archive sink");
         scratch = std::filesystem::temp_directory_path()/ ("hc-frozen-test-"+std::to_string(getpid()));
+        for(const auto& package:{root,latest_root}) {
         require(std::filesystem::create_directory(scratch),"exclusive scratch");
-        std::filesystem::copy(root,scratch,std::filesystem::copy_options::recursive);
+        std::filesystem::copy(package,scratch,std::filesystem::copy_options::recursive);
         std::ofstream(scratch/"contracts/soft_eo/graph.json",std::ios::app) << ' ';
         bool rejected = false;
         try { chapter4::FrozenDeployment::load(scratch.string()); } catch (const std::exception&) { rejected = true; }
         require(rejected,"tampered payload rejected by pinned manifest");
-        std::filesystem::copy_file(root/"contracts/soft_eo/graph.json",scratch/"contracts/soft_eo/graph.json",
+        std::filesystem::copy_file(package/"contracts/soft_eo/graph.json",scratch/"contracts/soft_eo/graph.json",
                                    std::filesystem::copy_options::overwrite_existing);
         std::ofstream(scratch/"SHA256SUMS",std::ios::trunc).close();
         rejected=false;
         try { chapter4::FrozenDeployment::load(scratch.string()); } catch (const std::exception&) { rejected=true; }
         require(rejected,"truncated checksum list rejected even when payload bytes are unchanged");
         std::filesystem::remove_all(scratch);
-        std::cout << "FROZEN_DEPLOYMENT_PASS 79 SHA payloads; four tasks; 8/8,31/36,6/5,6/5; independent dual Soft\n";
+        }
+        std::cout << "FROZEN_DEPLOYMENT_PASS v1 79/v2 92 SHA payloads; QHA/91834 72ee495fa78ee209; v2 seven mapping changes and RTA/path budgets; independent dual Soft\n";
         return 0;
     } catch (const std::exception& error) {
         if (!scratch.empty()) std::filesystem::remove_all(scratch);

@@ -1,0 +1,45 @@
+{
+  "policy_weights": {
+    "weight_aoi": 1,
+    "weight_progress": 1,
+    "weight_queue": 0.5,
+    "weight_reuse": 0.5,
+    "weight_reconfiguration": 0.25,
+    "weight_occupancy": 0.25
+  },
+  "metrics": [
+    {
+      "task_id": 2,
+      "requests": 60,
+      "completed": 60,
+      "dropped": 0,
+      "in_flight": 0,
+      "window_completion_ratio": 1.0,
+      "throughput_jobs_per_second": 0.06666659259267489,
+      "realized_aoi_completion_gain_ms": 885000,
+      "aoi_mean_after_first_valid_result_ms": 10851.496260473486,
+      "aoi_area_ms_squared": 9648607900.0,
+      "aoi_valid_start_ms": 10851,
+      "initial_aoi": "undefined before first completion; no invented initial timestamp",
+      "per_action_policy_score": null,
+      "policy_score_status": "N/A_NOT_SAVED_IN_ORIGINAL_TRACE"
+    },
+    {
+      "task_id": 3,
+      "requests": 60,
+      "completed": 59,
+      "dropped": 0,
+      "in_flight": 1,
+      "window_completion_ratio": 0.9833333333333333,
+      "throughput_jobs_per_second": 0.06555548271613032,
+      "realized_aoi_completion_gain_ms": 870000,
+      "aoi_mean_after_first_valid_result_ms": 10854.712116916622,
+      "aoi_area_ms_squared": 9571956512.5,
+      "aoi_valid_start_ms": 18176,
+      "initial_aoi": "undefined before first completion; no invented initial timestamp",
+      "per_action_policy_score": null,
+      "policy_score_status": "N/A_NOT_SAVED_IN_ORIGINAL_TRACE"
+    }
+  ],
+  "limitation": "realized AoI metrics; unavailable original action scores remain N/A"
+}

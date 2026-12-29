@@ -60,6 +60,7 @@ struct Contract {
 struct ExecutionBinding;
 struct FrozenDeployment {
     Contract contract;
+    std::string release, release_commit, manifest_sha256, mapping_id;
     Tick window_start{0}, window_end{0};
     std::map<int,unsigned> max_active_jobs;
     std::map<std::string,double> policy_weights;

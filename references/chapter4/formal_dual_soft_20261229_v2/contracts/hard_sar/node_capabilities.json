@@ -1,0 +1,1503 @@
+{
+  "version": "dagtest-rt-v1-pilot-20261227-r1",
+  "task": "hard_sar",
+  "entries": [
+    {
+      "node_id": "S2_0",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S2:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S2_0",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S2:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S2_0",
+      "resource": "RP0",
+      "physical_resource": "RP0",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S2:RP0",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S2_1",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S2:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S2_1",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S2:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S2_1",
+      "resource": "RP0",
+      "physical_resource": "RP0",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S2:RP0",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S2_2",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S2:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S2_2",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S2:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S2_2",
+      "resource": "RP0",
+      "physical_resource": "RP0",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S2:RP0",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S2_3",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S2:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S2_3",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S2:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S2_3",
+      "resource": "RP0",
+      "physical_resource": "RP0",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S2:RP0",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S3_0",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S3:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S3_0",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S3:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S3_0",
+      "resource": "RP1",
+      "physical_resource": "RP1",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S3:RP1",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S3_1",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S3:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S3_1",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S3:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S3_1",
+      "resource": "RP1",
+      "physical_resource": "RP1",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S3:RP1",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S3_2",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S3:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S3_2",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S3:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S3_2",
+      "resource": "RP1",
+      "physical_resource": "RP1",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S3:RP1",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S3_3",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S3:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S3_3",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S3:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S3_3",
+      "resource": "RP1",
+      "physical_resource": "RP1",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S3:RP1",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S5_0",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S5:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S5_0",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S5:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S5_0",
+      "resource": "RP0",
+      "physical_resource": "RP0",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S5:RP0",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S5_1",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S5:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S5_1",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S5:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S5_1",
+      "resource": "RP0",
+      "physical_resource": "RP0",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S5:RP0",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S5_2",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S5:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S5_2",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S5:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S5_2",
+      "resource": "RP0",
+      "physical_resource": "RP0",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S5:RP0",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S5_3",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S5:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S5_3",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S5:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S5_3",
+      "resource": "RP0",
+      "physical_resource": "RP0",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S5:RP0",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S6_0",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S6:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S6_0",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S6:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S6_0",
+      "resource": "RP1",
+      "physical_resource": "RP1",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S6:RP1",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S6_1",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S6:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S6_1",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S6:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S6_1",
+      "resource": "RP1",
+      "physical_resource": "RP1",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S6:RP1",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S6_2",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S6:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S6_2",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S6:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S6_2",
+      "resource": "RP1",
+      "physical_resource": "RP1",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S6:RP1",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S6_3",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S6:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S6_3",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S6:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S6_3",
+      "resource": "RP1",
+      "physical_resource": "RP1",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S6:RP1",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S7_0",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S7:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S7_0",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S7:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S7_0",
+      "resource": "RP0",
+      "physical_resource": "RP0",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S7:RP0",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S7_1",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S7:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S7_1",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S7:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S7_1",
+      "resource": "RP0",
+      "physical_resource": "RP0",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S7:RP0",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S7_2",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S7:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S7_2",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S7:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S7_2",
+      "resource": "RP0",
+      "physical_resource": "RP0",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S7:RP0",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S7_3",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S7:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S7_3",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S7:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S7_3",
+      "resource": "RP0",
+      "physical_resource": "RP0",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S7:RP0",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S9_0",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S9:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S9_0",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S9:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S9_0",
+      "resource": "RP1",
+      "physical_resource": "RP1",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S9:RP1",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S9_1",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S9:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S9_1",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S9:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S9_1",
+      "resource": "RP1",
+      "physical_resource": "RP1",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S9:RP1",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S9_2",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S9:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S9_2",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S9:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S9_2",
+      "resource": "RP1",
+      "physical_resource": "RP1",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S9:RP1",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S9_3",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S9:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S9_3",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S9:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S9_3",
+      "resource": "RP1",
+      "physical_resource": "RP1",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S9:RP1",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S10_0",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S10:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S10_0",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S10:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S10_0",
+      "resource": "RP0",
+      "physical_resource": "RP0",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S10:RP0",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S10_1",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S10:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S10_1",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S10:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S10_1",
+      "resource": "RP0",
+      "physical_resource": "RP0",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S10:RP0",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S10_2",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S10:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S10_2",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S10:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S10_2",
+      "resource": "RP0",
+      "physical_resource": "RP0",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S10:RP0",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S10_3",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S10:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S10_3",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S10:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S10_3",
+      "resource": "RP0",
+      "physical_resource": "RP0",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S10:RP0",
+      "helper_resources": [
+        "CONTROL2"
+      ],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S4_global",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S4_global:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S4_global",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S4_global:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S8_global",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S8_global:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S8_global",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S8_global:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S11_Merge",
+      "resource": "CPU0",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S11_Merge:CPU0",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    },
+    {
+      "node_id": "S11_Merge",
+      "resource": "CPU1",
+      "physical_resource": "CPU",
+      "status": "OBSERVED_VALID",
+      "parameter_key": "hard_sar:S11_Merge:CPU1",
+      "helper_resources": [],
+      "conditions": [
+        "resident_buffers",
+        "fixed_frequency",
+        "input_contract",
+        "device_IO_exclusion"
+      ],
+      "runtime_sequence_admission": "SCOPED_NOT_UNRESTRICTED",
+      "measurement_coverage": "independent nodes"
+    }
+  ],
+  "source_version": "dagtest-rt-v1"
+}

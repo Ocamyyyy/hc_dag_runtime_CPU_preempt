@@ -1,12 +1,12 @@
 {
   "schema": "chapter4-runtime-deployment-profile-v1",
-  "release": "chapter4-formal-dual-soft-20261229",
-  "commit": "51323ca00819b0d93b9d08925987faafca226166",
-  "deployment_package": "../../references/chapter4/formal_dual_soft_20261229",
+  "release": "chapter4-formal-dual-soft-20261229-v2",
+  "commit": "167a0c14f8695eb932bd55deae16de5c800c07e7",
+  "deployment_package": "../../references/chapter4/formal_dual_soft_20261229_v2",
   "cpu_topology": "../runtime/measured_three_core.conf",
   "sar_input_mode": "ReferenceReplay",
   "features": {
-    "actual_completion_feedback": "SHADOW_AND_FAIL_CLOSED_ON_TIMING_MODEL_VIOLATION",
+    "actual_completion_feedback": "CONSERVATIVE_COMPATIBLE",
     "hard_resident_dpr_skip": false,
     "certified_slack_reclaim": false
   },
@@ -28,8 +28,8 @@
   },
   "deployment_ready": false,
   "qualification_blockers": [
-    "Soft 352 FPGA ImageMake and persistent NPU implementation not yet bound to this Runtime",
-    "Hard 640 and Soft 352 dual-model switching, input leases and full API blocking costs unqualified",
+    "Soft 352 FPGA ImageMake and the shared physical device provider are not yet bound to this Runtime",
+    "Dual-resident 352/640 SDK adapter ported; this Runtime's board switching and full API blocking costs not yet measured",
     "Latest dual-RP restart/isolation/restore integration and actual Bypass confirmation required",
     "Hard CPU functions lacking safe-point qualification cannot be marked cooperative",
     "Whole-window frozen differential and variable-duration admission/reclaim proof incomplete"

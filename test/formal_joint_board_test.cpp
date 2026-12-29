@@ -93,10 +93,16 @@ int main(int argc,char** argv) {
         EoMapping mapping;mapping.cpu_cores=topology.compute_cores;mapping.image_resource=11;mapping.nms_resource=10;mapping.npu_resource=20;mapping.fpga_nms=true;
         auto registry=std::make_shared<ExecutionRegistry>();
         auto session=std::make_shared<EoSession>(options.output,options.experimental_npu_dpr);
+        if(!session->configure_soft_model(local(options.root,config_path.parent_path()/config.at("soft_model_json").get<std::string>()).string(),
+            local(options.root,config_path.parent_path()/config.at("soft_model_raw").get<std::string>()).string()))
+            throw std::runtime_error("dual-model paths must be configured before initialization");
         if(!register_csa_cpu_functions(*registry,0,topology.compute_cores[0]) ||
            !register_csa_cpu_resource(*registry,1,topology.compute_cores[1]) || !register_csa_fpga_functions(*registry,10) ||
-           !register_eo_functions(*registry,mapping,session) || !register_soft_eo_cpu_functions(*registry,mapping) || !registry->freeze())
+           !register_eo_functions(*registry,mapping,session) || !register_soft_eo_cpu_functions(*registry,mapping))
             throw std::runtime_error("existing application registry construction failed");
+        if(eo_sdk_available()&&!register_soft_eo_npu_function(*registry,mapping,session))
+            throw std::runtime_error("Soft 352 NPU registration failed");
+        if(!registry->freeze())throw std::runtime_error("registry freeze failed");
         const auto capabilities=registry->capabilities();
         Json report{{"schema","formal-joint-board-inspection-v1"},{"inspection_completed",true},{"hardware_executed",false},
             {"ready_for_run",false},{"single_job",options.single},{"sar_mode",options.sar_mode},{"timing_mode","CONSERVATIVE_COMPATIBLE"},
@@ -105,6 +111,8 @@ int main(int argc,char** argv) {
             {"control_core",topology.control_core},{"compute_cores",topology.compute_cores},{"housekeeping_core",topology.housekeeping_core},
             {"backend_blockers",config.at("execution_blockers")},{"sdk_linked",eo_sdk_available()}};
         report["dpr_admission_policy"]=options.experimental_npu_dpr?"EXPERIMENTAL_UNVERIFIED_NPU_DPR":"CONSERVATIVE";
+        report["deployment"]={{"release",deployment.release},{"release_commit",deployment.release_commit},{"mapping_id",deployment.mapping_id},
+            {"manifest_sha256",deployment.manifest_sha256},{"runtime_interface_sha256",deployment.contract.source_sha256}};
         report["dpr_safety_certified"]=false;
         report["dpr_experimental_authorization"]=options.acknowledge_unverified_dpr;
         unsigned total=0;
@@ -140,7 +148,8 @@ int main(int argc,char** argv) {
             {"BOOT_sha256",switch_evidence.at("BOOT_sha256")},{"evidence_sha256",evidence_sha},
             {"DPR_count",switch_evidence.at("DPR_count")},{"Native_global_drain",switch_evidence.at("Native_global_drain")},
             {"physical_free_allowed",switch_evidence.at("physical_free_allowed")},
-            {"runtime_adapter_ported",false},{"post_session_DPR_qualified",false},{"session_DPR_status","UNDER_USER_VALIDATION"}};
+            {"runtime_adapter_ported",true},{"runtime_adapter_compiled",eo_sdk_available()},
+            {"post_session_DPR_qualified",false},{"session_DPR_status","UNDER_USER_VALIDATION"}};
         const auto catalog=read_json(local(options.root,config_path.parent_path()/config.at("asset_manifest").get<std::string>()));
         const bool verify=options.verify_assets || (options.run && config.at("execution_blockers").empty());
         for(const auto& group:config.at("asset_groups")) {
@@ -158,7 +167,7 @@ int main(int argc,char** argv) {
         if(!options.hardware.empty())report["selected_hardware_inventory"]=read_json(local(options.root,options.hardware));
         else report["selected_hardware_inventory"]=nullptr;
         std::cout<<report.dump(2)<<'\n';
-        if(options.run){std::cerr<<"BLOCKED: combined real-device provider, dual-model runtime port and CPU bindings still pending; experimental DPR authorization does not create missing adapters; no hardware started\n";return 2;}
+        if(options.run){std::cerr<<"BLOCKED: combined real-device provider and CPU bindings still pending; experimental DPR authorization does not create missing adapters; no hardware started\n";return 2;}
         return 0;
     }catch(const std::exception& error){std::cerr<<"formal joint inspection failed: "<<error.what()<<'\n';return 1;}
 }

@@ -1,0 +1,59 @@
+{
+  "version": "dagtest-rt-v1-pilot-20261227-r1",
+  "applications": {
+    "hard_sar": {
+      "status": "PASS_PILOT",
+      "node_cells": 27,
+      "formal_samples": 81,
+      "phase_counts": {
+        "first_observed": 27,
+        "warmup": 27,
+        "sample": 81,
+        "qualification": 63
+      },
+      "node_numeric_accepted": true,
+      "formal_minor_faults": 0,
+      "formal_major_faults": 0,
+      "node_resource_entries": 90,
+      "source": "evidence/hard_sar"
+    },
+    "hard_eo": {
+      "status": "PASS_PILOT",
+      "node_cells": 76,
+      "formal_samples": 228,
+      "phase_counts": {
+        "first_observed": 76,
+        "warmup": 76,
+        "sample": 228
+      },
+      "node_numeric_accepted": true,
+      "formal_minor_faults": 0,
+      "formal_major_faults": 0,
+      "node_resource_entries": 17,
+      "source": "evidence/hard_eo"
+    },
+    "soft_eo": {
+      "status": "PASS_PILOT",
+      "node_cells": 79,
+      "formal_samples": 237,
+      "phase_counts": {
+        "first_observed": 79,
+        "warmup": 79,
+        "sample": 237
+      },
+      "node_numeric_accepted": true,
+      "formal_minor_faults": 0,
+      "formal_major_faults": 0,
+      "node_resource_entries": 13,
+      "source": "evidence/soft_eo"
+    }
+  },
+  "formal_node_samples": 546,
+  "formal_DPR_samples": 12,
+  "status": "FROZEN_OBSERVED_PILOT",
+  "final_WCET_proof": false,
+  "DPR_status": "FFT/M2 transport-only; NMS/ImageMake post-DPR probes PASS",
+  "source_record_count": 991,
+  "formal_node_faults": 0,
+  "all_experiments_user_executed": true
+}

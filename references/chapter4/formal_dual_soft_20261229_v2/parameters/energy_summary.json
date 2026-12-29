@@ -1,0 +1,77 @@
+{
+  "status": "PARTIAL",
+  "processed_boundaries": 10000,
+  "lower_mw": 848.617730616304,
+  "upper_mw": 855.7711449115453,
+  "components_mw": {
+    "CPU": {
+      "lower": 240.41002385709996,
+      "upper": 240.41002385709996
+    },
+    "NPU_PL": {
+      "lower": 555.2469384707686,
+      "upper": 555.2469384707686
+    },
+    "RM_DYNAMIC": {
+      "lower": 9.989771088248862,
+      "upper": 9.989771088248862
+    },
+    "RM_RESIDENT": {
+      "lower": 41.27648110902672,
+      "upper": 48.35598789212914
+    },
+    "FPGA_REC": {
+      "lower": 1.694516091159935,
+      "upper": 1.7684236032986895
+    }
+  },
+  "time_first_bounds_mw": {
+    "lower": 891.0826422282416,
+    "upper": 891.0826422282416
+  },
+  "savings_vs_time_first_percent": {
+    "lower": 3.9627634568659476,
+    "upper": 4.765541331357303
+  },
+  "old_qha_bounds_mw": {
+    "base": {
+      "lower_mw": 849.1681736073377,
+      "upper_mw": 856.5029031142319
+    },
+    "transition_lp": {
+      "lower_mw": 849.2501008121907,
+      "upper_mw": 856.4209713579181
+    },
+    "lp_m3": {
+      "lower_mw": 849.2501008121907,
+      "upper_mw": 856.4209713579181
+    },
+    "lp_m4": {
+      "lower_mw": 849.2501008121907,
+      "upper_mw": 856.4209713579181
+    },
+    "intersection": {
+      "lower_mw": 849.2501008121907,
+      "upper_mw": 856.4209713579181
+    },
+    "response_bounds": [
+      [
+        0,
+        11949
+      ],
+      [
+        1,
+        88380
+      ]
+    ],
+    "base_seconds": 0.0001015000743791461,
+    "lp_seconds": 0.008828199934214354,
+    "m3_seconds": 0.00017739995382726192,
+    "m4_seconds": 0.00024010008201003075,
+    "m3_certified_fraction": 0.0,
+    "m4_certified_fraction": 0.0
+  },
+  "scope": "HARD_ONLY_DESIGN_MODEL_NOT_MIXED_TOTAL_OR_BOARD_POWER",
+  "activity_fraction": 0.5,
+  "exact_average_power_mw": null
+}

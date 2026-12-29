@@ -1,0 +1,8 @@
+﻿task,task_id,node_id,node,old_resource,new_resource,new_type,new_rm
+hard_sar,1,8,S5_0,10,1,cpu,
+hard_sar,1,10,S5_2,1,10,fpga,FFT
+hard_sar,1,11,S5_3,10,1,cpu,
+hard_sar,1,16,S7_0,1,10,fpga,FFT
+hard_sar,1,20,S9_0,0,1,cpu,
+hard_sar,1,22,S9_2,0,1,cpu,
+hard_sar,1,23,S9_3,0,1,cpu,

@@ -35,6 +35,9 @@ struct DagRuntime {
  std::array<vector<float>,3> logits;
  vector<DagDetection> decoded;
  Model model;Network network;
+ Model *soft_model=nullptr;Network soft_network;
+ std::array<vector<int8_t>,3> soft_heads;
+ unsigned soft_runs=0;
  uint64_t input_address=0;unsigned allocation_count=0;
  std::array<MemChunk,3> head_chunk;std::array<uint64_t,3> head_offset{};
  json init;
@@ -78,13 +81,9 @@ struct DagRuntime {
   require(v->phy_addr==input_address&&model.chunk->begin.addr()+model.offset==input_address,"resident INPUT moved");
  }
  void transfer(const unsigned char *input,size_t n,bool probe){
+  model.activate();
   require(has_npu&&input&&n==bytes,"NPU input geometry");check_resident();
-  auto& p=model.policy;require(!p.failed,"failed NPU session");
-  if(p.submitted){
-   require(p.outputs_read&&p.count_reached,"prior NPU output not consumed");
-   p.submitted=p.descriptor_step=p.count_reached=p.outputs_read=0;
-   p.input_verified=p.clear_verified=0;p.run_base=p.run_size=0;
-  }
+  model.prepare_invocation();
   if(!probe){
    auto control=w3_ns();require(!eo_begin(++npu_epoch),"NPU frame admission");
    record("Control",DAG_CPU,"lease_begin",control,0);
@@ -101,6 +100,8 @@ struct DagRuntime {
   if(!probe){model.ctx.trace("L6_INPUT_VERIFIED",{{"job",job},{"basis","CDMA verified upload"}});input_ready=true;}
  }
  void run_npu(){
+  model.ctx.trace("MODEL_SELECTED",{{"model","hard640"},{"Session_identity",(uintptr_t)model.session.get()},
+                                   {"Device_identity",(uintptr_t)model.device.get()}});
   auto& p=model.policy;
   uint64_t begin=w3_ns();
   if(verify){
@@ -224,7 +225,7 @@ template<class F> static int call(DagRuntime *r,F f){
  if(!r)return -1;
  try{f();return 0;}catch(const std::exception&e){r->error=e.what();return -1;}
 }
-extern "C" DagRuntime *dag_create(const DagConfig *cfg,char *error,size_t cap){
+static DagRuntime *create_runtime(const DagConfig *cfg,const char *soft_json,const char *soft_raw,char *error,size_t cap){
  DagRuntime *r=nullptr;
  try{
   require(cfg&&cfg->output,"DAG config");r=new DagRuntime;r->output=cfg->output;
@@ -249,7 +250,20 @@ extern "C" DagRuntime *dag_create(const DagConfig *cfg,char *error,size_t cap){
   begin=w3_ns();
   if(r->has_npu){
    r->network=Network::CreateFromJsonFile("model.json");r->network.loadParamsFromFile("model.raw");
-   r->model.init(r->network,r->output.c_str(),r->init);
+   if(soft_json&&soft_raw){
+    r->soft_network=Network::CreateFromJsonFile(soft_json);r->soft_network.loadParamsFromFile(soft_raw);
+    r->soft_model=new Model;
+    r->soft_model->init(r->soft_network,r->output.c_str(),r->init,true);
+    r->model.attach(r->network.view(3,4),r->soft_model->device,r->soft_model->cold_policy,r->init,527,1638400);
+    for(const auto &hard:r->model.backend->phy_segment_map)for(const auto &soft:r->soft_model->backend->phy_segment_map)
+     require(dual_ranges_disjoint(hard.second->phy_addr,hard.second->byte_size,soft.second->phy_addr,soft.second->byte_size),"two resident models overlap in PLDDR");
+    const size_t expected[]={1351680,337920,84480};
+    for(unsigned head=0;head<3;++head){require(r->soft_model->view.outputs()[head].storageBytes()==expected[head],"352 model head ABI");r->soft_heads[head].resize(expected[head]);}
+    r->init["resident_models"]=2;r->init["device_initializations"]=1;r->init["session_apply_calls"]=2;
+    r->init["352_session_identity"]=(uintptr_t)r->soft_model->session.get();
+    r->init["640_session_identity"]=(uintptr_t)r->model.session.get();
+    r->init["shared_device_identity"]=(uintptr_t)r->model.device.get();
+   }else r->model.init(r->network,r->output.c_str(),r->init);
    r->allocation_count=r->model.policy.range_count;
    auto v=r->model.backend->forward_info->value_map.at(r->model.view.inputs()[0]->v_id);r->input_address=v->phy_addr;
    for(unsigned h=0;h<3;h++){
@@ -266,7 +280,16 @@ extern "C" DagRuntime *dag_create(const DagConfig *cfg,char *error,size_t cap){
   if(r->hardware){char live[2048];if(!dag_live_identity(live,sizeof live))r->init["live_identity"]=json::parse(live);}
   r->init["timing_contract"]="eo-resident-v1";
   r->identity=r->init.dump();writeJson(r->output+"/init.json",r->init);return r;
- }catch(const std::exception&e){if(error&&cap)snprintf(error,cap,"%s",e.what());delete r;return nullptr;}
+ }catch(const std::exception&e){
+  if(error&&cap)snprintf(error,cap,"%s",e.what());
+  if(r&&r->has_npu)r->fpga_valid=false;else delete r;
+  return nullptr;
+ }
+}
+extern "C" DagRuntime *dag_create(const DagConfig *cfg,char *error,size_t cap){return create_runtime(cfg,nullptr,nullptr,error,cap);}
+extern "C" DagRuntime *dag_create_dual(const DagConfig *cfg,const char *soft_json,const char *soft_raw,char *error,size_t cap){
+ if(!soft_json||!soft_raw){if(error&&cap)snprintf(error,cap,"both frozen model paths required");return nullptr;}
+ return create_runtime(cfg,soft_json,soft_raw,error,cap);
 }
 extern "C" void dag_destroy(DagRuntime *r){delete r;}
 extern "C" const char *dag_error(DagRuntime *r){return r?r->error.c_str():"invalid runtime";}
@@ -339,10 +362,39 @@ extern "C" int dag_upload_input(DagRuntime *r,const unsigned char *data,size_t n
  r->transfer(data,n,false);dag_io_totals(&after);r->io_record("Transfer",before,after,"input_transfer_envelope");
 });}
 extern "C" int dag_run_npu(DagRuntime *r){return call(r,[&]{
+ r->model.activate();
  require(r->fpga_valid&&r->input_ready,"NPU requires completed input transfer");
  std::unique_lock<std::mutex> lock(r->resource,std::try_to_lock);require(lock.owns_lock(),"shared hardware busy");
  DagIoTotals before{},after{};dag_io_totals(&before);r->run_npu();r->input_ready=false;r->check_resident();
  dag_io_totals(&after);r->io_record("NPU",before,after,"NPU_output_envelope");
+});}
+extern "C" int dag_soft_npu(DagRuntime *r,const void *input,size_t input_bytes,const int8_t **heads,size_t sizes[3]){return call(r,[&]{
+ require(r->soft_model&&!r->input_ready&&input&&input_bytes==901120&&heads&&sizes,"Soft model input/lease contract");
+ std::unique_lock<std::mutex> lock(r->resource,std::try_to_lock);require(lock.owns_lock(),"shared device busy");
+ auto &model=*r->soft_model;model.prepare_invocation();
+ model.ctx.trace("MODEL_SELECTED",{{"model","soft352"},{"Session_identity",(uintptr_t)model.session.get()},
+                                  {"Device_identity",(uintptr_t)model.device.get()},{"prior_invocations",r->soft_runs}});
+ require(!eo_begin(++r->npu_epoch),"Soft inference epoch");
+ model.chunk.write(model.offset,(char*)input,input_bytes);
+ vector<char> observed(input_bytes);model.chunk.read(observed.data(),model.offset,observed.size());
+ require(!memcmp(observed.data(),input,input_bytes),"Soft INPUT readback");
+ model.ctx.trace("L6_INPUT_VERIFIED",{{"model","352"},{"epoch",r->npu_epoch}});
+ model.device.reset(1);require(model.policy.clear_verified&&model.device.layerCount()==0,"Soft clear acknowledgement");
+ model.ctx.deadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);model.ctx.forward_active=true;
+ require(!hc_experimental_eo_npu_window_begin(),"Soft NPU API window");
+ auto tensors=model.session.forward({model.input});require(tensors.size()==3,"Soft real heads");
+ for(auto &tensor:tensors)require(tensor.waitForReady(std::chrono::milliseconds(10000),std::chrono::milliseconds(1)),"Soft NPU timeout");
+ require(model.policy.submitted&&model.device.layerCount()==72,"Soft actual RUN/layer completion");model.ctx.forward_active=false;
+ model.ctx.trace("NPU_OUTPUTS_READY",{{"model","352"},{"epoch",r->npu_epoch}});
+ require(!hc_experimental_eo_output_begin(10000000),"Soft configuration/output ownership barrier");
+ for(unsigned head=0;head<3;++head){
+  auto expected=model.backend->forward_info->value_map.at(model.view.outputs()[head]->v_id);
+  require(tensors[head].dtype().bytes()==r->soft_heads[head].size()&&tensors[head].chunk()->begin.addr()+tensors[head].offset()==expected->phy_addr,"Soft head address/extent");
+  tensors[head].chunk().read((char*)r->soft_heads[head].data(),tensors[head].offset(),r->soft_heads[head].size());
+  heads[head]=r->soft_heads[head].data();sizes[head]=r->soft_heads[head].size();
+ }
+ model.ctx.trace("L6_OUTPUTS_CAPTURED",{{"model","352"},{"epoch",r->npu_epoch}});
+ uint64_t run_ns=0;require(!eo_done(&run_ns),"Soft full API/CDMA completion");++r->soft_runs;
 });}
 extern "C" int dag_npu(DagRuntime *r,const unsigned char *data,size_t n){if(dag_upload_input(r,data,n))return -1;return dag_run_npu(r);}
 extern "C" int dag_transfer_probe(DagRuntime *r,const unsigned char *data,size_t n){return call(r,[&]{

@@ -1,0 +1,72 @@
+[
+  {
+    "seed": 91831,
+    "status": "PARTIAL",
+    "mapping_id": "677c73b015a9a225",
+    "lower_mw": 854.8670177337547,
+    "upper_mw": 862.0378882794819
+  },
+  {
+    "seed": 91832,
+    "status": "PARTIAL",
+    "mapping_id": "da9f213e710ba211",
+    "lower_mw": 849.2501008121907,
+    "upper_mw": 856.4209713579181
+  },
+  {
+    "seed": 91833,
+    "status": "PARTIAL",
+    "mapping_id": "ae08797991997ce7",
+    "lower_mw": 854.5132448486885,
+    "upper_mw": 861.6666591439296
+  },
+  {
+    "seed": 91834,
+    "status": "PARTIAL",
+    "mapping_id": "72ee495fa78ee209",
+    "lower_mw": 848.617730616304,
+    "upper_mw": 855.7711449115453
+  },
+  {
+    "seed": 91835,
+    "status": "PARTIAL",
+    "mapping_id": "74825aa026f91804",
+    "lower_mw": 849.8824710080773,
+    "upper_mw": 857.0707978042909
+  },
+  {
+    "seed": 91836,
+    "status": "PARTIAL",
+    "mapping_id": "11f7730ab85b0aab",
+    "lower_mw": 849.2501008121907,
+    "upper_mw": 856.4209713579181
+  },
+  {
+    "seed": 91837,
+    "status": "PARTIAL",
+    "mapping_id": "f16e90c42ae37f70",
+    "lower_mw": 849.272322787502,
+    "upper_mw": 856.4431933332295
+  },
+  {
+    "seed": 91838,
+    "status": "PARTIAL",
+    "mapping_id": "6a69986191286f1f",
+    "lower_mw": 849.3167667381249,
+    "upper_mw": 856.4876372838523
+  },
+  {
+    "seed": 91839,
+    "status": "PARTIAL",
+    "mapping_id": "1965d03aa8a8f101",
+    "lower_mw": 849.2667672936742,
+    "upper_mw": 856.4376378394016
+  },
+  {
+    "seed": 91840,
+    "status": "PARTIAL",
+    "mapping_id": "c4324b2d2627ea6a",
+    "lower_mw": 849.8824710080773,
+    "upper_mw": 857.0707978042909
+  }
+]

@@ -1,5 +1,6 @@
 extern "C" {
 #include "eo.h"
+#include "dual_session.h"
 }
 #include "device.hpp"
 #include "model.hpp"
@@ -57,6 +58,7 @@ struct Frame {
 struct Model {
  Context ctx;
  ManualNpuPolicy policy{};
+ ManualNpuPolicy cold_policy{};
  DeviceB1 device;
  Session session;
  BuyiBackend backend;
@@ -64,19 +66,38 @@ struct Model {
  Tensor input;
  MemChunk chunk;
  uint64_t offset=0;
- void init(Network& net,const char* out,json& report){
-  view=net.view(3,4);
-  require(view->ops.size()==1&&view->ops[0]->op_id==op_id&&view.inputs().size()==1&&view.outputs().size()==3,"HardOp view");
+ void init(Network& net,const char* out,json& report,bool soft=false){
+  view=net.view(soft?2:3,soft?3:4);
+  require(view->ops.size()==1&&view->ops[0]->op_id==(soft?526:op_id)&&view.inputs().size()==1&&view.outputs().size()==3,"HardOp view");
   auto admission=w3_ns();
   require(!eo_open(out,layers,&policy),"hardware admission or MMU baseline");
   report["hardware_admission_ms"]=ms(admission);
   auto apply=w3_ns();
   active=&ctx;ctx.io=policy.io;
   device=DeviceB1::Init();device.initialize();
+  report["device_initialization_ms"]=ms(apply);
+  cold_policy=policy;
+  apply_view(soft?901120:bytes,report);
+ }
+ void attach(NetworkView selected,const DeviceB1 &shared_device,const ManualNpuPolicy &baseline,json &report,int expected_op,size_t input_bytes){
+  view=selected;device=shared_device;
+  require(view->ops.size()==1&&view->ops[0]->op_id==expected_op&&view.inputs().size()==1&&view.outputs().size()==3,
+          "frozen shared HardOp view");
+  require(!dual_policy_derive(&policy,&baseline),"derive second model policy without Device reset");
+  active=&ctx;ctx.io=policy.io;
+  apply_view(input_bytes,report);
+ }
+ void activate(){active=&ctx;ctx.io=policy.io;}
+ void prepare_invocation(){
+  activate();
+  require(!dual_policy_begin(&policy),"snapshot first-use or resume consumed Session MMU state");
+ }
+ void apply_view(size_t input_bytes,json &report){
+  auto apply=w3_ns();
   session=Session::Create<BuyiBackend>(view,{device});
   backend=session->backends.at(0).cast<BuyiBackend>();
   session.enableTimeProfile(true);session.apply();
-  require(session.backendBindings().at(op_id).get()==backend.get(),"BUYI binding");
+  require(session.backendBindings().at(view->ops[0]->op_id).get()==backend.get(),"BUYI binding");
   for(auto& entry:backend->phy_segment_map){
    auto s=entry.second;
    auto l=backend->logic_segment_map.at(entry.first);
@@ -88,10 +109,10 @@ struct Model {
   auto vi=backend->forward_info->value_map.at(view.inputs()[0]->v_id);
   chunk=backend->phy_segment_map.at(vi->segment)->memchunk;
   offset=vi->phy_addr-chunk->begin.addr();
-  require(vi->byte_size==bytes&&offset<=chunk->byte_size&&bytes<=chunk->byte_size-offset,"INPUT outside allocation");
+  require(vi->byte_size==input_bytes&&offset<=chunk->byte_size&&input_bytes<=chunk->byte_size-offset,"INPUT outside allocation");
   input=Tensor(view.inputs()[0]);input.setData(chunk,offset).setReady(true);
   report["device_apply_ms"]=ms(apply);
-  ctx.trace("RUNTIME_APPLY_COMPLETE",{{"op",op_id},{"layers",layers},{"input",vi->phy_addr}});
+  ctx.trace("RUNTIME_APPLY_COMPLETE",{{"op",view->ops[0]->op_id},{"layers",layers},{"input",vi->phy_addr}});
  }
  void run(Frame& f,int epoch){
   auto& p=policy;

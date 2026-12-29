@@ -93,7 +93,9 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
             {"initialization_excluded_from_experiment_epoch",true},
             {"single_job",options.single_job}, {"expected_jobs",expected_jobs}, {"expected_nodes",expected_nodes},
             {"tick_ns",deployment.contract.tick_ns}, {"frozen_clock_preserved",deployment.contract.tick_ns==1000000},
-            {"source_sha256",deployment.contract.source_sha256}, {"certified_reclaim_us",0}});
+            {"source_sha256",deployment.contract.source_sha256},{"release",deployment.release},
+            {"release_commit",deployment.release_commit},{"mapping_id",deployment.mapping_id},
+            {"manifest_sha256",deployment.manifest_sha256},{"certified_reclaim_us",0}});
         manager.start();
         for(const auto& entry:counts)if(entry.second) {
             const int task_id=entry.first;const auto prototype=tasks.at(task_id);

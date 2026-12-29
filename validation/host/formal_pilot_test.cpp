@@ -35,7 +35,7 @@ int main(int argc,char** argv) {
     try {
         check(directory!=nullptr,"exclusive fixture output parent");
         check(argc==2,"source directory required");const auto source=std::filesystem::path(argv[1]);
-        auto deployment=chapter4::FrozenDeployment::load((source/"references/chapter4/formal_dual_soft_20261229").string());
+        auto deployment=chapter4::FrozenDeployment::load((source/"references/chapter4/formal_dual_soft_20261229_v2").string());
         const auto cores=available_cpu_cores();check(cores.size()>=4,"two compute, control and housekeeping cores required");
         const RuntimeCpuTopology topology{cores[2],{{cores[0],cores[1]}},cores[2],cores[3]};
         const PilotRmBindings rm{{{10,"FFT"},{0,100}},{{10,"NMS"},{0,101}},{{11,"M2"},{1,200}},{{11,"ImageMake"},{1,201}}};

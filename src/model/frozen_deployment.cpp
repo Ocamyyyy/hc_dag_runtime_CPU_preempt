@@ -34,10 +34,15 @@ FrozenDeployment FrozenDeployment::load(const std::string& package_root) {
     using Json=nlohmann::json;
     const auto root=std::filesystem::canonical(package_root);
     const auto manifest_path=root/"manifest.json";
-    if(file_digest(manifest_path)!="7fa8bbb8ea44ac410f4276dce654592763f18da7425e881da60bdab23c85eae1")
-        throw std::invalid_argument("manifest differs from frozen tag 51323ca00819b0d93b9d08925987faafca226166");
+    const auto identity=file_digest(manifest_path);
+    const bool version2=identity=="70a51eeb9816710e1a118944f31a7b1b60707c097cf0f2b5b909799d97b79004";
+    if(!version2 && identity!="7fa8bbb8ea44ac410f4276dce654592763f18da7425e881da60bdab23c85eae1")
+        throw std::invalid_argument("manifest differs from pinned formal v1/v2 deployment");
     std::ifstream manifest_stream(manifest_path);const auto manifest=Json::parse(manifest_stream);
-    if(manifest.at("release")!="chapter4-formal-dual-soft-20261229")throw std::invalid_argument("wrong frozen release");
+    if(manifest.at("release")!=(version2?"chapter4-formal-dual-soft-20261229-v2":"chapter4-formal-dual-soft-20261229"))
+        throw std::invalid_argument("wrong frozen release");
+    if(version2 && (manifest.at("candidate").at("mapping_id")!="72ee495fa78ee209" ||
+        manifest.at("candidate").at("seed")!=91834))throw std::invalid_argument("wrong v2 QHA candidate");
     std::set<std::string> listed;
     for(const auto& item:manifest.at("files")) {
         const auto name=item.at("path").get<std::string>();
@@ -66,12 +71,18 @@ FrozenDeployment FrozenDeployment::load(const std::string& package_root) {
        scenario.at("task_instances").size()!=4 || scenario.at("early_real_completion_callback_enabled")!=false ||
        scenario.at("hard_resident_dpr_skip_enabled")!=false)throw std::invalid_argument("unsupported deployment semantics");
     FrozenDeployment result;std::map<int,std::string> names;
+    result.release=manifest.at("release").get<std::string>();
+    result.release_commit=version2?"167a0c14f8695eb932bd55deae16de5c800c07e7":
+        "51323ca00819b0d93b9d08925987faafca226166";
+    result.manifest_sha256=identity;
+    result.mapping_id=scenario.at("selection").value("mapping_id",std::string{});
     for(const auto& instance:scenario.at("task_instances")) {
         const int identity=instance.at("task_id").get<int>();
         if(!names.emplace(identity,instance.at("name").get<std::string>()).second)throw std::invalid_argument("duplicate task instance");
         result.max_active_jobs[identity]=instance.at("max_active_jobs").get<unsigned>();
     }
     result.contract=Contract::load((root/"runtime_interface.json").string(),
+        version2?"8a15e7900abb66ee15d00cfa18a0d0790567fddfab7c9c4dfa5b4ea1700901e6":
         "d8837128a916cf4e0cfb7fc4a7260ec6c1adb8438347dd5711fb33bbb17ef9ef",names);
     result.window_start=scenario.at("experiment_window").at("start_ms").get<Tick>();
     result.window_end=scenario.at("experiment_window").at("end_ms").get<Tick>();

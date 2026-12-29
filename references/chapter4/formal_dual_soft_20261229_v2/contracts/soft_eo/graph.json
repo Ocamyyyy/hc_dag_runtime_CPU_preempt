@@ -1,0 +1,226 @@
+{
+  "schema": "rt-dag-v1",
+  "version": "dagtest-rt-v1-pilot-20261227-r1",
+  "task": "soft_eo",
+  "node_count": 6,
+  "edge_count": 5,
+  "historical_node_count": 5,
+  "historical_edge_count": 4,
+  "nodes": [
+    {
+      "id": "E0_PREPARE",
+      "name_zh": "原图解码及裁剪打包",
+      "function": "preloaded JPEG -> actual 1920x1080 decode, crop origin(0,12), stride3, BGR0 LE16 pack",
+      "resources": [
+        "CPU0",
+        "CPU1"
+      ],
+      "input": {
+        "shape": [
+          1080,
+          1920,
+          3
+        ],
+        "max_encoded_bytes": 8388608,
+        "format": "baseline/progressive JPEG"
+      },
+      "output": {
+        "shape": [
+          352,
+          640,
+          4
+        ],
+        "bytes": 1802240
+      },
+      "parameter_group": "E0_PREPARE",
+      "predecessors": [],
+      "successors": [
+        "E1_IMAGEMake"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "soft_eo:E0_PREPARE:CPU0",
+        "CPU1": "soft_eo:E0_PREPARE:CPU1"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "E1_IMAGEMake",
+      "name_zh": "原模型图像量化",
+      "function": "mean=[128,128,128,0], scaleQ10=[1016,1016,1016,0], pad0",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP1"
+      ],
+      "input": {
+        "bytes": 1802240
+      },
+      "output": {
+        "bytes": 901120,
+        "layout": "NCHWc4 int8"
+      },
+      "parameter_group": "E1_IMAGEMake",
+      "predecessors": [
+        "E0_PREPARE"
+      ],
+      "successors": [
+        "E2_NPU"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "soft_eo:E1_IMAGEMake:CPU0",
+        "CPU1": "soft_eo:E1_IMAGEMake:CPU1",
+        "RP1": "soft_eo:E1_IMAGEMake:RP1"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "E2_NPU",
+      "name_zh": "352高模型推理及头回传",
+      "function": "resident old SDK model, normal INPUT transfer, RUN, output delivery; upload retained inside this node",
+      "resources": [
+        "NPU"
+      ],
+      "input": {
+        "bytes": 901120
+      },
+      "output": {
+        "head_bytes": [
+          1351680,
+          337920,
+          84480
+        ],
+        "layout": "NCHWc32 int8"
+      },
+      "parameter_group": "E2_NPU",
+      "helper_resource": "CONTROL2",
+      "predecessors": [
+        "E1_IMAGEMake"
+      ],
+      "successors": [
+        "E3_DECODE"
+      ],
+      "execution_parameter_keys": {
+        "NPU": "soft_eo:E2_NPU:NPU"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "E3_DECODE",
+      "name_zh": "多类检测头解码及排序",
+      "function": "original anchors/norm, confidence .25, stable score/index sort, integer clipped boxes",
+      "resources": [
+        "CPU0",
+        "CPU1"
+      ],
+      "input": {
+        "head_bytes": 1774080,
+        "classes": 80
+      },
+      "output": {
+        "max_candidates": 8192,
+        "overflow": "fail; do not silently truncate"
+      },
+      "parameter_group": "E3_DECODE",
+      "predecessors": [
+        "E2_NPU"
+      ],
+      "successors": [
+        "E4_NMS"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "soft_eo:E3_DECODE:CPU0",
+        "CPU1": "soft_eo:E3_DECODE:CPU1"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "E4_NMS",
+      "name_zh": "原模型NMS掩码计算",
+      "function": "class-aware integer Q15=16384; CPU oracle and RP0 actual packet; no final detection gather",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP0"
+      ],
+      "input": {
+        "max_candidates": 8192,
+        "threshold_q15": 16384
+      },
+      "output": {
+        "mask_bytes_max": 1024,
+        "wire_bytes_max": 1056
+      },
+      "parameter_group": "E4_NMS",
+      "predecessors": [
+        "E3_DECODE"
+      ],
+      "successors": [
+        "E5_RESULT"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "soft_eo:E4_NMS:CPU0",
+        "CPU1": "soft_eo:E4_NMS:CPU1",
+        "RP0": "soft_eo:E4_NMS:RP0"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "E5_RESULT",
+      "name_zh": "检测结果组织及坐标交付",
+      "function": "scan keep mask; gather scores/class/original indices; model/source xyxy (x*3,y*3+12) into resident records",
+      "resources": [
+        "CPU0",
+        "CPU1"
+      ],
+      "input": {
+        "max_candidates": 8192,
+        "mask_bytes_max": 1024
+      },
+      "output": {
+        "max_records": 8192,
+        "format": "binary resident detection records; no SVG/JSON/JPEG output"
+      },
+      "parameter_group": "E5_RESULT",
+      "predecessors": [
+        "E4_NMS"
+      ],
+      "successors": [],
+      "execution_parameter_keys": {
+        "CPU0": "soft_eo:E5_RESULT:CPU0",
+        "CPU1": "soft_eo:E5_RESULT:CPU1"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    }
+  ],
+  "edges": [
+    {
+      "source": "E0_PREPARE",
+      "target": "E1_IMAGEMake"
+    },
+    {
+      "source": "E1_IMAGEMake",
+      "target": "E2_NPU"
+    },
+    {
+      "source": "E2_NPU",
+      "target": "E3_DECODE"
+    },
+    {
+      "source": "E3_DECODE",
+      "target": "E4_NMS"
+    },
+    {
+      "source": "E4_NMS",
+      "target": "E5_RESULT"
+    }
+  ],
+  "changes": [
+    "Extract common CPU final-result gathering from E4_NMS into actual E5_RESULT",
+    "E4 CPU and RP0 now both return masks; result organization occurs exactly once",
+    "INPUT upload remains inside E2_NPU; no double-counted transfer node"
+  ],
+  "synthetic_source_sink": false,
+  "history_not_overwritten": true,
+  "source_version": "dagtest-rt-v1",
+  "bundle_status": "FROZEN_OBSERVED_PILOT"
+}

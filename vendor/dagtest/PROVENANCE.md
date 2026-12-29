@@ -89,3 +89,43 @@ CONFIG still uses the existing mainline-2 FpgaBackend/LinuxFpgaManagerDriver.
 The resident_only.c internal loader remains closed, rather than inventing its
 missing isolation/rebind implementation. Experimental authorization is not a
 hardware safety certificate or evidence of actual PCAP/NPU compute overlap.
+
+## Dual-resident model port
+
+`hw/dual_session.c` is RPTest b1/manual/dual_model_try9/ownership.c, original
+SHA256 6454bffffe39b535c78ec33b8774f27785ecfd26835034d0e49f2d519bbd9310;
+its include is redirected to the local minimal header. The source version
+is 0.1.1, as pinned in references/hardware/dual_model_aba/PROVENANCE.md. No
+external repository is used at build/runtime and no upstream file was changed.
+
+The corresponding read-only reference main.cpp SHA256 is
+88c945b6ad15fbeb9a268a9a1e4fc92800218fd38341d82c4c872be80ab01e31;
+device.hpp SHA256 is 3c9876cccdecbab9b811fc0a60af7583d3b2c7ac38281b1d105a8023a70d0ea6.
+The existing localized SDK device adapter is reused, not a second Device/plugin.
+
+Model::init/apply_view/attach now share the existing Device adapter and apply
+logic. The new dag_create_dual path preserves the verified model apply order:
+352 model first, cold Device initialization once, then 640 model on that same
+Device with a derived per-Session policy. Unlike the original ABA experiment,
+both applies now precede the first task execution, so this startup sequence
+still requires board validation. Both SDK Sessions and all allocations
+remain resident, with all cross-model physical extents checked disjoint.
+dag_create and its old single-model call sites remain source compatible.
+
+dag_soft_npu consumes actual invocation INPUT bytes, uploads/readbacks the owned
+SDK INPUT, performs the original clear/SDK forward/ready/72-layer checks and
+actual output CDMA before success. It does not load a saved output, call an
+external CLI, run numerical golden comparison, or recreate Sessions per node.
+Hard and Soft activation select their own policies; resume refreshes the shared
+MMU snapshot before SDK-driven table restoration. Per-model Session identities
+and MODEL_SELECTED events are recorded. The local dual_policy_begin wrapper
+selects the original first-run raw MMU snapshot or consumed-policy resume,
+matching the two paths in dual_model_try9/main.cpp Model::run; it introduces no
+register writes or reset. Failed snapshot poisons the policy. Shutdown/failure retain the dual native
+context rather than freeing uncertain device allocations.
+
+This is a code port plus build/interface validation, not a fresh board-level
+ABA acceptance or the completed dual-RP four-task integration. The old
+resident-only FPGA adapter and independent static CSA driver still cannot be
+composed by merely enabling the DPR flag; a single physical resource owner and
+real RM restart/rebind path must connect their execution operations first.

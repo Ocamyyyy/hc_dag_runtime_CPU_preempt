@@ -1,0 +1,5 @@
+﻿task_id,task,completed,response_mean_ms,response_max_ms
+0,hard_eo,60,5894.166666666667,7591
+1,hard_sar,10,54732.5,54755
+2,soft_eo_1,60,3378.9166666666665,3551
+3,soft_eo_2,59,3376.0,3376

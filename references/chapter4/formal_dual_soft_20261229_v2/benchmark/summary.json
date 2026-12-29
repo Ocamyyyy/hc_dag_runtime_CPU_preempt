@@ -1,0 +1,83 @@
+{
+  "scope": "FINITE_MODEL_TRACE_NOT_BOARD_RESULT",
+  "candidate": {
+    "method": "QHA",
+    "seed": 91834,
+    "mapping_id": "72ee495fa78ee209"
+  },
+  "window_ms": 900001,
+  "hard_completed": 70,
+  "hard_misses": 0,
+  "soft_completed": 119,
+  "soft_requests": 120,
+  "soft_dropped": 0,
+  "soft_in_flight": 1,
+  "rm_starts": {
+    "NMS": 60,
+    "ImageMake": 119,
+    "FFT": 60
+  },
+  "switches_between_compute_instances": {
+    "10": 60
+  },
+  "dpr_events": 121,
+  "same_rm_reloads": 59,
+  "resident_function_changes_excluding_bypass": 60,
+  "initial_loads": 2,
+  "soft_reuse_batches": 118,
+  "resource_utilization": {
+    "0": 0.39595733782518017,
+    "1": 0.48957723380307355,
+    "10": 0.44124395417338425,
+    "11": 0.0179122023197752,
+    "20": 0.033796629114856536,
+    "99": 0.03652773719140312
+  },
+  "energy_status": "PARTIAL",
+  "bounds_mw": {
+    "base": {
+      "lower_mw": 848.5358034114511,
+      "upper_mw": 855.8530766678591
+    },
+    "transition_lp": {
+      "lower_mw": 848.617730616304,
+      "upper_mw": 855.7711449115453
+    },
+    "lp_m3": {
+      "lower_mw": 848.617730616304,
+      "upper_mw": 855.7711449115453
+    },
+    "lp_m4": {
+      "lower_mw": 848.617730616304,
+      "upper_mw": 855.7711449115453
+    },
+    "intersection": {
+      "lower_mw": 848.617730616304,
+      "upper_mw": 855.7711449115453
+    },
+    "response_bounds": [
+      [
+        0,
+        11949
+      ],
+      [
+        1,
+        88384
+      ]
+    ],
+    "base_seconds": 0.0002644999185577035,
+    "lp_seconds": 0.03558090014848858,
+    "m3_seconds": 0.00074970000423491,
+    "m4_seconds": 0.0005631000967696309,
+    "m3_certified_fraction": 0.0,
+    "m4_certified_fraction": 0.0
+  },
+  "long_term_cycle": {
+    "status": "PARTIAL",
+    "cycle_start_ms": null,
+    "cycle_length_ms": null,
+    "average_power_mw": null,
+    "energy_uj": null,
+    "tick_ns": 1000000
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "version": "dagtest-rt-v1-pilot-20261227-r1",
+  "older_blanket_Session_DPR_prohibition": false,
+  "user_report": "Latest RPTest can continue EO inference after DPR",
+  "reference_sources": {
+    "/home/fmsh/RPTest/b1/manual/fullrm_w3/fourcase/session_dpr/README.md": "8fe85ff02dcd9d9460cc08f54a05a9c270cd6d9878353bc065f69484a058ce73",
+    "/home/fmsh/RPTest/b1/manual/fullrm_w3/fourcase/session_dpr/policy.c": "42132c15e4483ba5d03dfacbd9a9b159d9bc271e6ff2eb7a30afcb0a40f55f10",
+    "/home/fmsh/RPTest/b1/manual/fullrm_w3/fourcase/session_dpr/control.c": "7064cb9300f186480392b2ecd2ffbfbc8aeda76ef9755afddea02ab7fcec6bb0",
+    "/home/fmsh/RPTest/b1/manual/fullrm_w3/fourcase/session_dpr/sequence.c": "29c6a7fbed04fd7c3842b4bf9f2a36a3382a9232ba769392790df2004a196f09",
+    "/home/fmsh/RPTest/b1/manual/fullrm_w3/fourcase/session_dpr/OFFLINE_CHECKS.json": "2d989ab2a6aa55590cc943380afc1efffc250432f11ee16c638c286ff12b6087",
+    "/home/fmsh/RPTest/b1/manual/fullrm_w3/fourcase/session_dpr/FFT_SHELL_COMPATIBILITY.json": "10246c1fd26e5ac8824f533190e7052b0f1f26d96d008b35decb78260ad13d0a"
+  },
+  "scenarios": [
+    {
+      "id": "original_soft_eo_persistent_session_RP0",
+      "scope": "original 640x352 model; RP1 ImageMake resident; RP0 NMS -> Bypass -> NMS; initialized or after-job modes",
+      "reference_entry": "/home/fmsh/RPTest/b1/manual/fullrm_w3/fourcase/session_dpr/COMMANDS.sh",
+      "supported_interface": true,
+      "evidence_status": "USER_REPORTED_SUPPORTED_LOCAL_REFERENCE_PREPARATION",
+      "runtime_adapter_status": "USE_REFERENCE_CONTROLLED_ENTRY",
+      "requires": [
+        "stop new submissions",
+        "consume all output views and prove owned buffer lifetime",
+        "exact Device/Session/allocation identity",
+        "existing idle, completion, lease and MIG checks",
+        "existing RM lifecycle and isolation protocol",
+        "numeric acceptance outside timing"
+      ],
+      "rebuild_Session_required": false,
+      "physical_free_allowed": false
+    },
+    {
+      "id": "new_hard_eo_model_post_session_DPR",
+      "scope": "640x640 new model",
+      "status": "PENDING_MODEL_SPECIFIC_INTEGRATION",
+      "reason": "Do not transfer original-model proof to a different SDK binding without checking it"
+    },
+    {
+      "id": "SAR_heterogeneous_return_to_FFT",
+      "status": "BLOCKED_NUMERIC",
+      "reason": "Historical invalid FFT outputs remain excluded; EO continuation does not validate SAR numerics"
+    }
+  ],
+  "measurement_entry_policy": "RM timing may run before Session to share parameters; this phase ordering is not a hardware-wide prohibition",
+  "production_global_drain_proven": false,
+  "source_version": "dagtest-rt-v1",
+  "current_campaigns": "EO probes pass after pre-Session DPR; SAR transport and node arithmetic have separate evidence"
+}
