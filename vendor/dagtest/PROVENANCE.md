@@ -1,5 +1,47 @@
 # Localized DAGTest EO node implementation
 
+## Shared formal device integration
+
+The current single-Job adapter is described in docs/formal_joint_single_job.md.
+It uses the existing W3Context, PS allocator, DMA/CDMA and Device, never a second
+static CSA hardware session. The synchronous CSA frame adapter/gain preparation
+is reused through callbacks; no FFT algorithm or alternate DMA implementation
+is added. Source snapshots were read only:
+
+| RPTest source | SHA256 |
+|---|---|
+| b1/manual/fullrm_w3/fourcase/dfx_transport.c | 12c18f7f9f744770c4b897a1864a21b15ef8f113bd3eb11f17cdc7dcba363bed |
+| b1/manual/fullrm_w3/fourcase/hardware.c | cb7dcb834774b5e84f3190eea7c821b7bc8a49f84b7ea250dc0663393d98bae2 |
+| v2/src/protocol.c | d9e951ee2579439aed8b7a3643ea8722cc847903b903b57651f22066054f9679 |
+| v2/src/linux.c | 63c2c86832795858294704480a71a4b316b609efb9fcede850054586131dcc09 |
+| b1/src/runner.c | fc00ef48f43f4669897078bd507ac0d558d136f29754b137f284d5e5e148c47a |
+
+dag/shared_dfx_transport.c localizes the loader and hardware_snapshot (busread
+redirected to the same Hardware Bus). Loader name is prefixed; flags are prepared
+once and checked per load; the fork child uses only open/write/close/_exit, no
+stdio or SDK teardown after multithreaded fork. Original isolation, firmware SHA,
+timeout/state and non-target checks remain. shared_rp_protocol.c extracts the
+original fft_init and 352 Writer predicate; only private rd/wr wrappers are
+expanded to their identical Bus callbacks. shared_device.c borrows W3Context
+instead of copying FCContext, adapts its local-ready/route/frame and RP restore
+operations, and never calls fc_select's independent hardware/session owner.
+
+ImageMake's existing path uses maximum-352-row retained allocations and local
+320/352 views. The 352 parameters/completion predicate come from b1_imagemake;
+no golden-output compare or original fourcase scheduling loop is copied.
+Weak CPU checkpoints are added at row/candidate boundaries in original numeric
+loops without changing arithmetic/order, and private CPU contexts consume actual
+PS heads. Codec/resize/qsort opaque spans are not claimed WCET-certified.
+
+The original light-log switch suppresses register-level disk traffic in the
+joint mode. A separate buffered operation log preserves MODEL_SELECTED,
+configuration restoration, FFT DMA frames and NPU output completion, checked
+before completion publication. Initialization/cold-reset logs remain intact.
+The authorized experiment remains serialized by one device Worker; no claim of
+physical overlap, global drain, safe physical free or new numerical acceptance.
+All borrowed source/licensing boundaries remain owner-managed; SHA is provenance,
+not a redistribution license or a hardware safety certificate.
+
 Imported from the user's local `/home/fmsh/DAGTest` snapshot on 2026-12-27.
 That directory is not a Git repository. `SOURCE_SHA256SUMS` identifies source
 bytes; `SHA256SUMS` identifies this local snapshot, including SDK dependencies.

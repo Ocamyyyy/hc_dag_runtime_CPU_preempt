@@ -1,6 +1,10 @@
 #include "applications/formal_pilot.h"
 #include "applications/csa.h"
 #include "applications/eo.h"
+#include "backend/fpga_backend.h"
+#include "backend/npu_backend.h"
+#include "device/eo_device_driver.h"
+#include "runtime/cpu_worker.h"
 #include "runtime/experiment.h"
 #include "icraft-xir/utils/json.hpp"
 #include <algorithm>
@@ -10,6 +14,11 @@
 #include <iostream>
 #include <stdexcept>
 #include <unistd.h>
+#include <future>
+#include <csignal>
+#include <set>
+#include <mutex>
+#include <cerrno>
 
 extern "C" int sha256_fd(int,char[65]);
 namespace {
@@ -19,6 +28,7 @@ struct Options {
     std::string sar_mode{"ReferenceReplay"},output{"runs/formal-single-job"};
     bool run{false},inspect{false},single{true},single_requested{false},periodic{false},verify_assets{false};
     bool experimental_npu_dpr{false},acknowledge_unverified_dpr{false};
+    std::string firmware_root{"/lib/firmware"};
     int64_t timeout_ms{180000},window_ms{900001};
 };
 Options parse(int argc,char** argv) {
@@ -32,6 +42,7 @@ Options parse(int argc,char** argv) {
         else if(option=="--verify-assets")result.verify_assets=true;
         else if(option=="--experimental-npu-dpr")result.experimental_npu_dpr=true;
         else if(option=="--acknowledge-unverified-dpr")result.acknowledge_unverified_dpr=true;
+        else if(option=="--confirm-current-boot"){}
         else {
             if(++index>=argc)throw std::invalid_argument("missing argument for "+option);
             const std::string value=argv[index];
@@ -40,6 +51,7 @@ Options parse(int argc,char** argv) {
             else if(option=="--hardware-manifest")result.hardware=value;
             else if(option=="--sar-mode")result.sar_mode=value;
             else if(option=="--output")result.output=value;
+            else if(option=="--firmware-root")result.firmware_root=value;
             else if(option=="--timeout-ms"||option=="--window-ms") {
                 size_t consumed=0;const auto number=std::stoll(value,&consumed);
                 if(consumed!=value.size()||number<=0)throw std::invalid_argument("positive integer milliseconds required");
@@ -71,6 +83,63 @@ Json inspect_asset(const std::filesystem::path& root,const Json& asset,bool veri
         if(descriptor>=0){hash=!sha256_fd(descriptor,value)&&asset.at("sha256")==value;close(descriptor);}}
     return {{"path",asset.at("path")},{"exists",exists},{"size_matches",size},{"sha256_checked",verify},{"sha256_matches",verify?Json(hash):Json(nullptr)}};
 }
+volatile std::sig_atomic_t stopped=0;
+bool hardware_process_started=false;
+void stop_requested(int){stopped=1;}
+bool digest_matches(const std::filesystem::path& path,uint64_t bytes,const std::string& expected){
+    if(!std::filesystem::is_regular_file(path)||std::filesystem::is_symlink(path)||std::filesystem::file_size(path)!=bytes)return false;
+    const int descriptor=open(path.c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW);char digest[65]{};
+    if(descriptor<0)return false;const bool matched=!sha256_fd(descriptor,digest)&&expected==digest;close(descriptor);return matched;
+}
+std::vector<EoFirmwareBinding> firmware_bindings(const Json& inventory){
+    if(inventory.at("schema")!="formal-pilot-firmware-inventory-v1")throw std::invalid_argument("wrong firmware inventory schema");
+    std::vector<EoFirmwareBinding> result;std::set<std::pair<int,std::string>> seen;
+    for(const auto& record:inventory.at("firmware")){
+        const int resource=record.at("resource_id"),partition=record.at("rp_id"),configuration=record.at("configuration_id");
+        const auto rm=record.at("rm").get<std::string>();const auto name=record.at("basename").get<std::string>();
+        const auto sha=record.at("sha256").get<std::string>();const auto bytes=record.at("bytes").get<uint64_t>();
+        if(resource!=10+partition||partition<0||partition>1||configuration<0||name.empty()||name=="."||name==".."||
+           name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-")!=std::string::npos||
+           sha.size()!=64||sha.find_first_not_of("0123456789abcdef")!=std::string::npos||!bytes||!seen.emplace(partition,rm).second)
+            throw std::invalid_argument("illegal firmware identity/basename");
+        std::vector<int> functions;
+        if(!partition&&rm=="FFT")functions={100,120,140,160,2048};
+        else if(!partition&&rm=="NMS")functions={350};
+        else if(partition&&rm=="ImageMake")functions={310,410};
+        else if(rm=="Bypass")functions={9000+partition};
+        else if(partition&&rm=="M2")continue;
+        else throw std::invalid_argument("RP/RM outside the real pilot capability whitelist");
+        const int expected=rm=="Bypass"?(partition?209:109):rm=="FFT"?100:rm=="NMS"?101:201;
+        if(configuration!=expected)throw std::invalid_argument("firmware configuration identity differs from the frozen pilot binding");
+        for(int function:functions)result.push_back({resource,partition,function,configuration,name,sha,rm,bytes});
+    }
+    for(const auto& required:std::vector<std::pair<int,std::string>>{{0,"FFT"},{0,"NMS"},{0,"Bypass"},{1,"ImageMake"},{1,"Bypass"}})
+        if(!seen.count(required))throw std::invalid_argument("five matching RMs including both initial Bypass are required");
+    return result;
+}
+void stage_firmware(const std::vector<EoFirmwareBinding>& bindings,const std::filesystem::path& source,const std::filesystem::path& destination){
+    if(!std::filesystem::is_directory(destination))throw std::runtime_error("kernel firmware directory must already exist");
+    std::set<std::string> staged;
+    for(const auto& binding:bindings){
+        if(!staged.insert(binding.basename).second)continue;
+        const auto original=source/binding.basename,target=destination/binding.basename;
+        if(!digest_matches(original,binding.bytes,binding.sha256))throw std::runtime_error("source firmware changed before staging");
+        if(std::filesystem::exists(target)){
+            if(!digest_matches(target,binding.bytes,binding.sha256))throw std::runtime_error("refusing to replace different existing firmware: "+target.string());
+            continue;
+        }
+        std::ifstream input(original,std::ios::binary);const int descriptor=open(target.c_str(),O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC|O_NOFOLLOW,0644);
+        if(!input||descriptor<0)throw std::runtime_error("cannot stage registered firmware");
+        bool success=true;char block[65536];
+        while(input){input.read(block,sizeof block);std::streamsize count=input.gcount();size_t offset=0;
+            while(offset<static_cast<size_t>(count)){const auto amount=write(descriptor,block+offset,count-offset);
+                if(amount<0&&errno==EINTR)continue;if(amount<=0){success=false;break;}offset+=amount;}
+            if(!success)break;
+        }
+        success=success&&input.eof()&&!fsync(descriptor);if(close(descriptor))success=false;
+        if(!success||!digest_matches(target,binding.bytes,binding.sha256))throw std::runtime_error("firmware staging failed; inspect incomplete destination manually, no overwrite/retry");
+    }
+}
 }
 
 int main(int argc,char** argv) {
@@ -91,13 +160,15 @@ int main(int argc,char** argv) {
         const auto tasks=build_formal_pilot_tasks(deployment,topology,bindings);
         const auto counts=formal_pilot_release_counts(deployment,options.single,options.window_ms);
         EoMapping mapping;mapping.cpu_cores=topology.compute_cores;mapping.image_resource=11;mapping.nms_resource=10;mapping.npu_resource=20;mapping.fpga_nms=true;
+        mapping.formal_shared_device=true;
         auto registry=std::make_shared<ExecutionRegistry>();
-        auto session=std::make_shared<EoSession>(options.output,options.experimental_npu_dpr);
+        const auto output=std::filesystem::absolute(options.output);
+        auto session=std::make_shared<EoSession>((output/"device").string(),options.experimental_npu_dpr);
         if(!session->configure_soft_model(local(options.root,config_path.parent_path()/config.at("soft_model_json").get<std::string>()).string(),
             local(options.root,config_path.parent_path()/config.at("soft_model_raw").get<std::string>()).string()))
             throw std::runtime_error("dual-model paths must be configured before initialization");
         if(!register_csa_cpu_functions(*registry,0,topology.compute_cores[0]) ||
-           !register_csa_cpu_resource(*registry,1,topology.compute_cores[1]) || !register_csa_fpga_functions(*registry,10) ||
+           !register_csa_cpu_resource(*registry,1,topology.compute_cores[1]) || !register_csa_fpga_functions(*registry,10,"eo.shared-session-dma-cdma-npu",0,100) ||
            !register_eo_functions(*registry,mapping,session) || !register_soft_eo_cpu_functions(*registry,mapping))
             throw std::runtime_error("existing application registry construction failed");
         if(eo_sdk_available()&&!register_soft_eo_npu_function(*registry,mapping,session))
@@ -115,6 +186,11 @@ int main(int argc,char** argv) {
             {"manifest_sha256",deployment.manifest_sha256},{"runtime_interface_sha256",deployment.contract.source_sha256}};
         report["dpr_safety_certified"]=false;
         report["dpr_experimental_authorization"]=options.acknowledge_unverified_dpr;
+        report["real_entrypoint_wired"]=true;
+        report["planned_physical_device_sessions"]=1;
+        report["device_serialization"]="ENGINEERING_SHARED_DMA_CDMA_ROUTER_WORKER_NOT_A_HARDWARE_PARALLELISM_CLAIM";
+        report["cpu_preemption_scope"]="ACTUAL_SAFEPOINTS_OPAQUE_CODEC_RESIZE_SORT_SPANS_NOT_WCET_CERTIFIED";
+        bool all_bindings=true;
         unsigned total=0;
         for(const auto& task:tasks) {
             total+=static_cast<unsigned>(task.second->nodes.size())*counts.at(task.first);
@@ -127,6 +203,8 @@ int main(int argc,char** argv) {
                         capability.rp_id==node.assigned_region_id&&capability.configuration_id==node.configuration_id;
                 });
                 const ExecutionTarget target{node.node_type,node.assigned_resource_id,node.assigned_cpu_core,node.assigned_region_id,node.function_id,node.configuration_id};
+                if(!implementation||!matched||(node.node_type==NodeType::CPU&&
+                   (!implementation->cooperative_cpu||!registry->is_private_cpu_domain(target))))all_bindings=false;
                 nodes.push_back({{"node_id",node.node_id},{"function_id",node.function_id},{"resource_id",node.assigned_resource_id},
                     {"rp_id",node.assigned_region_id},{"configuration_id",node.configuration_id},{"implementation_present",bool(implementation)},
                     {"capability_matches",matched},{"cooperative_private_cpu",node.node_type==NodeType::CPU&&implementation&&implementation->cooperative_cpu&&registry->is_private_cpu_domain(target)}});
@@ -151,11 +229,16 @@ int main(int argc,char** argv) {
             {"runtime_adapter_ported",true},{"runtime_adapter_compiled",eo_sdk_available()},
             {"post_session_DPR_qualified",false},{"session_DPR_status","UNDER_USER_VALIDATION"}};
         const auto catalog=read_json(local(options.root,config_path.parent_path()/config.at("asset_manifest").get<std::string>()));
-        const bool verify=options.verify_assets || (options.run && config.at("execution_blockers").empty());
+        const bool verify=options.verify_assets || options.run;
+        bool assets_valid=true;
         for(const auto& group:config.at("asset_groups")) {
             if(group=="sar-reference"&&options.sar_mode=="Normal")continue;
-            for(const auto& asset:catalog.at("groups").at(group.get<std::string>()).at("files"))
-                report["assets"].push_back(inspect_asset(options.root,asset,verify));
+            for(const auto& asset:catalog.at("groups").at(group.get<std::string>()).at("files")){
+                auto checked=inspect_asset(options.root,asset,verify);
+                if(!checked.at("exists").get<bool>()||!checked.at("size_matches").get<bool>()||
+                   (verify&&!checked.at("sha256_matches").get<bool>()))assets_valid=false;
+                report["assets"].push_back(std::move(checked));
+            }
         }
         Json manager=Json::object();
         for(const auto* name:{"flags","firmware","state"}) {
@@ -164,10 +247,123 @@ int main(int argc,char** argv) {
             if(std::string(name)=="state"&&access(path.c_str(),R_OK)==0){std::ifstream stream(path);std::string state;std::getline(stream,state);manager[name]["value"]=state;}
         }
         report["fpga_manager"]=manager;
-        if(!options.hardware.empty())report["selected_hardware_inventory"]=read_json(local(options.root,options.hardware));
-        else report["selected_hardware_inventory"]=nullptr;
+        std::vector<std::string> errors;
+        if(!eo_sdk_available())errors.push_back("AArch64 real EO/SDK adapter not compiled");
+        if(!all_bindings)errors.push_back("one or more real function/resource/CPU safe-point bindings missing");
+        if(!assets_valid)errors.push_back("missing or mismatched local model/input/reference/SDK asset package");
+        if(!options.single)errors.push_back("this hardware integration milestone supports --single-job only; periodic hardware runs are not qualified");
+        if(!options.experimental_npu_dpr)errors.push_back("explicit --experimental-npu-dpr --acknowledge-unverified-dpr required for this Session-resident DPR experiment");
+        report["boot_file_checked"]=false;
+        report["initial_configuration_basis"]="USER_CONFIRMED_TRY9_FFT_PLUS_IMAGEMake_NOT_INDEPENDENT_LIVE_ID";
+        if(!manager["flags"]["writable"].get<bool>()||!manager["flags"]["readable"].get<bool>()||
+           !manager["firmware"]["writable"].get<bool>()||!manager["state"]["readable"].get<bool>()||manager["state"].value("value",std::string{})!="operating")
+            errors.push_back("FPGA Manager flags/firmware permissions or operating state not ready");
+        if(access("/dev/mem",R_OK|W_OK)||access("/dev/udmabuf0",R_OK|W_OK))errors.push_back("real /dev/mem or /dev/udmabuf0 unavailable");
+        const auto firmware_relative=std::filesystem::weakly_canonical(options.firmware_root).lexically_relative(std::filesystem::weakly_canonical("/lib/firmware"));
+        if(!std::filesystem::is_directory(options.firmware_root)||firmware_relative.empty()||*firmware_relative.begin()=="..")
+            errors.push_back("firmware-root must be an existing directory inside the kernel /lib/firmware root");
+        const auto available=available_cpu_cores();
+        for(int core:{topology.compute_cores[0],topology.compute_cores[1],topology.control_core,topology.housekeeping_core})
+            if(std::find(available.begin(),available.end(),core)==available.end())errors.push_back("frozen physical CPU unavailable: "+std::to_string(core));
+        Json inventory;std::vector<EoFirmwareBinding> firmware;std::filesystem::path firmware_source;
+        if(!options.hardware.empty()){
+            inventory=read_json(local(options.root,options.hardware));firmware=firmware_bindings(inventory);
+            report["selected_hardware_inventory"]=inventory;
+            if(!inventory.value("selection_confirmed",false))errors.push_back("hardware manifest is reference-only, not a selected matching release");
+            firmware_source=local(options.root,inventory.at("firmware_directory").get<std::string>());
+            report["live_shell_authenticated"]=false;
+            report["initial_configuration"]=inventory.value("initial_configuration",Json::object());
+            std::set<std::string> seen;
+            for(const auto& entry:firmware)if(seen.insert(entry.basename).second){
+                Json asset{{"path",(firmware_source/entry.basename).lexically_relative(options.root).generic_string()},
+                           {"bytes",entry.bytes},{"sha256",entry.sha256}};
+                auto checked=inspect_asset(options.root,asset,verify);report["firmware_assets"].push_back(checked);
+                if(!checked.at("exists").get<bool>()||!checked.at("size_matches").get<bool>()||(verify&&!checked.at("sha256_matches").get<bool>()))
+                    errors.push_back("missing/mismatched matching-shell RM: "+entry.basename);
+            }
+        }else{report["selected_hardware_inventory"]=nullptr;errors.push_back("explicit --hardware-manifest with five registered TRY9 RMs required; BOOT file not required");}
+        report["preflight_errors"]=errors;report["real_function_bindings_complete"]=all_bindings;
+        report["ready_for_run"]=errors.empty()&&verify;
         std::cout<<report.dump(2)<<'\n';
-        if(options.run){std::cerr<<"BLOCKED: combined real-device provider and CPU bindings still pending; experimental DPR authorization does not create missing adapters; no hardware started\n";return 2;}
+        if(options.run){
+            if(!errors.empty()){std::cerr<<"PREFLIGHT_FAILED: no device initialized; resolve listed deployment/environment conditions\n";return 2;}
+            if(std::filesystem::exists(output))throw std::runtime_error("experiment output must be a new directory");
+            std::filesystem::create_directories(output.parent_path());
+            stage_firmware(firmware,firmware_source,options.firmware_root);
+            if(!session->configure_shared_device(std::filesystem::canonical(options.firmware_root).string()))throw std::runtime_error("shared device configuration failed before initialization");
+            std::filesystem::current_path(local(options.root,"data/eo"));
+            std::signal(SIGINT,stop_requested);std::signal(SIGTERM,stop_requested);
+            auto driver=std::make_shared<EoDeviceDriver>(session,registry,mapping,topology.device_core,firmware);
+            std::vector<RpCompatibilityEntry> compatibility;
+            for(const auto& entry:firmware)compatibility.push_back({entry.resource_id,entry.rp_id,entry.function_id,entry.configuration_id});
+            struct DeviceEvents{std::mutex mutex;std::vector<FpgaEvent> events;bool overflow{false};};
+            auto device_events=std::make_shared<DeviceEvents>();
+            auto fpga=std::make_shared<FpgaBackend>(driver,compatibility,[device_events](FpgaEvent event){
+                std::lock_guard<std::mutex> lock(device_events->mutex);
+                if(device_events->events.size()==4096)device_events->overflow=true;else device_events->events.push_back(event);
+            },FpgaBackendResourceMode::DYNAMIC_RECONFIGURABLE,registry);
+            ExperimentResources resources;resources.backends[10]=resources.backends[11]=fpga;
+            resources.backends[20]=std::make_shared<NpuBackend>(driver,registry);
+            for(unsigned slot=0;slot<2;++slot){auto worker=std::make_shared<CpuWorker>(topology.compute_cores[slot]);
+                resources.backends[slot]=std::make_shared<CpuBackend>(worker,registry,true);}
+            auto references=std::make_shared<std::shared_ptr<SarReferenceData>>();
+            resources.prepare_before_epoch=[&,references,fpga]{
+                if(options.sar_mode=="ReferenceReplay")*references=SarReferenceData::load(
+                    local(options.root,config_path.parent_path()/config.at("sar_reference_manifest").get<std::string>()).string(),
+                    local(options.root,"data").string());
+                for(int partition:{0,1}){
+                    const auto promise=std::make_shared<std::promise<ReconfigurationResult>>();auto completed=promise->get_future();
+                    const ReconfigurationRequest request{UINT64_MAX-static_cast<uint64_t>(partition),10+partition,partition,9000+partition,partition?209:109,0};
+                    if(fpga->configure(request,[promise](ReconfigurationResult result){promise->set_value(std::move(result));})!=ReconfigurationSubmitStatus::ACCEPTED||
+                       completed.wait_for(std::chrono::seconds(60))!=std::future_status::ready)return false;
+                    const auto result=completed.get();const auto state=fpga->get_rp_state(10+partition,partition);
+                    if(result.status!=ReconfigurationStatus::SUCCEEDED||!state||state->state!=RpState::READY||
+                       state->current_bitstream_id!=(partition?209:109)||state->current_function_id!=9000+partition)return false;
+                }
+                return true;
+            };
+            resources.payload_factory=[&,references](int identity,uint64_t sequence){
+                if(sequence!=1)throw std::runtime_error("single-job real factory does not release periodic work");
+                RuntimeEvent event;event.type=EventType::JOB_RELEASE;event.task_template=tasks.at(identity);
+                if(identity==0)event.node_payloads=bind_eo_private_payloads(0,(output/"hard_eo_cpu_job1").string());
+                else if(identity==1)event.node_payloads=bind_sar_payloads(local(options.root,"data/sar").string(),
+                    (output/"sar_job1").string(),false,options.sar_mode=="ReferenceReplay"?SarDataMode::ReferenceReplay:SarDataMode::Normal,*references);
+                else{
+                    const auto image=local(options.root,"data/eo/soft/input.jpg");std::ifstream stream(image,std::ios::binary);
+                    const auto bytes=std::filesystem::file_size(image);auto storage=std::make_shared<BufferStorage>(bytes);
+                    if(!stream.read((char*)storage->bytes.data(),bytes))throw std::runtime_error("Soft actual JPEG preload failed");
+                    storage->validity=BufferValidity::VALID;event.node_payloads=bind_soft_eo_formal_payloads(storage);
+                }
+                for(const auto& node:tasks.at(identity)->nodes){
+                    auto invocation=std::make_shared<InvocationPayload>(*std::dynamic_pointer_cast<const InvocationPayload>(event.node_payloads.at(node.node_id)));
+                    invocation->trace_tags["task_stream_id"]=std::to_string(identity);
+                    invocation->trace_tags["device_worker_policy"]="ONE_SHARED_HARDWARE_SESSION_SERIALIZED";
+                    event.node_payloads[node.node_id]=invocation;
+                    ExecutionRequest request;request.request_id=1;request.job_id="initial-payload-check";request.node_id=node.node_id;
+                    request.target={node.node_type,node.assigned_resource_id,node.assigned_cpu_core,node.assigned_region_id,node.function_id,node.configuration_id};
+                    request.payload=invocation;
+                    if(registry->validate(request)!=SubmitStatus::ACCEPTED)throw std::runtime_error("real payload/registry mismatch: "+node.node_id);
+                }
+                return event;
+            };
+            resources.hardware_qualified=true;
+            resources.initialization_evidence="EXPLICIT_EXPERIMENTAL_AUTHORIZATION; VERIFIED_ASSET_SHA; ACTUAL_INITIAL_BYPASS_CHECK_BEFORE_EPOCH; NOT_A_HARDWARE_SAFETY_CERTIFICATE";
+            ExperimentOptions experiment;experiment.single_job=true;experiment.timeout_ms=options.timeout_ms;experiment.window_end=options.window_ms;
+            experiment.timing_mode=RuntimeTimingMode::CONSERVATIVE_COMPATIBLE;experiment.output_directory=output.string();experiment.cancelled=[](){return stopped!=0;};
+            const auto save_events=[&]{std::ofstream stream(output/"fpga_events.jsonl");
+                for(const auto& event:device_events->events)stream<<Json{{"domain",static_cast<int>(event.domain)},{"event",static_cast<int>(event.type)},
+                    {"request_id",event.request_id},{"resource_id",event.resource_id},{"rp_id",event.rp_id},{"function_id",event.function_id},
+                    {"configuration_id",event.bitstream_id},{"start_monotonic_us",event.start_time_us},{"end_monotonic_us",event.end_time_us},{"error_code",event.error_code}}.dump()<<'\n';
+                stream<<Json{{"recording_complete",!device_events->overflow},{"initial_bypass_events_included",true}}.dump()<<'\n';
+                stream.close();if(!stream||device_events->overflow)throw std::runtime_error("device event archive incomplete");};
+            int result=1;
+            hardware_process_started=true;
+            try{result=run_formal_experiment(deployment,tasks,topology,std::move(resources),experiment);}
+            catch(...){if(std::filesystem::is_directory(output))save_events();throw;}
+            save_events();std::cout.flush();std::cerr.flush();fflush(nullptr);_exit(result);
+        }
+        if(options.verify_assets&&!assets_valid)return 2;
         return 0;
-    }catch(const std::exception& error){std::cerr<<"formal joint inspection failed: "<<error.what()<<'\n';return 1;}
+    }catch(const std::exception& error){std::cerr<<"formal joint failed: "<<error.what()<<'\n';
+        if(hardware_process_started){std::cout.flush();std::cerr.flush();fflush(nullptr);_exit(1);}return 1;}
 }

@@ -41,6 +41,9 @@ int dag_npu(DagRuntime *,const unsigned char *c4,size_t bytes);
 int dag_upload_input(DagRuntime *,const unsigned char *c4,size_t bytes);
 int dag_run_npu(DagRuntime *);
 int dag_soft_npu(DagRuntime *,const void *input,size_t bytes,const int8_t **heads,size_t sizes[3]);
+int dag_bind_actual_heads(DagRuntime *,const int8_t *const heads[3],const size_t sizes[3]);
+int dag_shared_soft_image(DagRuntime *,const void *,size_t,void *,size_t);
+int dag_shared_hard_nms(DagRuntime *,const DagDetection *,size_t,const DagDetection **,size_t *);
 int dag_transfer_probe(DagRuntime *,const unsigned char *c4,size_t bytes);
 int dag_reference_input(DagRuntime *,unsigned image_id,const unsigned char **,size_t *);
 int dag_reference_heads(DagRuntime *,unsigned image_id); /* setup, no device access */

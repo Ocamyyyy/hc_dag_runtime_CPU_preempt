@@ -28,10 +28,9 @@
   },
   "deployment_ready": false,
   "qualification_blockers": [
-    "Soft 352 FPGA ImageMake and the shared physical device provider are not yet bound to this Runtime",
-    "Dual-resident 352/640 SDK adapter ported; this Runtime's board switching and full API blocking costs not yet measured",
-    "Latest dual-RP restart/isolation/restore integration and actual Bypass confirmation required",
-    "Hard CPU functions lacking safe-point qualification cannot be marked cooperative",
+    "Real single-Job provider is wired; this Runtime's four-task board experiment has not been executed",
+    "Five registered TRY9 RM assets, cold FFT+ImageMake initial state and explicit experimental authorization are required; no BOOT file check",
+    "Opaque CPU codec/resize/sort spans have real safe-point boundaries but no certified worst-case preemption bound",
     "Whole-window frozen differential and variable-duration admission/reclaim proof incomplete"
   ]
 }

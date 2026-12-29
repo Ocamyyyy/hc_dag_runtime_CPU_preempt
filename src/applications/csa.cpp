@@ -194,12 +194,14 @@ bool register_csa_cpu_functions(ExecutionRegistry& registry, int resource, int c
     return true;
 }
 
-bool register_csa_fpga_functions(ExecutionRegistry& registry, int resource, const std::string& domain) {
+bool register_csa_fpga_functions(ExecutionRegistry& registry, int resource, const std::string& domain,int rp_id,int configuration_id) {
+    if((rp_id<0)!=(configuration_id<0))return false;
     for (int function : {100, 110, 120, 130, 140, 150, 160, 2048}) {
+        if(rp_id>=0&&(function==110||function==130||function==150))continue;
         std::vector<ParameterConstraint> parameters;
         if (function == 160) parameters.push_back({"peak_safe", 0, 0});
         if (!registry.add_implementation({function, NodeType::FPGA, "csa-formal-hardware-session", {}}) ||
-            !registry.add_capability({resource, ResourceKind::STATIC_FPGA, -1, -1, function, -1,
+            !registry.add_capability({resource, rp_id<0?ResourceKind::STATIC_FPGA:ResourceKind::DFX_RP, -1, rp_id, function, configuration_id,
                                       domain, parameters})) return false;
     }
     return true;

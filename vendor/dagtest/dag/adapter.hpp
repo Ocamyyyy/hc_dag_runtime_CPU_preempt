@@ -1,12 +1,15 @@
 #pragma once
+extern "C" void hc_cpu_checkpoint(void) __attribute__((weak));
 extern "C" {
 #include "nms.h"
 }
 namespace dag {
 inline void cpu_keep_into(const vector<Box>& sorted,vector<Box>& result) {
  result.clear();result.reserve(sorted.size());
- for(const auto& b:sorted)
+ for(const auto& b:sorted){
+  if(hc_cpu_checkpoint)hc_cpu_checkpoint();
   if(std::none_of(result.begin(),result.end(),[&](const Box& k){return iou(k,b)>=.45;}))result.push_back(b);
+ }
 }
 inline vector<Box> cpu_keep(const vector<Box>& sorted) {vector<Box> result;cpu_keep_into(sorted,result);return result;}
 inline void integer_boxes_into(const vector<Box>& sorted,vector<DagNmsBox>& result) {

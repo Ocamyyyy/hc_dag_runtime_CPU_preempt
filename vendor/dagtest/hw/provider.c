@@ -4,6 +4,7 @@ extern uint64_t eo_submit_ns,eo_layer_ns;
 extern void eo_submitted(void);
 #include "w3.h"
 #include "npu_policy.h"
+#include "shared_device.h"
 #include <string.h>
 #include <stdlib.h>
 #include <sys/stat.h>
@@ -33,7 +34,7 @@ int w3_provider_write(void *p,uint64_t a,uint32_t v){W3Context *c=p;B1 *b=&c->b;
 static int alloc(void *p,size_t n,uint64_t *a){W3Context *c=p;int rc=manual_npu_alloc(&c->b,n,a);return rc?rc:w3_lease(c,"MODEL_ALLOCATIONS_HELD");}
 static int mr(void *p,uint64_t a,void *d,size_t n){W3Context *c=p;int s=w3_span_begin(c,"Runtime_PL_read_and_sync","transport",n);if(s<0)return -1;int rc=b1_pl_read(&c->b,a,d,n);w3_span_end(c,s,rc);return rc;}
 static int mw(void *p,uint64_t a,const void *d,size_t n){W3Context *c=p;int s=w3_span_begin(c,"Runtime_PL_upload_verify","transport",n);if(s<0)return -1;int rc=b1_pl_write(&c->b,a,d,n);w3_span_end(c,s,rc);return rc;}
-static void trace(void *p,const char *what,const char *detail){W3Context *c=p;if(!strcmp(what,"L6_INPUT_VERIFIED"))c->input_verify_epoch=c->current_epoch;if(!strcmp(what,"NPU_OUTPUTS_READY")){c->run_ready_ns=w3_ns();c->b.npu_pending=0;w3_span_end(c,c->run_span,0);w3_phase(c,"RESULT_READY");}fprintf(c->b.hw.log,"{\"event\":");json_quote(c->b.hw.log,what);fprintf(c->b.hw.log,",\"ns\":%" PRIu64 ",\"job\":%" PRIu64 ",\"detail\":",w3_ns(),c->current_epoch);json_quote(c->b.hw.log,detail);fputs("}\n",c->b.hw.log);}
+static void trace(void *p,const char *what,const char *detail){W3Context *c=p;dag_shared_record(what,detail);if(!strcmp(what,"L6_INPUT_VERIFIED"))c->input_verify_epoch=c->current_epoch;if(!strcmp(what,"NPU_OUTPUTS_READY")){c->run_ready_ns=w3_ns();c->b.npu_pending=0;w3_span_end(c,c->run_span,0);w3_phase(c,"RESULT_READY");}fprintf(c->b.hw.log,"{\"event\":");json_quote(c->b.hw.log,what);fprintf(c->b.hw.log,",\"ns\":%" PRIu64 ",\"job\":%" PRIu64 ",\"detail\":",w3_ns(),c->current_epoch);json_quote(c->b.hw.log,detail);fputs("}\n",c->b.hw.log);}
 static W3Context ctx;
 int eo_open(const char *output,unsigned layers,ManualNpuPolicy *policy){
  W3Context *c=&ctx;

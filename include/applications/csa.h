@@ -26,7 +26,8 @@ std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>>
 
 bool register_csa_cpu_functions(ExecutionRegistry& registry, int cpu_resource, int cpu_core);
 bool register_csa_fpga_functions(ExecutionRegistry& registry, int fpga_resource,
-                                 const std::string& domain = "fpga0.shared-dma-router");
+                                 const std::string& domain = "fpga0.shared-dma-router",
+                                 int rp_id = -1,int configuration_id = -1);
 std::vector<RpCompatibilityEntry> csa_static_compatibility(int fpga_resource);
 TaskTemplate build_csa_task(CsaMapping mapping, int cpu_resource, int cpu_core,
                             int fpga_resource, int64_t deadline_us);

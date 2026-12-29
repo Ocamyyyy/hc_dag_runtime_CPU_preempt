@@ -1,6 +1,6 @@
 #pragma once
 #include "backend/execution_registry.h"
-#include "fpga_types.h"
+#include "fpga_device_driver.h"
 #include <array>
 
 enum class EoFunction { PREPARE = 300, IMAGE_MAKE = 310, JOIN_TRANSFER = 320, JOIN = 321, INPUT_UPLOAD = 322,
@@ -11,6 +11,7 @@ struct EoMapping {
     std::array<int, 2> cpu_cores{{1, 2}};
     std::array<bool, 2> fpga_image{{false, false}};
     bool fpga_nms{false};
+    bool formal_shared_device{false};
     int image_resource{40}, nms_resource{41}, npu_resource{50};
     int64_t period_us{30000000}, deadline_us{30000000}, offset_us{0};
 };
@@ -25,6 +26,10 @@ public:
     bool fpga_residency_known() const;
     bool configure_soft_model(std::string json_path,std::string raw_path);
     bool supports_soft_model() const;
+    bool configure_shared_device(std::string firmware_root);
+    bool shared_device() const;
+    FpgaDriverResult configure(const ReconfigurationRequest& request,const std::string& basename,
+                               uint64_t bytes,const std::string& sha256,const std::string& rm);
     ExecutionResult execute(const ExecutionRequest& request);
 private:
     class Impl;
@@ -37,6 +42,8 @@ bool register_eo_functions(ExecutionRegistry& registry, const EoMapping& mapping
 TaskTemplate build_eo_task(const EoMapping& mapping);
 TaskTemplate build_eo_formal_task(const EoMapping& mapping);
 std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>> bind_eo_formal_payloads(unsigned image_index);
+std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>>
+    bind_eo_private_payloads(unsigned image_index,const std::string& output_directory);
 TaskTemplate build_soft_eo_task(const EoMapping& mapping);
 TaskTemplate build_soft_eo_formal_task(const EoMapping& mapping);
 std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>>

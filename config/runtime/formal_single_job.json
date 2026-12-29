@@ -3,7 +3,7 @@
   "deployment_package": "../../references/chapter4/formal_dual_soft_20261229_v2",
   "topology": "measured_three_core.conf",
   "asset_manifest": "../assets/local_assets.json",
-  "asset_groups": ["sar", "sar-reference", "eo", "eo-soft", "eo-sdk"],
+  "asset_groups": ["sar", "sar-reference", "eo", "eo-soft"],
   "sar_reference_manifest": "../applications/csa/references/manifest.json",
   "default_sar_mode": "ReferenceReplay",
   "default_timing_mode": "CONSERVATIVE_COMPATIBLE",
@@ -19,9 +19,8 @@
     {"resource_id": 11, "rm": "M2", "rp_id": 1, "configuration_id": 200},
     {"resource_id": 11, "rm": "ImageMake", "rp_id": 1, "configuration_id": 201}
   ],
-  "execution_blockers": [
-    "Dual-resident 352/640 Session adapter ported; combined hardware provider and board integration remain pending",
-    "Real combined dual-RP/NPU device provider and initial Bypass confirmation not wired",
-    "Hard EO CPU operators and Soft JPEG/Decode/NMS safe-point qualification incomplete"
-  ]
+  "execution_blockers": [],
+  "execution_scope": "EXPLICITLY_AUTHORIZED_SINGLE_JOB_HARDWARE_EXPERIMENT_NOT_A_SAFETY_CERTIFICATE",
+  "required_firmware": "RP0 FFT/NMS/Bypass; RP1 ImageMake/Bypass; all matching the selected static shell",
+  "cpu_preemption": "REAL_SAFEPOINTS_WITH_UNCERTIFIED_OPAQUE_CODEC_RESIZE_SORT_SPANS"
 }

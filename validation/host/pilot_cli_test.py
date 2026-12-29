@@ -14,6 +14,9 @@ def main():
         report = json.loads(inspected.stdout)
         assert report["scheduled_computation_nodes"] == 51 and len(report["tasks"]) == 4
         assert not report["hardware_executed"] and not report["ready_for_run"]
+        assert report["real_entrypoint_wired"] and report["backend_blockers"] == []
+        assert report["boot_file_checked"] is False
+        assert not any("--confirm-current-boot required" in error for error in report["preflight_errors"])
         assert report["deployment"]["release"] == "chapter4-formal-dual-soft-20261229-v2"
         assert report["deployment"]["release_commit"] == "167a0c14f8695eb932bd55deae16de5c800c07e7"
         assert report["deployment"]["mapping_id"] == "72ee495fa78ee209"
@@ -28,7 +31,7 @@ def main():
         assert [task["period_us"] for task in report["tasks"]] == [15001000, 90001000, 15000000, 15000000]
         assert [task["offset_us"] for task in report["tasks"]] == [0, 0, 7300000, 14800000]
         refused = subprocess.run(base + ["--run"], capture_output=True, text=True)
-        assert refused.returncode == 2 and "BLOCKED" in refused.stderr
+        assert refused.returncode == 2 and "PREFLIGHT_FAILED" in refused.stderr
         assert not json.loads(refused.stdout)["hardware_executed"] and not output.exists()
         conflict = subprocess.run(base + ["--periodic"], capture_output=True, text=True)
         assert conflict.returncode != 0
@@ -52,7 +55,24 @@ def main():
         mismatched.write_text(json.dumps(profile))
         mismatch = subprocess.run([inspector, "--scenario", str(mismatched)], capture_output=True, text=True)
         assert mismatch.returncode != 0 and "release/commit differs" in mismatch.stderr
-    print("PILOT_CLI_PASS read-only 4/51 plan, unchanged periods, explicit blocked run, no output directory or hardware initialization")
+        profile = json.loads((Path(source) / "config/hardware/formal_joint_try9.json").read_text())
+        assert len(profile["firmware"]) == 5 and not profile["boot_file_required"] and "boot" not in profile
+        assert profile["initial_configuration"]["RP0"] == "FFT" and profile["initial_configuration"]["RP1"] == "ImageMake"
+        selected = subprocess.run(base + ["--inspect-only", "--hardware-manifest", "config/hardware/formal_joint_try9.json"],
+                                  capture_output=True, text=True, check=True)
+        selected = json.loads(selected.stdout)
+        assert selected["boot_file_checked"] is False and "boot_file" not in selected
+        assert selected["initial_configuration"]["RP0"] == "FFT" and len(selected["firmware_assets"]) == 5
+        assert not any("BOOT" in error for error in selected["preflight_errors"])
+        sys.path.insert(0, str(Path(source) / "tools"))
+        from prepare_formal_joint_package import hardware_records
+        assert len(hardware_records(profile)) == 5
+        malformed = Path(scratch) / "wrong-rp.json"
+        profile["firmware"][0]["rp_id"] = 1
+        malformed.write_text(json.dumps(profile))
+        invalid = subprocess.run(base + ["--hardware-manifest", str(malformed)], capture_output=True, text=True)
+        assert invalid.returncode != 0
+    print("PILOT_CLI_PASS real experiment entry wired; read-only 4/51 plan; absent hardware/assets fail preflight without opening devices")
 
 
 if __name__ == "__main__":

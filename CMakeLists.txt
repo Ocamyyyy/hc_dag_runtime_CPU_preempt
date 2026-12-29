@@ -50,6 +50,8 @@ if(HC_BUILD_EO_DEVICE)
         ${EO_ROOT}/dag/image_hw.c ${EO_ROOT}/dag/runtime.cpp
         ${EO_ROOT}/dag/nms.c ${EO_ROOT}/dag/nms_hw.c
         ${EO_ROOT}/dag/io.c ${EO_ROOT}/dag/trace.c ${EO_ROOT}/dag/resident_only.c)
+    target_sources(eo_native_nodes PRIVATE ${EO_ROOT}/dag/shared_device.c
+        ${EO_ROOT}/dag/shared_dfx_transport.c ${EO_ROOT}/dag/shared_rp_protocol.c)
     set_target_properties(eo_native_nodes PROPERTIES C_EXTENSIONS YES CXX_EXTENSIONS YES)
     target_compile_definitions(eo_native_nodes PRIVATE
         RPTEST_FLEX_DMA_POOL=1 _FILE_OFFSET_BITS=64 HC_EO_NODE_LIBRARY=1
@@ -70,7 +72,7 @@ if(HC_BUILD_EO_DEVICE)
         "-Wl,-rpath-link,${EO_ROOT}/lib")
     add_executable(eo_cpu_adapter_check EXCLUDE_FROM_ALL validation/host/eo_cpu_adapter_check.cpp)
     target_include_directories(eo_cpu_adapter_check PRIVATE ${EO_ROOT}/dag)
-    target_link_libraries(eo_cpu_adapter_check PRIVATE eo_native_nodes)
+    target_link_libraries(eo_cpu_adapter_check PRIVATE eo_native_nodes satellite_applications)
 endif()
 
 add_library(file_integrity STATIC vendor/ffttest/src/sha256.c)
@@ -183,7 +185,7 @@ add_library(satellite_applications
     src/applications/formal_pilot.cpp
     src/device/eo_device_driver.cpp
 )
-target_include_directories(satellite_applications PUBLIC include PRIVATE vendor/dagtest/soft_cpu/include)
+target_include_directories(satellite_applications PUBLIC include PRIVATE vendor/dagtest/soft_cpu/include vendor/csa/include)
 target_include_directories(satellite_applications SYSTEM PRIVATE vendor/dagtest/deps/include)
 target_link_libraries(satellite_applications
     PUBLIC task_model_layer execution_backend csa_cpu_operators csa_fpga_adapter soft_eo_cpu_operators)
@@ -214,10 +216,12 @@ target_link_libraries(formal_joint_board_test PRIVATE runtime_layer satellite_ap
 install(TARGETS formal_joint_board_test RUNTIME DESTINATION bin)
 install(DIRECTORY references/hardware/dual_model_aba DESTINATION references/hardware)
 install(PROGRAMS tools/export_runtime_trace.py tools/local_assets.py tools/prepare_runtime_firmware.py
+    tools/prepare_formal_joint_package.py tools/check_formal_joint_results.py
     DESTINATION tools)
 install(FILES docs/stage10_single_job_runtime.md DESTINATION docs)
 install(FILES docs/experimental_npu_dpr.md DESTINATION docs)
 install(FILES docs/stage11_v2_dual_model.md DESTINATION docs)
+install(FILES docs/formal_joint_single_job.md DESTINATION docs)
 install(FILES README.md DESTINATION .)
 if(HC_BUILD_EO_DEVICE)
     set_target_properties(sar_eo_runtime_board_test PROPERTIES
@@ -298,6 +302,13 @@ if(HC_BUILD_HOST_TESTS)
     add_executable(dual_session_policy_test validation/host/dual_session_policy_test.cpp vendor/dagtest/hw/dual_session.c)
     target_include_directories(dual_session_policy_test PRIVATE vendor/dagtest/hw)
     add_test(NAME dual_session_policy COMMAND dual_session_policy_test)
+    add_executable(joint_rp_protocol_test validation/host/joint_rp_protocol_test.cpp
+        vendor/dagtest/dag/shared_rp_protocol.c vendor/dagtest/imagemake/protocol.c vendor/dagtest/hw/json.c)
+    target_compile_options(joint_rp_protocol_test PRIVATE -ffunction-sections -fdata-sections)
+    target_link_options(joint_rp_protocol_test PRIVATE -Wl,--gc-sections)
+    target_include_directories(joint_rp_protocol_test PRIVATE vendor/dagtest/hw)
+    target_link_libraries(joint_rp_protocol_test PRIVATE satellite_applications)
+    add_test(NAME joint_rp_protocol COMMAND joint_rp_protocol_test)
     set_tests_properties(experimental_dpr experimental_dpr_timeout PROPERTIES TIMEOUT 10)
     add_test(NAME firmware_preparation COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/firmware_preparation_test.py ${CMAKE_CURRENT_SOURCE_DIR})

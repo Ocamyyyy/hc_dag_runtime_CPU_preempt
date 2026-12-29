@@ -1,0 +1,17 @@
+{
+  "schema": "formal-pilot-firmware-inventory-v1",
+  "selection_confirmed": true,
+  "hardware_profile": "TRY9B-D-NATIVE-SIX-20261224",
+  "status": "USER_CONFIRMED_TRY9_FFT_PLUS_IMAGEMake_PARTIAL_FIRMWARE_PRECHECK_ONLY",
+  "source": "RPTest/hardware/TRY9_B_D_NATIVE_SIX_RM_MANIFEST.json six_standard_RMs; initial FFT+ImageMake confirmed by user",
+  "firmware_directory": "assets/firmware/try9_d_native",
+  "boot_file_required": false,
+  "initial_configuration": {"RP0": "FFT", "RP1": "ImageMake", "basis": "USER_CONFIRMED"},
+  "firmware": [
+    {"resource_id": 10, "rp_id": 0, "rm": "FFT", "configuration_id": 100, "basename": "rp0_inst_rm_fft_partial.bin", "bytes": 2945600, "sha256": "241916a611f31dd0cf8b1676e3f77c0480e2d9317b914fee06116c779fabcb06"},
+    {"resource_id": 10, "rp_id": 0, "rm": "NMS", "configuration_id": 101, "basename": "rp0_inst_rm_nms_partial.bin", "bytes": 2945600, "sha256": "b07d25c2d228b1743687c6f68fb8dd53c62610841c51b433038c7ec239a3c3ed"},
+    {"resource_id": 10, "rp_id": 0, "rm": "Bypass", "configuration_id": 109, "basename": "rp0_inst_rm_bypass_partial.bin", "bytes": 2945600, "sha256": "7c18eb2fc53b8c8270770075d48cd8386d7bb647fe76348c58a2d6cee7226dd0"},
+    {"resource_id": 11, "rp_id": 1, "rm": "ImageMake", "configuration_id": 201, "basename": "rp1_inst_rp1_imagemake_partial.bin", "bytes": 2517280, "sha256": "268bc04edc623aef6a44c1899d5ce9a0ec669ae39eb363fcdde6a523f23c5bb5"},
+    {"resource_id": 11, "rp_id": 1, "rm": "Bypass", "configuration_id": 209, "basename": "rp1_inst_rp1_bypass_partial.bin", "bytes": 2517280, "sha256": "3c2c3a43bd8f792d2433ed29ab04a9653dd78f72c66e243ab300026f643bcaef"}
+  ]
+}

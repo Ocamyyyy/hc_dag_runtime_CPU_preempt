@@ -28,3 +28,4 @@ __pycache__/
 /vendor/dagtest/deps/a/
 /config/applications/csa/references/frames.csv
 /assets/firmware/
+/assets/hardware/

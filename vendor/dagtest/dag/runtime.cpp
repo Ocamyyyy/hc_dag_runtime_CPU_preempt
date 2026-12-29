@@ -5,6 +5,11 @@
 #include "io.h"
 #include <mutex>
 #include <bitset>
+extern "C" void hc_cpu_checkpoint(void) __attribute__((weak));
+static void cpu_boundary(){if(hc_cpu_checkpoint)hc_cpu_checkpoint();}
+extern "C" {
+#include "shared_device.h"
+}
 extern "C" int hc_experimental_eo_npu_window_begin(void);
 extern "C" int hc_experimental_eo_output_begin(long long);
 
@@ -150,6 +155,7 @@ struct DagRuntime {
   if(t.backend==DAG_CPU){
    auto begin=w3_ns();
    for(size_t p=0;p<IM_PIXELS;p++){
+    if(p%640==0)cpu_boundary();
     for(unsigned c=0;c<3;c++)t.output[4*p+c]=host_q[t.rgb[3*p+c]];
     t.output[4*p+3]=0;
    }
@@ -307,7 +313,9 @@ extern "C" int dag_prepare(DagRuntime *r,unsigned image,const unsigned char **da
  r->source(image);auto begin=w3_ns();r->canvas.setTo(cv::Scalar::all(114));
  int w=std::lround(r->frame.image.cols*r->frame.geo.ratio),h=std::lround(r->frame.image.rows*r->frame.geo.ratio);
  cv::resize(r->frame.image,r->canvas(cv::Rect(r->frame.geo.x,r->frame.geo.y,w,h)),{w,h},0,0,cv::INTER_LINEAR);
+ cpu_boundary();
  cv::cvtColor(r->canvas,r->rgb,cv::COLOR_BGR2RGB);r->record("Prepare",DAG_CPU,"letterbox_rgb",begin);
+ cpu_boundary();
  if(r->verify){begin=w3_ns();require(!memcmp(r->rgb.data,r->ref_rgb[image].data(),640*640*3),"Windows RGB differs");r->record("Prepare",DAG_CPU,"validation",begin,0);}
  *data=r->rgb.data;*n=640*640*3;
 });}
@@ -409,12 +417,14 @@ extern "C" int dag_decode(DagRuntime *r,const DagDetection **d,size_t *n){return
  require(r->heads_ready,"Decode requires completed NPU heads or explicit reference-head setup");
  auto begin=w3_ns();for(unsigned h=0;h<3;h++){
   int count=side[h]*side[h];for(int c=0;c<18;c++)for(int j=0;j<count;j++)r->logits[h][c*count+j]=r->frame.heads[h][32*j+c]*scales[h];
+  cpu_boundary();
  }
  r->record("Decode",DAG_CPU,"dequant",begin);begin=w3_ns();
  r->decoded.clear();unsigned row=0;
  for(unsigned h=0;h<3;h++){
   int side_length=side[h];
   for(unsigned a=0;a<3;a++)for(int j=0;j<side_length*side_length;j++,row++){
+   if(j%side_length==0)cpu_boundary();
    auto prob=[&](int k){return sigmoid(r->logits[h][(6*a+k)*side_length*side_length+j]);};
    float score=prob(4)*prob(5);if(score<.44f)continue;
    float x=(2*prob(0)+(j%side_length-.5f))*(640/side_length);
@@ -432,6 +442,24 @@ extern "C" int dag_heads(DagRuntime *r,const int8_t **heads,size_t sizes[3]){ret
  require(r->heads_ready&&heads&&sizes,"completed heads required");
  for(unsigned h=0;h<3;h++){heads[h]=r->frame.heads[h].data();sizes[h]=r->frame.heads[h].size();}
 });}
+extern "C" int dag_bind_actual_heads(DagRuntime *runtime,const int8_t *const heads[3],const size_t sizes[3]){return call(runtime,[&]{
+ require(!runtime->hardware&&heads&&sizes,"actual PS heads may bind only to a CPU context");
+ for(unsigned head=0;head<3;++head){
+  require(heads[head]&&sizes[head]==runtime->frame.heads[head].size(),"actual head extent");
+  memcpy(runtime->frame.heads[head].data(),heads[head],sizes[head]);cpu_boundary();
+ }
+ runtime->heads_ready=true;
+});}
+extern "C" int dag_shared_soft_image(DagRuntime *runtime,const void *input,size_t input_bytes,void *output,size_t output_bytes){return call(runtime,[&]{
+ require(runtime->hardware&&input&&output&&input_bytes==1802240&&output_bytes==901120,"352 ImageMake geometry");
+ ImageTiming timing{};require(!im_soft((const unsigned char*)input,(unsigned char*)output,&timing),"352 ImageMake actual Writer/cache completion");
+});}
+extern "C" int dag_shared_hard_nms(DagRuntime *runtime,const DagDetection *input,size_t count,const DagDetection **output,size_t *remaining){
+ if(!output||!remaining||!count)return -1;
+ DagTicket ticket=0;const void *data=nullptr;size_t bytes=0;
+ if(dag_nms_submit(runtime,DAG_FPGA,input,count,&ticket)||dag_execute(runtime,ticket)||dag_output(runtime,ticket,&data,&bytes))return -1;
+ *output=(const DagDetection*)data;*remaining=bytes/sizeof(DagDetection);return 0;
+}
 extern "C" int dag_validate_save(DagRuntime *r,DagTicket id,const char *prefix){return call(r,[&]{
  require(prefix,"artifact prefix");
  auto& t=r->task(id);require(t.node==2&&t.state==DAG_DONE,"finished NMS needed");

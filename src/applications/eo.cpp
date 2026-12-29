@@ -4,7 +4,11 @@
 #include <stdexcept>
 #include <iostream>
 #include <cmath>
+#include <chrono>
 #include "runtime/cpu_worker.h"
+extern "C" {
+#include "csa_fpga_backend.h"
+}
 #ifdef _GNU_SOURCE
 #undef _GNU_SOURCE
 #endif
@@ -16,6 +20,7 @@ int soft_imagemake_quantize(int, unsigned, unsigned);
 }
 #ifdef HC_HAS_EO_SDK
 #include "api.h"
+#include "shared_device.h"
 #include "device/fpga_session_guard.h"
 #include <opencv2/imgcodecs.hpp>
 #endif
@@ -35,6 +40,60 @@ ExecutionResult failure(const std::string& message, bool quarantine = false) {
     result.buffers_quarantined = quarantine;
     return result;
 }
+#ifdef HC_HAS_EO_SDK
+struct EoCpuContext final : ApplicationExecutionContext {
+    DagRuntime* runtime{nullptr};
+    std::array<DagTicket,2> tickets{};
+    int physical_core{-1};
+    ~EoCpuContext() override{if(runtime)dag_destroy(runtime);}
+};
+ExecutionResult execute_private_cpu(const ExecutionRequest& request){
+    const auto payload=std::dynamic_pointer_cast<const InvocationPayload>(request.payload);
+    const auto context=payload?std::dynamic_pointer_cast<EoCpuContext>(payload->application_context):nullptr;
+    if(!context||!context->runtime)return failure("private EO CPU Job context required");
+    if(context->physical_core<0)context->physical_core=request.target.cpu_core;
+    if(context->physical_core!=request.target.cpu_core)return failure("frozen Hard EO CPU context requires its single fixed CPU mapping");
+    const auto checked=[&](int status){if(status)throw std::runtime_error(dag_error(context->runtime));};
+    const auto read=[&](unsigned index){const auto& view=payload->inputs.at(index);std::vector<uint8_t> bytes(view.length);
+        if(!view.storage->read(view.offset,bytes.data(),bytes.size()))throw std::runtime_error("EO CPU input read");return bytes;};
+    const auto write=[&](unsigned index,const void* data,size_t bytes){const auto& view=payload->outputs.at(index);
+        if(view.length!=bytes||!view.storage->write(view.offset,data,bytes))throw std::runtime_error("EO CPU output extent/write");};
+    CpuWorker::checkpoint();
+    switch(request.target.function_id){
+    case 300:{const unsigned char* data=nullptr;size_t bytes=0;
+        checked(dag_prepare(context->runtime,payload->parameters.at("image_index"),&data,&bytes));
+        if(bytes!=1228800)return failure("EO CPU RGB extent");
+        write(0,data,614400);write(1,data+614400,614400);break;}
+    case 310:{auto input=read(0);unsigned half=payload->parameters.at("half");
+        checked(dag_image_submit(context->runtime,half,DAG_CPU,1,input.data(),input.size(),&context->tickets.at(half)));
+        checked(dag_execute(context->runtime,context->tickets.at(half)));const void* data=nullptr;size_t bytes=0;
+        checked(dag_output(context->runtime,context->tickets.at(half),&data,&bytes));write(0,data,bytes);break;}
+    case 321:{const unsigned char* data=nullptr;size_t bytes=0;
+        checked(dag_join(context->runtime,context->tickets[0],context->tickets[1],&data,&bytes));
+        auto upper=read(0),lower=read(1);
+        if(upper.size()!=819200||lower.size()!=819200||bytes!=1638400||memcmp(data,upper.data(),819200)||memcmp(data+819200,lower.data(),819200))
+            return failure("EO CPU join actual Buffer identity");
+        write(0,data,bytes);break;}
+    case 340:{std::array<std::vector<uint8_t>,3> raw{{read(0),read(1),read(2)}};
+        const int8_t* heads[3]{};size_t sizes[3]{};
+        for(unsigned index=0;index<3;++index){heads[index]=(const int8_t*)raw[index].data();sizes[index]=raw[index].size();}
+        checked(dag_bind_actual_heads(context->runtime,heads,sizes));const DagDetection* boxes=nullptr;size_t count=0;
+        checked(dag_decode(context->runtime,&boxes,&count));
+        std::vector<uint8_t> output(1008008);uint64_t total=count;
+        if(count>25200)return failure("EO CPU Decode capacity, no truncation");
+        memcpy(output.data(),&total,8);if(count)memcpy(output.data()+8,boxes,count*sizeof(DagDetection));
+        write(0,output.data(),output.size());break;}
+    default:return failure("function not qualified for the private formal CPU path");
+    }
+    CpuWorker::checkpoint();ExecutionResult result;result.status=ExecutionStatus::SUCCEEDED;result.completed_frames=1;return result;
+}
+int shared_csa_open(void*){return dag_shared_ready();}
+int shared_csa_route(void*,unsigned mode,unsigned samples){return dag_shared_fft_route(mode,samples);}
+int shared_csa_frame(void*,const uint8_t* input,uint8_t* output,unsigned bytes){return dag_shared_fft_frame(input,output,bytes);}
+int shared_csa_unavailable(void*){return -1;}
+int shared_csa_close(void*,int success){return success?0:-1;}
+const csa_fpga_hw_ops shared_csa_ops{shared_csa_open,shared_csa_route,shared_csa_frame,shared_csa_unavailable,nullptr,shared_csa_unavailable,shared_csa_close};
+#endif
 }
 
 class EoSession::Impl {
@@ -59,6 +118,13 @@ public:
             owns_hardware = false;
             return false;
         }
+        if(shared_mode){
+            if(dag_shared_initialize()){
+                poisoned=true;ffttest_session_quarantine();return false;
+            }
+            csa_execution=csa_fpga_backend_create(&csa_context,&shared_csa_ops,nullptr);
+            if(csa_execution.open(csa_execution.context)){poisoned=true;ffttest_session_quarantine();return false;}
+        }
         initial_configuration_generation=hc_fpga_configuration_generation();
         if (experimental_dpr && hc_experimental_eo_session_ready()) {
             poisoned = true;
@@ -74,6 +140,7 @@ public:
         if (closed) return;
 #ifdef HC_HAS_EO_SDK
         if (native) {
+            if(shared_mode&&dag_shared_flush(1)){poisoned=true;std::cerr<<"[EO] native experiment log incomplete\n";}
             if (!poisoned && !experimental_dpr && soft_json.empty()) dag_destroy(native);
             else std::cerr << "[EO] quarantined native Session/context retained until process exit; no physical reuse\n";
             native = nullptr;
@@ -109,7 +176,7 @@ public:
             if (hc_experimental_eo_operation_begin(operation))
                 return failure("experimental EO transaction conflicts with CONFIG or device state");
             transaction=std::shared_ptr<void>(this,[](void*){hc_experimental_eo_operation_end();});
-            if (request.target.node_type==NodeType::FPGA &&
+            if (!shared_mode && request.target.node_type==NodeType::FPGA &&
                 initial_configuration_generation!=hc_fpga_configuration_generation())
                 return failure("resident-only EO FPGA binding invalidated by CONFIG; dynamic RP adapter required");
         }
@@ -127,7 +194,53 @@ public:
         const auto checked = [&](int result) { if (result) throw std::runtime_error(dag_error(native)); };
         const auto function = static_cast<EoFunction>(request.target.function_id);
         try {
-            if (request.target.function_id==420) {
+            if(shared_mode&&request.target.node_type==NodeType::FPGA&&payload->contract_version=="csa-typed-dag-v1"){
+                csa_typed_dag graph{};if(csa_typed_dag_build_4batch(&graph))throw std::runtime_error("CSA graph build");
+                const csa_dag_node* selected=nullptr;
+                for(unsigned index=0;index<graph.node_count;++index){const auto& node=graph.nodes[index];
+                    if(node.hardware_function_number==static_cast<unsigned>(request.target.function_id)&&
+                       node.stage==payload->parameters.at("stage")&&payload->begin>=node.begin&&payload->end<=node.end)selected=&node;}
+                if(!selected||selected->type!=CSA_NODE_FFT_BATCH||payload->begin>=payload->end)throw std::runtime_error("CSA dynamic FFT Batch contract");
+                auto node=*selected;node.begin=payload->begin;node.end=payload->end;node.frames=node.end-node.begin;
+                const size_t bytes=node.bytes_per_frame;const bool final=node.stage==CSA_STAGE_S10;
+                std::vector<uint32_t> input(bytes/4),output(bytes/4);uint32_t gain=0;
+                csa_context.routed_stage=static_cast<csa_stage>(0);ExecutionResult result;
+                for(uint32_t frame=node.begin;frame<node.end;++frame){
+                    if(request.deadline_monotonic_us&&std::chrono::duration_cast<std::chrono::microseconds>(
+                       std::chrono::steady_clock::now().time_since_epoch()).count()>=request.deadline_monotonic_us)
+                        throw std::runtime_error("CSA request deadline before next real DMA frame");
+                    size_t local=frame-node.begin;const auto& source=payload->inputs.at(0);const auto& destination=payload->outputs.at(0);
+                    if(!source.storage->read(source.offset+local*bytes,input.data(),bytes))throw std::runtime_error("CSA input Buffer read");
+                    if(final){const auto& gains=payload->inputs.at(1);if(!gains.storage->read(gains.offset+4*local,&gain,4))throw std::runtime_error("CSA gain read");}
+                    csa_backend_buffer inputs[2]={{nullptr,input.data(),bytes,CSA_OWNER_CPU},{nullptr,&gain,4,CSA_OWNER_CPU}};
+                    csa_backend_buffer target{nullptr,output.data(),bytes,CSA_OWNER_CPU};csa_backend_result completion{};
+                    if(csa_fpga_execute_frame(&csa_execution,&node,frame,inputs,final?2:1,&target,&completion))throw std::runtime_error("shared CSA route/DMA/FFT or gain preparation failed");
+                    if(!destination.storage->write(destination.offset+local*bytes,output.data(),bytes))throw std::runtime_error("CSA actual output write");
+                    if(final){const auto& gains=payload->outputs.at(1);if(!gains.storage->write(gains.offset+4*local,&gain,4))throw std::runtime_error("CSA actual gain write");}
+                    ++result.completed_frames;
+                }
+                if(dag_shared_flush(0))throw std::runtime_error("actual FPGA operation log write failed");
+                result.status=ExecutionStatus::SUCCEEDED;return result;
+            }else if(shared_mode&&request.target.function_id==410){
+                auto input=read(0);std::vector<uint8_t> output(901120);
+                checked(dag_shared_soft_image(native,input.data(),input.size(),output.data(),output.size()));write(0,output.data(),output.size());
+            }else if(shared_mode&&request.target.function_id==322){
+                auto input=read(0);checked(dag_job_begin(native,++epoch,0,0));checked(dag_upload_input(native,input.data(),input.size()));
+                job=request.job_id;const uint64_t token[2]{epoch,input.size()};write(0,token,sizeof token);
+            }else if(shared_mode&&request.target.function_id==330){
+                auto input=read(0);uint64_t token[2]{};
+                if(input.size()!=sizeof token)throw std::runtime_error("Hard INPUT token extent");memcpy(token,input.data(),sizeof token);
+                if(job!=request.job_id||token[0]!=epoch||token[1]!=1638400)throw std::runtime_error("Hard INPUT lease identity");
+                checked(dag_run_npu(native));const int8_t* raw[3]{};size_t sizes[3]{};checked(dag_heads(native,raw,sizes));
+                for(unsigned index=0;index<3;++index)write(index,raw[index],sizes[index]);
+            }else if(shared_mode&&request.target.function_id==350){
+                auto input=read(0);uint64_t count=0;
+                if(input.size()!=1008008)throw std::runtime_error("NMS candidate ABI extent");memcpy(&count,input.data(),8);
+                if(!count||count>8192)throw std::runtime_error("RP0 NMS requires 1..8192 candidates; no truncation/no fake empty execution");
+                std::vector<DagDetection> boxes(count);memcpy(boxes.data(),input.data()+8,count*sizeof(DagDetection));
+                const DagDetection* kept=nullptr;size_t remaining=0;checked(dag_shared_hard_nms(native,boxes.data(),boxes.size(),&kept,&remaining));
+                write_detections(*payload,kept,remaining);
+            }else if (request.target.function_id==420) {
                 auto input=read(0);const int8_t* raw[3]{};std::size_t sizes[3]{};
                 checked(dag_soft_npu(native,input.data(),input.size(),raw,sizes));
                 for(unsigned index=0;index<3;++index)write(index,raw[index],sizes[index]);
@@ -228,6 +341,7 @@ public:
             ffttest_session_quarantine();
             return failure("unexpected native EO operation failure; Session quarantined", true);
         }
+        if(shared_mode&&dag_shared_flush(0)){poisoned=true;ffttest_session_quarantine();return failure("native operation log flush failed",true);}
         if (ffttest_session_is_quarantined()) {
             poisoned = true;
             return failure("concurrent device failure observed; outputs quarantined",true);
@@ -252,13 +366,16 @@ public:
         if (!view.storage->write(view.offset, data.data(), data.size())) throw std::runtime_error("EO detections write");
     }
     DagRuntime* native{nullptr};
+    csa_fpga_backend csa_context{};
+    csa_execution_backend csa_execution{};
     std::array<DagTicket, 2> tickets{};
 #endif
-    std::string output, job, soft_json, soft_raw;
+    std::string output, job, soft_json, soft_raw,firmware_root;
     uint64_t epoch{0};
     mutable std::mutex mutex;
     bool ready{false}, closed{false}, poisoned{false}, owns_hardware{false}, finished{true};
     bool experimental_dpr{false};
+    bool shared_mode{false};
     unsigned long long initial_configuration_generation{0};
 };
 
@@ -289,6 +406,46 @@ bool EoSession::supports_soft_model() const {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     return !impl_->soft_json.empty()&&!impl_->soft_raw.empty();
 }
+bool EoSession::configure_shared_device(std::string firmware_root){
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    if(impl_->ready||impl_->closed||impl_->owns_hardware||!impl_->experimental_dpr||firmware_root.empty())return false;
+    impl_->shared_mode=true;impl_->firmware_root=std::move(firmware_root);return true;
+}
+bool EoSession::shared_device()const{std::lock_guard<std::mutex> lock(impl_->mutex);return impl_->shared_mode;}
+FpgaDriverResult EoSession::configure(const ReconfigurationRequest& request,const std::string& basename,
+                                    uint64_t bytes,const std::string& sha256,const std::string& rm){
+    std::lock_guard<std::mutex> lock(impl_->mutex);FpgaDriverResult result;
+    const auto stamp=[](){return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();};
+    result.start_time_us=stamp();result.error_code=static_cast<int>(FpgaErrorCode::DRIVER_CONFIG_FAILED);
+#ifdef HC_HAS_EO_SDK
+    if(!impl_->ready||impl_->closed||impl_->poisoned||!impl_->shared_mode||
+       basename.empty()||basename.size()>=128||basename=="."||basename==".."||
+       basename.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-")!=std::string::npos||
+       sha256.size()!=64||sha256.find_first_not_of("0123456789abcdef")!=std::string::npos||!bytes||request.rp_id<0||request.rp_id>1||
+       request.resource_id!=10+request.rp_id){
+        result.error_message="invalid shared CONFIG/session";
+    }else{
+        int npu_context=0;
+        if(hc_fpga_configuration_claim(impl_->experimental_dpr,&npu_context))result.error_message="shared configuration ownership unavailable";
+        else{
+            struct ConfigurationGuard{~ConfigurationGuard(){hc_fpga_configuration_release();}} configuration_guard;
+            Bit bit{};strcpy(bit.filename,basename.c_str());strcpy(bit.sha,sha256.c_str());bit.bytes=bytes;bit.rp=request.rp_id;
+            const std::string kind=rm=="FFT"?"fft":rm=="NMS"?"nms":rm=="ImageMake"?"imagemake":rm=="Bypass"?"bypass":"invalid";
+            strcpy(bit.kind,kind.c_str());DagDprTiming timing{};
+            result.success=kind!="invalid"&&!dag_shared_configure(&bit,impl_->firmware_root.c_str(),&timing);
+            if(result.success)result.success=!hc_fpga_configuration_completed();
+            result.experimental_npu_dpr=true;result.npu_session_at_config_submit=npu_context!=0;
+            result.npu_call_active_at_config_submit=(npu_context&2)!=0;
+            if(result.success)result.error_code=0;
+            else{result.error_message=last_error();impl_->poisoned=true;result.buffers_quarantined=true;ffttest_session_quarantine();}
+        }
+    }
+#else
+    (void)request;(void)basename;(void)bytes;(void)sha256;(void)rm;
+    result.error_message="real shared FPGA/EO adapter not compiled";
+#endif
+    result.end_time_us=stamp();return result;
+}
 ExecutionResult EoSession::execute(const ExecutionRequest& request) { return impl_->execute(request); }
 bool eo_sdk_available() {
 #ifdef HC_HAS_EO_SDK
@@ -318,11 +475,18 @@ bool register_eo_functions(ExecutionRegistry& registry, const EoMapping& mapping
     }
     if (!eo_sdk_available() || !session) return true;
     for (int function : {300, 310, 320, 321, 340, 350}) {
+        if(mapping.formal_shared_device&&(function==320||function==350))continue;
         if (!registry.add_implementation({function, NodeType::CPU, "dagtest-real-node-api",
-            [session](const ExecutionRequest& request) { return session->execute(request); }})) return false;
+            [session,private_cpu=mapping.formal_shared_device](const ExecutionRequest& request) {
+#ifdef HC_HAS_EO_SDK
+                if(private_cpu)return execute_private_cpu(request);
+#endif
+                return session->execute(request);
+            },mapping.formal_shared_device})) return false;
         for (unsigned index = 0; index < 2; ++index)
             if (!registry.add_capability({mapping.cpu_resources[index], ResourceKind::CPU,
-                    mapping.cpu_cores[index], -1, function, -1, "eo.shared-session-dma-cdma-npu", {}})) return false;
+                    mapping.cpu_cores[index], -1, function, -1, mapping.formal_shared_device?
+                        "cpu:"+std::to_string(mapping.cpu_cores[index]):"eo.shared-session-dma-cdma-npu", {}})) return false;
     }
     for (const auto& entry : eo_resident_compatibility(mapping)) {
         if (!registry.add_implementation({entry.function_id, NodeType::FPGA, "dagtest-resident-rp", {}}) ||
@@ -338,7 +502,8 @@ bool register_eo_functions(ExecutionRegistry& registry, const EoMapping& mapping
 }
 
 std::vector<RpCompatibilityEntry> eo_resident_compatibility(const EoMapping& mapping) {
-    return {{mapping.image_resource, 1, 310, 1}, {mapping.nms_resource, 0, 350, 1}};
+    return {{mapping.image_resource, 1, 310, mapping.formal_shared_device?201:1},
+            {mapping.nms_resource, 0, 350, mapping.formal_shared_device?101:1}};
 }
 
 TaskTemplate build_eo_task(const EoMapping& mapping) {
@@ -467,6 +632,25 @@ std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>> bind_eo_
     return payloads;
 }
 
+std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>>
+bind_eo_private_payloads(unsigned image,const std::string& output){
+#ifdef HC_HAS_EO_SDK
+    auto context=std::make_shared<EoCpuContext>();char error[512]{};const DagConfig config{output.c_str(),0,0};
+    context->runtime=dag_create(&config,error,sizeof error);
+    if(!context->runtime)throw std::runtime_error(error);
+    if(dag_job_begin(context->runtime,1,0,0))throw std::runtime_error(dag_error(context->runtime));
+    auto payloads=bind_eo_formal_payloads(image);
+    for(auto& entry:payloads){auto payload=std::make_shared<InvocationPayload>(*std::dynamic_pointer_cast<const InvocationPayload>(entry.second));
+        payload->application_context=context;
+        payload->trace_tags["cpu_preemption"]="ROW_SAFEPOINTS_OPAQUE_OPENCV_CALLS_NOT_WCET_CERTIFIED";
+        entry.second=payload;
+    }
+    return payloads;
+#else
+    (void)image;(void)output;throw std::runtime_error("real private EO CPU nodes require localized OpenCV/EO build");
+#endif
+}
+
 namespace {
 constexpr const char* soft_contract = "soft-eo-graph-v1";
 constexpr const char* soft_detections = "soft-eo.b1.detections.abi1";
@@ -486,13 +670,16 @@ ExecutionResult soft_cpu_execute(const ExecutionRequest& request) {
     };
     if (request.target.function_id==400) {
 #ifdef HC_HAS_EO_SDK
+        CpuWorker::checkpoint();
         auto encoded=read(0);
         if (encoded.empty() || encoded.size()>8388608) return failure("soft JPEG extent outside frozen input contract");
         const auto pixels=cv::imdecode(encoded,cv::IMREAD_COLOR|cv::IMREAD_IGNORE_ORIENTATION);
+        CpuWorker::checkpoint();
         if (pixels.cols!=1920 || pixels.rows!=1080 || pixels.type()!=CV_8UC3)
             return failure("soft EO requires a decoded 1920x1080 BGR image");
         std::vector<uint8_t> wide(1802240);
         for(unsigned row=0;row<352;++row) for(unsigned column=0;column<640;++column) {
+            if(column==0)CpuWorker::checkpoint();
             const auto* source=pixels.data+(12+3*row)*pixels.step+9*column;
             auto* target=wide.data()+8*(640*row+column);
             target[0]=source[0];target[1]=0;target[2]=source[1];target[3]=0;
@@ -617,7 +804,8 @@ bool register_soft_eo_cpu_functions(ExecutionRegistry& registry,const EoMapping&
     implementations.push_back(400);
 #endif
     for (int function:implementations) {
-        if (!registry.add_implementation({function,NodeType::CPU,"frozen-soft-eo-cpu",soft_cpu_execute,function==410||function==450})) return false;
+        if (!registry.add_implementation({function,NodeType::CPU,"frozen-soft-eo-cpu",soft_cpu_execute,
+            mapping.formal_shared_device||function==410||function==450})) return false;
         for (unsigned slot=0;slot<2;++slot)
             if (!registry.add_capability({mapping.cpu_resources[slot],ResourceKind::CPU,mapping.cpu_cores[slot],
                 -1,function,-1,"cpu:"+std::to_string(mapping.cpu_cores[slot]),{}})) return false;
@@ -628,6 +816,8 @@ bool register_soft_eo_cpu_functions(ExecutionRegistry& registry,const EoMapping&
 bool register_soft_eo_npu_function(ExecutionRegistry& registry,const EoMapping& mapping,
                                   std::shared_ptr<EoSession> session) {
     if(!eo_sdk_available() || !session || !session->supports_soft_model())return false;
+    if(mapping.formal_shared_device&&(!registry.add_implementation({410,NodeType::FPGA,"rptest-real-352-Writer",{}})||
+       !registry.add_capability({mapping.image_resource,ResourceKind::DFX_RP,-1,1,410,201,"eo.shared-session-dma-cdma-npu",{}})))return false;
     return registry.add_implementation({420,NodeType::NPU,"icraft-3.6.2-dual-resident-soft352",{}}) &&
         registry.add_capability({mapping.npu_resource,ResourceKind::STATIC_NPU,-1,-1,420,-1,
                                 "eo.shared-session-dma-cdma-npu",{}});

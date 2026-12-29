@@ -1,0 +1,122 @@
+import argparse
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+from local_assets import digest, local_path, records_for, verify
+
+
+def hardware_records(manifest):
+    if manifest.get("schema") != "formal-pilot-firmware-inventory-v1" or not manifest.get("selection_confirmed"):
+        raise ValueError("an explicitly selected matching-shell firmware manifest is required")
+    directory = manifest["firmware_directory"]
+    files = []
+    seen = set()
+    capabilities = set()
+    for entry in manifest["firmware"]:
+        partition, resource, rm = entry["rp_id"], entry["resource_id"], entry["rm"]
+        expected = {(0, "FFT"): 100, (0, "NMS"): 101, (0, "Bypass"): 109,
+                    (1, "ImageMake"): 201, (1, "Bypass"): 209, (1, "M2"): 200}
+        if partition not in (0, 1) or resource != 10 + partition or expected.get((partition, rm)) != entry["configuration_id"]:
+            raise ValueError("invalid logical resource/RP/RM/configuration binding")
+        if (partition, rm) in capabilities:
+            raise ValueError("duplicate RP/RM")
+        capabilities.add((partition, rm))
+        name = entry["basename"]
+        if not name or Path(name).name != name or name in (".", "..") or any(
+                character not in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-" for character in name):
+            raise ValueError("invalid registered firmware basename")
+        if name in seen:
+            raise ValueError("duplicate firmware basename")
+        seen.add(name)
+        files.append(dict(path=str(Path(directory) / name), bytes=entry["bytes"], sha256=entry["sha256"]))
+    if not {(0, "FFT"), (0, "NMS"), (0, "Bypass"), (1, "ImageMake"), (1, "Bypass")}.issubset(capabilities):
+        raise ValueError("all five matching RMs including both initial Bypass are required")
+    return files
+
+
+def inspect_records(root, records):
+    present, missing = [], []
+    for entry in records:
+        path = local_path(root, entry["path"])
+        if path.is_file() and path.stat().st_size == entry["bytes"] and digest(path) == entry["sha256"]:
+            present.append(entry)
+        else:
+            missing.append(entry)
+    return present, missing
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Prepare an owner-managed real single-Job package; never accesses board hardware")
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument("--build", type=Path, default=Path("build/stage8-board-recovered"))
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--hardware-manifest", type=Path, required=True)
+    parser.add_argument("--allow-incomplete", action="store_true", help="make an explicitly INCOMPLETE inspection package if hardware files are absent")
+    args = parser.parse_args()
+    root = args.root.resolve()
+    build = (root / args.build).resolve()
+    output = (root / args.output).resolve()
+    try:
+        output.relative_to(root / "build")
+        if output.exists():
+            raise ValueError("output must be a new directory under build/")
+        manifest_path = (root / args.hardware_manifest).resolve()
+        manifest_name = str(manifest_path.relative_to(root))
+        hardware = json.loads(manifest_path.read_text())
+        present, missing = inspect_records(root, hardware_records(hardware))
+        if missing and not args.allow_incomplete:
+            print(json.dumps(dict(status="MISSING_MATCHING_HARDWARE_ASSETS", files=missing), indent=2))
+            return 2
+        catalog = json.loads((root / "config/assets/local_assets.json").read_text())
+        configuration = json.loads((root / "config/runtime/formal_single_job.json").read_text())
+        records = records_for(catalog, configuration["asset_groups"])
+        verify(root, records)
+        executable = build / "formal_joint_board_test"
+        with executable.open("rb") as stream:
+            header = stream.read(20)
+        if len(header) != 20 or header[:4] != b"\x7fELF" or header[4] != 2 or int.from_bytes(header[18:20], "little") != 183:
+            raise ValueError("real AArch64 executable required, not the host validation binary")
+        cache = (build / "CMakeCache.txt").read_text()
+        if "HC_BUILD_EO_DEVICE:BOOL=ON" not in cache:
+            raise ValueError("build must enable the real localized EO/SDK adapter")
+        symbols = subprocess.check_output(["aarch64-linux-gnu-nm", "-C", str(executable)], text=True)
+        for required in ("run_formal_experiment(", "dag_shared_configure", "dag_shared_soft_image", "dag_soft_npu"):
+            if required not in symbols:
+                raise ValueError("real execution symbol missing: " + required)
+        subprocess.run(["cmake", "--install", str(build), "--prefix", str(output)], check=True)
+        for entry in records + present:
+            target = local_path(output, entry["path"])
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(local_path(root, entry["path"]), target)
+        target = local_path(output, manifest_name)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(manifest_path, target)
+        verify(output, records + present)
+        status = dict(schema="formal-joint-package-v1", deployment_assets_complete=not missing,
+                      status="DEPLOYMENT_ASSETS_COMPLETE_BOARD_NOT_TESTED" if not missing else "INCOMPLETE_NOT_RUNNABLE_MISSING_MATCHING_HARDWARE",
+                      hardware_manifest=manifest_name, hardware_profile=hardware.get("hardware_profile"),
+                      missing_hardware_assets=missing, runtime_asset_files=len(records),
+                      runtime_asset_bytes=sum(entry["bytes"] for entry in records),
+                      executable_sha256=digest(output / "bin/formal_joint_board_test"),
+                      source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(root), text=True).strip(),
+                      source_tree_dirty=bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=str(root), text=True)),
+                      board_run_performed=False, hardware_safety_certified=False, initial_bypass_loaded=False)
+        (output / "PACKAGE_STATUS.json").write_text(json.dumps(status, indent=2) + "\n")
+        with (output / "SHA256SUMS").open("w") as checksums:
+            for path in sorted(output.rglob("*")):
+                if path == output / "SHA256SUMS" or not path.is_file():
+                    continue
+                path.resolve().relative_to(output)
+                checksums.write(digest(path) + "  " + str(path.relative_to(output)) + "\n")
+        print(json.dumps(status, indent=2))
+        return 0 if not missing else 2
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+        print("PACKAGE_FAILED: " + str(error), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

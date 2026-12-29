@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+extern void hc_cpu_checkpoint(void) __attribute__((weak));
 uint32_t b1_le32(const unsigned char *p){
     return (uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;
 }
@@ -20,8 +21,11 @@ int b1_nms_oracle(const B1Box *b,size_t n,unsigned t,int all,uint32_t *m){
     if(!m||boxes_ok(b,n,t,all))return -1;
     memset(m,0,4*((n+31)/32));
     for(size_t i=0;i<n;i++){
+        if(hc_cpu_checkpoint)hc_cpu_checkpoint();
         int keep=1;
-        for(size_t j=0;j<i;j++)if((m[j/32]&(1u<<(j%32)))&&(all||b[j].cls==b[i].cls)){
+        for(size_t j=0;j<i;j++){
+        if(j%256==0&&hc_cpu_checkpoint)hc_cpu_checkpoint();
+        if((m[j/32]&(1u<<(j%32)))&&(all||b[j].cls==b[i].cls)){
             unsigned x0=b[j].x0>b[i].x0?b[j].x0:b[i].x0,y0=b[j].y0>b[i].y0?b[j].y0:b[i].y0;
             unsigned x1=b[j].x1<b[i].x1?b[j].x1:b[i].x1,y1=b[j].y1<b[i].y1?b[j].y1:b[i].y1;
             uint64_t inter=(x1>x0&&y1>y0)?(uint64_t)(x1-x0)*(y1-y0):0;
@@ -30,6 +34,7 @@ int b1_nms_oracle(const B1Box *b,size_t n,unsigned t,int all,uint32_t *m){
                 keep=0;
                 break;
             }
+        }
         }
         if(keep)m[i/32]|=1u<<(i%32);
     }
@@ -131,6 +136,7 @@ int b1_decode(const int8_t *const p[3],B1Detection *d,size_t capacity,size_t *co
     for(unsigned l=0;l<3;l++){
         if(!p[l])return errorf("decode missing raw head");
         for(unsigned y=0;y<h[l];y++)for(unsigned x=0;x<w[l];x++)for(unsigned a=0;a<3;a++,index++){
+            if(x==0&&a==0&&hc_cpu_checkpoint)hc_cpu_checkpoint();
             unsigned c=a*128;
             float v[5];
             for(unsigned k=0;k<5;k++)v[k]=sigmoid(headval(p[l],h[l],w[l],y,x,c+k)*norm[l]);
@@ -157,5 +163,6 @@ int b1_decode(const int8_t *const p[3],B1Detection *d,size_t capacity,size_t *co
         }
     }
     qsort(d,*count,sizeof *d,order);
+    if(hc_cpu_checkpoint)hc_cpu_checkpoint();
     return 0;
 }

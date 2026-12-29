@@ -1,8 +1,14 @@
 # HC DAG Runtime CPU/FPGA Middleware
 
+最新四任务真实单Job入口与完整构建/部署/检查/运行命令见
+`docs/formal_joint_single_job.md`。已将真实共享设备provider和payload_factory注入原
+`run_formal_experiment`；`--run` 不再无条件拒绝，而按实际部署条件准入。
+当前以用户确认的TRY9 FFT+ImageMake为初始状态，不校验或部署BOOT；仍预检查五个位流，不混用TRY13资产。
+尚未执行真实板端联合实验，下面stage11及更早的“入口未接线”描述仅为历史里程碑。
+
 显式授权的 NPU/DPR 实验通路见 `docs/experimental_npu_dpr.md`：默认保守，双重授权后
 允许 Session 驻留/forward API 窗口中的合法 CONFIG，保留 Rec、DMA/Buffer 和失败隔离。
-这不是重叠/数值安全认证；真实组合 provider 与51节点联合入口仍未接完。
+这不是重叠/数值安全认证；当前组合provider与联合入口状态见上述单Job文档。
 
 最新映射与双模型移植增量见 `docs/stage11_v2_dual_model.md`：默认完整加载冻结 v2
 QHA/91834（`72ee495fa78ee209`），包括新 RTA 和路径预算；已移植共享 Device 的
@@ -13,7 +19,7 @@ QHA/91834（`72ee495fa78ee209`），包括新 RTA 和路径预算；已移植共
 用户提供的 RPTest 双模型 A→B→A 板测证据已按 SHA 归档：**双驻留串行切换通过，但本运行时
 组合驱动接线和51节点真实联合板测仍未完成**。Session/DPR安全性仍由用户验证，显式实验授权
 并未被移除。`formal_joint_board_test` 默认只读，
-当前 `--run` 明确返回2，不启动设备，不能用主机协议测试替代真实计算验收。
+当时 `--run` 明确返回2；当前已改为部署预检查通过后真实启动，仍不能用主机协议测试替代实机验收。
 
 第九阶段见`docs/stage9_frozen_runtime.md`：正式双Soft交接包已本地化并增加四任务加载，
 补齐安全点CPU服务反馈、不可变预测/实际时间记录、Job/路径退休及有界异步Trace归档。

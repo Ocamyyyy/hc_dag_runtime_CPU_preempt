@@ -38,7 +38,12 @@ struct BufferView {
     BufferAccess access{BufferAccess::READ};
 };
 
+struct ApplicationExecutionContext {
+    virtual ~ApplicationExecutionContext() = default;
+};
+
 struct InvocationPayload final : ExecutionPayload {
+    std::shared_ptr<ApplicationExecutionContext> application_context;
     std::string contract_version;
     std::map<std::string, int64_t> parameters;
     uint64_t begin{0};
