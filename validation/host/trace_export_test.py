@@ -1,0 +1,66 @@
+import csv
+import json
+import runpy
+import sys
+import tempfile
+from pathlib import Path
+
+
+def main():
+    export = runpy.run_path(str(Path(sys.argv[1]) / "tools/export_runtime_trace.py"))["export_trace"]
+    with tempfile.TemporaryDirectory(prefix="hc-trace-export-") as scratch:
+        root = Path(scratch)
+        source = root / "events.jsonl"
+        rows = []
+
+        def event(name, time, **fields):
+            row = dict(schema="runtime-event-v2", event=name, time_us=time, task_id="hard", job_id="hard:1",
+                       node_id="cpu", request_id=1, resource_id=0, tags={}, start_us=None, end_us=None)
+            row.update(fields)
+            rows.append(row)
+
+        event("NODE_START", 20)
+        event("PREEMPT", 30)
+        event("RESUME", 40)
+        event("NODE_COMPLETE", 50, start_us=20, end_us=50, conservative_execution_us=40,
+              actual_occupancy_us=30, processor_service_us=20, actual_cpu_core=0, error_code=0,
+              tags=dict(device_type="CPU", initial_planned_start_us="10", initial_planned_end_us="80",
+                        initial_schedule_revision="1", submitted_planned_start_us="15",
+                        submitted_planned_end_us="70", submitted_schedule_revision="2"))
+        event("CONFIG_COMPLETE", 80, node_id="fft", request_id=2, resource_id=10, start_us=60, end_us=80)
+        event("JOB_COMPLETE", 90, node_id="", start_us=0, end_us=90,
+              tags=dict(deadline_us="100", completed_nodes="2", total_nodes="2", unsettled_nodes="0", deadline_miss="false"))
+        rows.append(dict(schema="chapter4-scheduling-trace-v1", event="PATH_RETIRED", logical_tick=1, tick_ns=1000000,
+                         remaining_path_slack_ticks=5, certified_saving_ticks=0))
+        source.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        status = Path(str(source) + ".status.json")
+        status.write_text(json.dumps(dict(complete=True, written=len(rows), lost=0, failed=False)))
+        destination = root / "output"
+        export(source, destination)
+        with (destination / "nodes.csv").open() as stream:
+            node = next(csv.DictReader(stream))
+            assert node["actual_execution_us"] == "20" and node["actual_occupancy_us"] == "30"
+            assert node["start_error_us"] == "5" and node["end_error_us"] == "-20"
+            assert node["potential_execution_saving_us"] == "20" and node["certified_saving_us"] == "0"
+        with (destination / "resources.csv").open() as stream:
+            intervals = list(csv.DictReader(stream))
+            assert len(intervals) == 4
+            assert [(row["start_us"], row["end_us"]) for row in intervals[:2]] == [("20", "30"), ("40", "50")]
+            assert [row["resource_id"] for row in intervals[2:]] == ["10", "99"]
+        with (destination / "jobs.csv").open() as stream:
+            job = next(csv.DictReader(stream))
+            assert job["response_us"] == "90" and job["deadline_margin_us"] == "10"
+        assert json.loads((destination / "summary.json").read_text())["complete"]
+        status.write_text(json.dumps(dict(complete=False, written=len(rows), lost=1, failed=False)))
+        try:
+            export(source, root / "invalid")
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("incomplete trace must be rejected")
+        assert not (root / "invalid").exists()
+    print("TRACE_EXPORT_PASS CPU slices, prediction deltas, CONFIG/Rec separation, Job metrics, lost-trace rejection; fixture only")
+
+
+if __name__ == "__main__":
+    main()

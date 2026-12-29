@@ -7,6 +7,7 @@
 #include <mutex>
 #include <optional>
 #include <stdexcept>
+#include <sstream>
 
 namespace {
 void check(bool value,const char* message) { if (!value) throw std::runtime_error(message); }
@@ -134,7 +135,17 @@ void batch_case(bool fail_middle) {
         check(aborted==1 && !scheduler->soft_enabled(),"device failure suspends Soft and aborts remaining members");
         check(!scheduler->future_reservations().empty(),"failed batch does not refund future reservations");
     } else {
-        check(scheduler->remaining({0,200,0})<450,"future reservation inherited at actual Hard release");
+        std::ostringstream ledger;
+        scheduler->write_trace(ledger);
+        std::istringstream rows(ledger.str()); std::string row; bool inherited=false,retired=false;
+        while (std::getline(rows,row)) {
+            if (row.find("\"release_tick\":200")==std::string::npos) continue;
+            if (row.find("\"event\":\"PATH_MATERIALIZE\"")!=std::string::npos &&
+                row.find("future reservation inherited")!=std::string::npos) inherited=true;
+            if (row.find("\"event\":\"PATH_RETIRED\"")!=std::string::npos) retired=true;
+        }
+        check(inherited && retired && scheduler->schedule().empty(),
+              "future reservation inherited, archived, and released only after matching Hard completion");
     }
 }
 

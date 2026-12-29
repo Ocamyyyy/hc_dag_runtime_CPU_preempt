@@ -56,7 +56,8 @@ enum class JobState {
     ACTIVE,
     COMPLETED,
     FAILED,
-    DEADLINE_MISSED
+    DEADLINE_MISSED,
+    DROPPED
 };
 
 // ============================================================
@@ -129,12 +130,17 @@ struct TaskTemplate {
     const NodeTemplate* find_node(const std::string& node_id) const;
     int64_t offset_us{0};
     unsigned max_active_jobs{0};
+    bool drop_incoming_when_full{false};
 };
 
 // ============================================================
 // Trace 数据结构（节点级时间戳记录）
 // ============================================================
 struct NodeTrace {
+    int64_t initial_planned_start_us{-1}, initial_planned_end_us{-1};
+    int64_t submitted_planned_start_us{-1}, submitted_planned_end_us{-1};
+    int64_t planned_configuration_us{0}, actual_configuration_us{0};
+    uint64_t initial_schedule_revision{0}, submitted_schedule_revision{0};
     std::string backend_name;
     int64_t processor_service_us{-1};
     int driver_cpu_core{-1};

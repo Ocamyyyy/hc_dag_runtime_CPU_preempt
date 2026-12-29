@@ -59,10 +59,22 @@ int64_t CpuWorker::processor_service_us() {
     return now/1000;
 }
 
+void CpuWorker::set_service_observer(std::function<void(int64_t)> observer) {
+    if (current_worker && current_worker->current_ && current_worker->current_->fiber)
+        current_worker->current_->service_observer = std::move(observer);
+}
+
 void CpuWorker::checkpoint() {
     auto* worker = current_worker;
-    if (!worker || !worker->current_ || !worker->current_->fiber || worker->current_->fiber->error ||
-        worker->next_priority_.load() >= worker->current_->priority) return;
+    if (!worker || !worker->current_ || !worker->current_->fiber || worker->current_->fiber->error) return;
+    if (worker->current_->service_observer) {
+        const auto service = processor_service_us();
+        if (service >= worker->current_->next_service_report_us) {
+            worker->current_->next_service_report_us = service+1000;
+            worker->current_->service_observer(service);
+        }
+    }
+    if (worker->next_priority_.load() >= worker->current_->priority) return;
     {
         std::lock_guard<std::mutex> lock(worker->mutex_);
         if (worker->queue_.empty() || worker->queue_.top()->priority >= worker->current_->priority) return;

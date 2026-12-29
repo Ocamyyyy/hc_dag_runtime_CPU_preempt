@@ -77,7 +77,7 @@ add_library(file_integrity STATIC vendor/ffttest/src/sha256.c)
 target_include_directories(file_integrity PRIVATE vendor/ffttest/include)
 
 add_library(task_model_layer
-    src/model/task_model.cpp src/model/scheduling_contract.cpp
+    src/model/task_model.cpp src/model/scheduling_contract.cpp src/model/frozen_deployment.cpp
 )
 target_include_directories(task_model_layer PUBLIC include)
 target_include_directories(task_model_layer SYSTEM PRIVATE vendor/dagtest/deps/include)
@@ -128,6 +128,7 @@ add_library(runtime_layer
     src/runtime/formal_runtime.cpp
     src/runtime/dispatcher.cpp
     src/runtime/runtime_trace.cpp
+    src/runtime/trace_archive.cpp
 )
 target_include_directories(runtime_layer PUBLIC include)
 target_include_directories(runtime_layer SYSTEM PRIVATE vendor/dagtest/deps/include)
@@ -139,6 +140,7 @@ target_include_directories(chapter4_runtime_inspect SYSTEM PRIVATE vendor/dagtes
 target_link_libraries(chapter4_runtime_inspect PRIVATE scheduling_layer)
 install(TARGETS chapter4_runtime_inspect RUNTIME DESTINATION bin)
 install(DIRECTORY config/scheduling config/runtime DESTINATION config)
+install(DIRECTORY references/chapter4/ DESTINATION references/chapter4)
 
 add_library(csa_cpu_operators
     vendor/csa/src/csa_typed_dag.c
@@ -249,4 +251,15 @@ if(HC_BUILD_HOST_TESTS)
     add_executable(formal_device_runtime_test validation/host/formal_device_runtime_test.cpp)
     target_link_libraries(formal_device_runtime_test PRIVATE runtime_layer)
     add_test(NAME formal_device_runtime COMMAND formal_device_runtime_test)
+    add_executable(frozen_deployment_test validation/host/frozen_deployment_test.cpp)
+    target_include_directories(frozen_deployment_test SYSTEM PRIVATE vendor/dagtest/deps/include)
+    target_link_libraries(frozen_deployment_test PRIVATE scheduling_layer)
+    add_test(NAME frozen_deployment COMMAND frozen_deployment_test ${CMAKE_CURRENT_SOURCE_DIR})
+    add_executable(trace_archive_test validation/host/trace_archive_test.cpp)
+    target_include_directories(trace_archive_test SYSTEM PRIVATE vendor/dagtest/deps/include)
+    target_link_libraries(trace_archive_test PRIVATE runtime_layer)
+    add_test(NAME trace_archive COMMAND trace_archive_test)
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+    add_test(NAME trace_export COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/trace_export_test.py ${CMAKE_CURRENT_SOURCE_DIR})
 endif()

@@ -1,0 +1,5 @@
+﻿run,method,seed,task_id,task,criticality,period_ms,offset_ms,completed,requests,response_mean_ms,response_max_ms,min_observed_margin_ms
+QHA_s91832,QHA,91832,0,hard_eo,hard,15001,0,60,,6941.666666666667,11944,3056
+QHA_s91832,QHA,91832,1,hard_sar,hard,90001,0,10,,54428.5,54451,35549
+QHA_s91832,QHA,91832,2,soft_eo_1,soft,15000,7300,60,60,3378.9166666666665,3551,
+QHA_s91832,QHA,91832,3,soft_eo_2,soft,15000,14800,59,60,3376,3376,

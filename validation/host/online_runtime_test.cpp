@@ -7,6 +7,9 @@
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
+#include <filesystem>
+#include <fstream>
+#include <unistd.h>
 
 namespace {
 void check(bool value,const char* message) { if (!value) throw std::runtime_error(message); }
@@ -18,8 +21,10 @@ std::shared_ptr<InvocationPayload> output_payload() {
 }
 }
 
-int main() {
+int main(int argc,char** argv) {
     try {
+        if (argc!=1 && (argc!=3 || std::string(argv[1])!="--trace-output"))
+            throw std::invalid_argument("usage: online_runtime_test [--trace-output NEW_JSONL_FILE]; host CPU regression only");
         const auto graph = build_eo_formal_task(EoMapping{});
         const auto bindings = bind_eo_formal_payloads(0);
         check(graph.nodes.size()==8 && graph.edges.size()==8 && bindings.size()==8,"formal Hard EO 8/8 binding");
@@ -33,12 +38,13 @@ int main() {
             uint64_t value = 1;
             const bool low = request.job_id.find("soft") == 0;
             const auto deadline = clock_us()+2000000;
+            const auto service_start = CpuWorker::processor_service_us();
             if (low) low_started = true;
             do {
                 for (unsigned index=0;index<20000;++index) value = value*1664525+1013904223;
                 CpuWorker::checkpoint();
                 if (clock_us() > deadline) throw std::runtime_error("actual preemption failed: high-priority calculation never ran");
-            } while (low && !high_finished);
+            } while (low ? !high_finished : CpuWorker::processor_service_us()-service_start<5000);
             if (!low) high_finished = true;
             const auto payload = std::dynamic_pointer_cast<const InvocationPayload>(request.payload);
             check(payload->outputs[0].storage->write(0,&value,8),"actual output");
@@ -57,6 +63,10 @@ int main() {
             contract.tasks[identity]=task;
         }
         RuntimeManager manager(cores[2]);
+        const auto archive_path=argc==3 ? std::filesystem::path(argv[2]) :
+            std::filesystem::temp_directory_path()/("hc-online-trace-"+std::to_string(getpid())+".jsonl");
+        auto archive=std::make_shared<TraceArchive>(archive_path.string());
+        manager.set_trace_archive(archive);
         auto dispatcher=std::make_shared<Dispatcher>(&manager);
         auto backend=std::make_shared<CpuBackend>(std::make_shared<CpuWorker>(cores[0]),registry,true);
         check(backend->initialize() && backend->supports_preemption(900),"preemptible backend");
@@ -85,6 +95,7 @@ int main() {
         while((!manager.get_job_outcome(*low_job)||!manager.get_job_outcome("hard_job1")) && clock_us()<limit)
             std::this_thread::yield();
         release.stop();manager.stop();
+        check(archive->stats().complete(),"runtime and formal ledger asynchronously archived and drained");
         const auto soft=manager.get_job_outcome(*low_job),hard=manager.get_job_outcome("hard_job1");
         if (!soft || !hard || soft->state!=JobState::COMPLETED || hard->state!=JobState::COMPLETED) {
             manager.write_trace(std::cerr);
@@ -92,20 +103,41 @@ int main() {
         }
         check(soft && hard && soft->state==JobState::COMPLETED && hard->state==JobState::COMPLETED,"real event-driven jobs completed");
         check(!rejected_callback,"rejected request callback forbidden");
-        bool preempt=false,resume=false;
+        bool preempt=false,resume=false,service_feedback=false;
         for(const auto& event:manager.trace_snapshot()) {
             if(event.event=="PREEMPT" && event.job_id==*low_job)preempt=true;
             if(event.event=="RESUME" && event.job_id==*low_job)resume=true;
+            if(event.event=="CPU_SERVICE" && event.job_id=="hard_job1" && event.processor_service_us>=1000)service_feedback=true;
+            if(event.event=="NODE_COMPLETE") {
+                const auto elapsed=event.finish_monotonic_us-manager.release_epoch_us();
+                check(std::stoll(event.tags.at("logical_feedback_tick"))>=(elapsed+999)/1000,
+                      "completion cannot free a logical resource before ceil(actual end/tick)");
+            }
         }
         check(preempt&&resume,"actual context switch Trace");
+        check(service_feedback,"ongoing safe-point CPU service feedback, not only START/PREEMPT/RESUME");
         const auto& low_trace=soft->node_traces.at("compute");
         const auto& high_trace=hard->node_traces.at("compute");
+        check(high_trace.initial_planned_start_us>=0 && high_trace.initial_planned_end_us>high_trace.initial_planned_start_us &&
+              high_trace.submitted_planned_start_us>=0 && high_trace.submitted_schedule_revision>=high_trace.initial_schedule_revision,
+              "immutable initial and final-submit predictions recorded before completion");
         check(low_trace.t_pre_start_us<=high_trace.t_pre_start_us && high_trace.t_finish_us<=low_trace.t_finish_us,"Hard ran inside suspended Soft wall envelope");
         check(low_trace.processor_service_us>=0,"actual per-context processor service");
         std::ostringstream ledger;manager.write_formal_trace(ledger);
         check(!ledger.str().empty(),"formal ledger exported");
         std::ostringstream events;manager.write_trace(events);
         check(events.str().find("\"formal_scheduler_dispatch\":true")!=std::string::npos,"actual scheduler mode reported in Trace");
+        std::ifstream archived_file(archive_path);
+        std::string row;bool archived_debit=false,archived_prediction=false;
+        while(std::getline(archived_file,row)) {
+            if(row.find("chapter4-scheduling-trace-v1")!=std::string::npos)archived_debit=true;
+            if(row.find("SUBMISSION_PREDICTION")!=std::string::npos)archived_prediction=true;
+        }
+        check(archived_debit&&archived_prediction,"one archive includes formal ledger and immutable prediction events");
+        if (argc==1) {
+            std::filesystem::remove(archive_path);
+            std::filesystem::remove(archive_path.string()+".status.json");
+        } else std::cout<<"HOST_CPU_TRACE="<<archive_path.string()<<" hardware_fpga_npu=not_executed\n";
         std::cout<<"ONLINE_RUNTIME_PASS real arithmetic; PREEMPT/RESUME on one CpuWorker; periodic Hard + external Soft; no FPGA/NPU hardware\n";
         return 0;
     } catch(const std::exception& error) { std::cerr<<error.what()<<'\n';return 1; }

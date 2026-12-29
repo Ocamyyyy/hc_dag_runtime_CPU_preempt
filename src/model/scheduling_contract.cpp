@@ -113,7 +113,8 @@ void Task::analyze() {
     for (const auto& entry : nodes) if (entry.second.predecessors.empty()) visit(entry.first);
 }
 
-Contract Contract::load(const std::string& path, const std::string& expected_sha256) {
+Contract Contract::load(const std::string& path, const std::string& expected_sha256,
+                        const std::map<int,std::string>& instance_names) {
     if (!digest(expected_sha256)) throw std::invalid_argument("explicit file SHA256 required");
     const int descriptor = open(path.c_str(), O_RDONLY | O_CLOEXEC);
     if (descriptor < 0) throw std::runtime_error("cannot open runtime handoff");
@@ -159,7 +160,8 @@ Contract Contract::load(const std::string& path, const std::string& expected_sha
         task.offset = integer(source.at(hard ? "O" : "offset_ticks"));
         if (hard) task.deadline = integer(source.at("D"));
         for (const auto& prototype : root.at("task_contracts")) {
-            if (prototype.at("priority") == task.priority) {
+            if (instance_names.empty() ? prototype.at("priority") == task.priority :
+                prototype.at("name") == instance_names.at(task.id)) {
                 task.name = prototype.at("name").get<std::string>();
                 if (integer(prototype.at("period_ticks")) != task.period ||
                     integer(prototype.at("offset_ticks")) != task.offset)
@@ -211,7 +213,9 @@ Contract Contract::load(const std::string& path, const std::string& expected_sha
         }
         task.analyze();
         for (const auto& prototype : root.at("task_contracts")) if (prototype.at("name") == task.name) {
-            const auto graph_path = std::filesystem::path(path).parent_path() / "contracts" / task.name / "graph.json";
+            const auto graph_path = std::filesystem::path(path).parent_path() /
+                (instance_names.empty() ? std::filesystem::path("contracts")/task.name/"graph.json" :
+                 std::filesystem::path(prototype.at("graph_contract").at("path").get<std::string>()));
             const int graph_file = open(graph_path.c_str(),O_RDONLY|O_CLOEXEC);
             if (graph_file < 0) throw std::invalid_argument("missing localized graph contract");
             char graph_sha[65]{};

@@ -10,6 +10,7 @@ void RuntimeManager::set_formal_scheduler(std::shared_ptr<chapter4::FormalSchedu
     formal_ = std::move(scheduler);
     formal_weights_ = weights;
     scheduler_.reset();
+    if (trace_archive_) set_trace_archive(trace_archive_);
 }
 
 void RuntimeManager::write_formal_trace(std::ostream& output) const {
@@ -62,6 +63,7 @@ bool RuntimeManager::formal_release(JobInstance& job) {
             chapter4::JobSnapshot snapshot;
             snapshot.task = task->id; snapshot.id = sequence; snapshot.release = release;
             formal_jobs_[{task->id,sequence}] = snapshot;
+            usage_.peak_hard_predictions = std::max(usage_.peak_hard_predictions,formal_jobs_.size());
             formal_->materialize(task->id,release);
         }
         for (auto& entry : job.node_instances) {
@@ -95,12 +97,45 @@ void RuntimeManager::formal_plan() {
         fixed.push_back({entry.first,std::max(now+1,entry.second.end),0,{}});
     formal_jobs_ = chapter4::predict_hard(formal_->contract(),formal_jobs_,now,fixed);
     formal_->update(formal_jobs_,now);
+    const auto scale = formal_->contract().tick_ns/1000;
+    for (const auto& job : formal_jobs_) for (const auto& prediction : job.second.predictions) {
+        const auto owner = formal_owners_.find({job.second.task,job.second.id,prediction.first});
+        if (owner == formal_owners_.end()) continue;
+        auto& trace = active_jobs_.at(owner->second.first)->node_instances.at(owner->second.second).trace;
+        if (trace.initial_planned_start_us >= 0) continue;
+        const auto& plan = prediction.second;
+        if (plan.cpu.empty() && !plan.device) continue;
+        trace.initial_planned_start_us = (plan.device ? plan.device->start : plan.cpu.front().start)*scale;
+        trace.initial_planned_end_us = (plan.device ? plan.device->end : plan.cpu.back().end)*scale;
+        trace.initial_schedule_revision = formal_->revision();
+        RuntimeTraceRecord record{"INITIAL_PREDICTION",active_jobs_.at(owner->second.first)->task_id,
+            owner->second.first,owner->second.second,0,
+            formal_->contract().tasks.at(job.second.task).nodes.at(prediction.first).resource,start_time_us_+now_us()};
+        record.tags = {{"planned_start_us",std::to_string(trace.initial_planned_start_us)},
+            {"planned_end_us",std::to_string(trace.initial_planned_end_us)},
+            {"schedule_revision",std::to_string(trace.initial_schedule_revision)}};
+        record_trace(std::move(record));
+    }
     record_trace({"PREDICTION_REPLAN",{},{},{},0,-1,start_time_us_+now_us()});
 }
 
 void RuntimeManager::formal_submitted(NodeInstance& node) {
     const auto ref = formal_ref(node);
-    if (!ref || node.tmpl->node_type == NodeType::CPU) return;
+    if (!ref) return;
+    if (formal_->contract().tasks.at(ref->task).hard && node.trace.submitted_planned_start_us < 0) {
+        const auto& prediction = formal_jobs_.at({ref->task,ref->job}).predictions.at(ref->node);
+        const auto scale = formal_->contract().tick_ns/1000;
+        node.trace.submitted_planned_start_us = (prediction.device ? prediction.device->start : prediction.cpu.front().start)*scale;
+        node.trace.submitted_planned_end_us = (prediction.device ? prediction.device->end : prediction.cpu.back().end)*scale;
+        node.trace.submitted_schedule_revision = formal_->revision();
+        RuntimeTraceRecord record{"SUBMISSION_PREDICTION",node.tmpl->task_id,node.job_id,node.node_id,
+            node.trace.request_id,node.execution_resource(),start_time_us_+now_us()};
+        record.tags = {{"planned_start_us",std::to_string(node.trace.submitted_planned_start_us)},
+            {"planned_end_us",std::to_string(node.trace.submitted_planned_end_us)},
+            {"schedule_revision",std::to_string(node.trace.submitted_schedule_revision)}};
+        record_trace(std::move(record));
+    }
+    if (node.tmpl->node_type == NodeType::CPU) return;
     const auto& demand = formal_->contract().tasks.at(ref->task).nodes.at(ref->node);
     const auto now = formal_tick();
     formal_devices_[node.tmpl->assigned_resource_id] = {*ref,node.job_id,node.node_id,
@@ -172,9 +207,18 @@ void RuntimeManager::formal_configured(const RuntimeEvent& event) {
         result.function_id != node.tmpl->function_id || result.bitstream_id != node.tmpl->configuration_id) return;
     formal_configurations_.erase(pending);
     const bool success = result.status == ReconfigurationStatus::SUCCEEDED;
-    record_trace({success ? "CONFIG_COMPLETE" : "CONFIG_FAIL",job->second->task_id,event.job_id,event.node_id,
+    node.trace.actual_configuration_us = result.actual_config_us;
+    node.trace.planned_configuration_us = node.tmpl->conservative_reconfiguration_us;
+    RuntimeTraceRecord record{success ? "CONFIG_COMPLETE" : "CONFIG_FAIL",job->second->task_id,event.job_id,event.node_id,
                   result.configuration_request_id,result.resource_id,result.end_time_us,0,result.actual_config_us,-1,result.error_code,
-                  "configuration only; never advances DAG"});
+                  "configuration only; never advances DAG"};
+    record.start_monotonic_us = result.start_time_us;
+    record.finish_monotonic_us = result.end_time_us;
+    record.tags = {{"function_id",std::to_string(result.function_id)}, {"rp_id",std::to_string(result.rp_id)},
+        {"bitstream_id",std::to_string(result.bitstream_id)},
+        {"logical_feedback_tick",std::to_string(formal_tick())},
+        {"planned_configuration_us",std::to_string(node.tmpl->conservative_reconfiguration_us)}};
+    record_trace(std::move(record));
     if (!success) {
         const auto batch = formal_batches_.find(result.resource_id);
         if (batch!=formal_batches_.end()) batch->second.failed=true;
@@ -194,21 +238,27 @@ void RuntimeManager::formal_configured(const RuntimeEvent& event) {
 void RuntimeManager::formal_progress(const RuntimeEvent& event) {
     if (!event.progress) return;
     const auto& progress = *event.progress;
+    if (event.job_id != progress.job_id || event.node_id != progress.node_id || progress.processor_service_us<0) return;
     const auto flight = in_flight_executions_.find(progress.request_id);
     if (flight == in_flight_executions_.end() || flight->second.job_id != progress.job_id || flight->second.node_id != progress.node_id) return;
     auto& node = active_jobs_.at(event.job_id)->node_instances.at(event.node_id);
     if (node.tmpl->node_type != NodeType::CPU || progress.resource_id != node.execution_resource()) return;
     const auto name = progress.kind == ExecutionProgressKind::START ? "NODE_START" :
-        progress.kind == ExecutionProgressKind::PREEMPT ? "PREEMPT" : "RESUME";
-    record_trace({name,node.tmpl->task_id,node.job_id,node.node_id,progress.request_id,progress.resource_id,
-                  progress.monotonic_us,node.tmpl->wcet_us,0,progress.processor_service_us});
+        progress.kind == ExecutionProgressKind::PREEMPT ? "PREEMPT" :
+        progress.kind == ExecutionProgressKind::RESUME ? "RESUME" : "CPU_SERVICE";
+    RuntimeTraceRecord report{name,node.tmpl->task_id,node.job_id,node.node_id,progress.request_id,progress.resource_id,
+                             progress.monotonic_us,node.tmpl->wcet_us,0,progress.processor_service_us};
+    report.tags["remaining_cpu_service_us"] = std::to_string(std::max<int64_t>(0,node.tmpl->wcet_us-progress.processor_service_us));
+    record_trace(std::move(report));
     if (!formal_) return;
     const auto ref = *formal_ref(node);
     const auto& task = formal_->contract().tasks.at(ref.task);
     if (task.hard) {
         const auto budget = task.nodes.at(ref.node).execution;
+        const auto unit = formal_->contract().tick_ns/1000;
+        formal_->record_overrun(ref,(progress.processor_service_us+unit-1)/unit,budget);
         auto& service = formal_jobs_.at({ref.task,ref.job}).cpu_service[ref.node];
-        service = std::max(service,std::min(budget,progress.processor_service_us/(formal_->contract().tick_ns/1000)));
+        service = std::max(service,std::min(budget,progress.processor_service_us/unit));
     }
 }
 

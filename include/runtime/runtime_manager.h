@@ -17,6 +17,7 @@
 #include "runtime/cpu_topology.h"
 #include "scheduling/formal_scheduler.h"
 #include "fpga_types.h"
+#include "runtime/trace_archive.h"
 
 enum class EventType {
     JOB_RELEASE,
@@ -78,6 +79,11 @@ struct RuntimeTraceRecord {
     std::map<std::string,std::string> tags{};
 };
 
+struct RuntimeUsage {
+    size_t peak_active_jobs{0}, peak_live_nodes{0}, peak_inflight_requests{0}, peak_hard_predictions{0};
+    size_t live_jobs{0}, live_requests{0}, live_hard_predictions{0}, retired_outcomes{0};
+};
+
 std::vector<NodeInstance*> get_initial_ready_nodes(JobInstance&);
 std::vector<NodeInstance*> advance_dag(JobInstance&, const std::string&, int64_t);
 
@@ -109,6 +115,10 @@ public:
         std::shared_ptr<const ExecutionPayload> input_context = {});
     std::vector<RuntimeTraceRecord> trace_snapshot() const;
     void write_trace(std::ostream& output) const;
+    void set_trace_archive(std::shared_ptr<TraceArchive> archive);
+    void set_history_limits(size_t trace_capacity, size_t outcome_capacity);
+    uint64_t trace_history_evictions() const;
+    RuntimeUsage usage_after_stop() const;
 
 private:
     void event_loop();
@@ -123,6 +133,7 @@ private:
     void enqueue_node(NodeInstance* ni);
     void fail_job_submission(NodeInstance* ni, SubmitStatus status);
     void save_job_outcome(const JobInstance& job, JobState state);
+    void trim_job_outcomes();
     void submit_node(NodeInstance* node);
     void retire_terminal_jobs();
     void admit_waiting_contexts();
@@ -177,6 +188,7 @@ private:
     CpuBinding control_binding_;
 
     std::queue<RuntimeEvent>   eq_;
+    std::multimap<int64_t,RuntimeEvent> quantized_completions_;
     std::unordered_set<std::string> seen_release_ids_;
     std::unordered_map<std::string,uint64_t> periodic_sequences_;
     std::mutex                 eq_mutex_;
@@ -189,8 +201,14 @@ private:
     std::unordered_set<std::string> admitted_jobs_;
     std::atomic<uint64_t> next_external_job_{1};
     mutable std::mutex trace_mutex_;
-    std::vector<RuntimeTraceRecord> trace_;
+    std::deque<RuntimeTraceRecord> trace_;
+    std::shared_ptr<TraceArchive> trace_archive_;
+    size_t trace_capacity_{8192}, outcome_capacity_{256};
+    uint64_t trace_evictions_{0};
+    bool trace_failure_reported_{false};
+    RuntimeUsage usage_;
     std::unordered_map<std::string, RuntimeJobOutcome> job_outcomes_;
+    std::deque<std::string> outcome_order_;
     struct InFlightExecution {
         std::string job_id;
         std::string node_id;

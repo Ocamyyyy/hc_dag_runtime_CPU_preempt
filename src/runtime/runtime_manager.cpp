@@ -8,6 +8,7 @@
 #include <sched.h>
 #include <sstream>
 #include <stdexcept>
+#include <limits>
 
 namespace {
 int64_t time_us() {
@@ -81,8 +82,33 @@ void RuntimeManager::stop() {
     event.type = EventType::SHUTDOWN;
     post_event(std::move(event));
     if (thread_.joinable()) thread_.join();
+    if (in_flight_executions_.empty() && formal_configurations_.empty()) {
+        formal_batches_.clear();
+        formal_devices_.clear();
+        retire_terminal_jobs();
+    }
     if (scheduler_) scheduler_->clear();
     pending_backend_.clear();
+    usage_.live_jobs = active_jobs_.size();
+    usage_.live_requests = in_flight_executions_.size();
+    usage_.live_hard_predictions = formal_jobs_.size();
+    usage_.retired_outcomes = job_outcomes_.size();
+    RuntimeTraceRecord final{"RUNTIME_STATE",{},{},{},0,-1,time_us()};
+    final.tags = {{"peak_active_jobs",std::to_string(usage_.peak_active_jobs)},
+        {"peak_live_nodes",std::to_string(usage_.peak_live_nodes)},
+        {"peak_inflight_requests",std::to_string(usage_.peak_inflight_requests)},
+        {"peak_hard_predictions",std::to_string(usage_.peak_hard_predictions)},
+        {"live_jobs",std::to_string(usage_.live_jobs)}, {"live_requests",std::to_string(usage_.live_requests)},
+        {"live_hard_predictions",std::to_string(usage_.live_hard_predictions)},
+        {"retired_outcomes",std::to_string(usage_.retired_outcomes)},
+        {"runtime_history_evictions",std::to_string(trace_history_evictions())}};
+    record_trace(std::move(final));
+    if (trace_archive_) trace_archive_->close();
+}
+
+RuntimeUsage RuntimeManager::usage_after_stop() const {
+    if (running_ || thread_.joinable()) throw std::logic_error("stop Runtime before reading usage counters");
+    return usage_;
 }
 
 void RuntimeManager::event_loop() {
@@ -96,17 +122,58 @@ void RuntimeManager::event_loop() {
     std::cout << "[RTMgr] target_core=" << binding.target << " actual_core=" << binding.actual
               << " affinity_error=" << binding.error << '\n';
     if (binding.error) return;
+    record_trace({"EXPERIMENT_BEGIN",{},{},{},0,-1,start_time_us_});
     while (true) {
-        std::optional<RuntimeEvent> event;
+        std::vector<RuntimeEvent> events;
         {
             std::unique_lock<std::mutex> lock(eq_mutex_);
             eq_cv_.wait_for(lock, std::chrono::milliseconds(1), [this] { return !eq_.empty(); });
-            if (!eq_.empty()) {
-                event = std::move(eq_.front());
+            while (!eq_.empty() && events.size() < 4096) {
+                events.push_back(std::move(eq_.front()));
                 eq_.pop();
             }
         }
-        if (event) {
+        if (formal_) {
+            const auto now = time_us();
+            const auto unit = formal_->contract().tick_ns/1000;
+            for (auto iterator = events.begin(); iterator != events.end();) {
+                const auto end = iterator->execution_result ? iterator->execution_result->end_time_us :
+                    iterator->configuration_result ? iterator->configuration_result->end_time_us : 0;
+                const auto elapsed = end > start_time_us_ && end <= now ? end-start_time_us_ : 0;
+                const auto boundary = start_time_us_ + elapsed + (unit-elapsed%unit)%unit;
+                if (running_ && elapsed && boundary > now) {
+                    quantized_completions_.emplace(boundary,std::move(*iterator));
+                    iterator = events.erase(iterator);
+                } else ++iterator;
+            }
+            while (!quantized_completions_.empty() &&
+                   (!running_ || quantized_completions_.begin()->first <= now)) {
+                events.push_back(std::move(quantized_completions_.begin()->second));
+                quantized_completions_.erase(quantized_completions_.begin());
+            }
+        }
+        const auto order = [](EventType type) {
+            if (type == EventType::SHUTDOWN) return 3;
+            if (type == EventType::RESOURCE_IDLE) return 2;
+            if (type == EventType::JOB_RELEASE) return 1;
+            return 0;
+        };
+        const auto observation = time_us();
+        const auto event_tick = [&](const RuntimeEvent& event) {
+            if (event.type == EventType::SHUTDOWN) return std::numeric_limits<int64_t>::max();
+            const auto timestamp = event.execution_result ? event.execution_result->end_time_us :
+                event.configuration_result ? event.configuration_result->end_time_us :
+                event.progress ? event.progress->monotonic_us : event.timestamp_us ? event.timestamp_us : observation;
+            if (!formal_) return timestamp;
+            const auto elapsed = std::max<int64_t>(0,timestamp-start_time_us_);
+            const auto unit = formal_->contract().tick_ns/1000;
+            return elapsed/unit + ((event.execution_result || event.configuration_result) && elapsed%unit ? 1 : 0);
+        };
+        std::stable_sort(events.begin(),events.end(),[&](const auto& first,const auto& second) {
+            return std::make_pair(event_tick(first),order(first.type)) < std::make_pair(event_tick(second),order(second.type));
+        });
+        for (const auto& queued : events) {
+            const auto* event = &queued;
             if (event->type == EventType::SHUTDOWN) {
                 std::lock_guard<std::mutex> lock(jobs_mutex_);
                 waiting_contexts_.clear();
@@ -135,7 +202,9 @@ void RuntimeManager::event_loop() {
             if (event->type == EventType::CPU_PROGRESS) formal_progress(*event);
             if (event->type == EventType::CONFIG_COMPLETE) formal_configured(*event);
         }
-        if (running_) try_dispatch();
+        bool backlog;
+        { std::lock_guard<std::mutex> lock(eq_mutex_); backlog = !eq_.empty(); }
+        if (running_ && !backlog) try_dispatch();
         retire_terminal_jobs();
         if (running_) admit_waiting_contexts();
     }
@@ -167,6 +236,7 @@ void RuntimeManager::submit_node(NodeInstance* node) {
     node->trace.resource_id = node->execution_resource();
     in_flight_executions_.emplace(submission.request_id,
                                  InFlightExecution{node->job_id, node->node_id});
+    usage_.peak_inflight_requests = std::max(usage_.peak_inflight_requests,in_flight_executions_.size());
     RuntimeTraceRecord submitted{"SUBMIT", node->tmpl->task_id, node->job_id, node->node_id,
                   submission.request_id, node->execution_resource(), time_us(),
                   node->tmpl->wcet_us};
@@ -212,12 +282,32 @@ void RuntimeManager::save_job_outcome(const JobInstance& job, JobState state) {
         if (entry.second.state.load() == NodeState::DISPATCHED) ++outcome.unsettled_nodes;
     }
     const auto previous = job_outcomes_.find(job.job_id);
-    if (previous == job_outcomes_.end())
-        record_trace({state == JobState::COMPLETED ? "JOB_COMPLETE" : "JOB_FAIL",
-                      job.task_id, job.job_id, {}, 0, -1, time_us()});
-    else if (previous->second.unsettled_nodes && !outcome.unsettled_nodes)
-        record_trace({"JOB_SETTLED", job.task_id, job.job_id, {}, 0, -1, time_us()});
+    const bool first = previous == job_outcomes_.end();
+    if (first || (previous->second.unsettled_nodes && !outcome.unsettled_nodes)) {
+        RuntimeTraceRecord summary{first ? (state == JobState::COMPLETED ? "JOB_COMPLETE" : "JOB_FAIL") : "JOB_SETTLED",
+                                  job.task_id, job.job_id, {}, 0, -1, time_us()};
+        summary.start_monotonic_us = outcome.release_monotonic_us;
+        summary.finish_monotonic_us = outcome.finish_monotonic_us;
+        summary.tags = {{"completed_nodes",std::to_string(outcome.completed_nodes)},
+            {"total_nodes",std::to_string(outcome.total_nodes)},
+            {"unsettled_nodes",std::to_string(outcome.unsettled_nodes)},
+            {"deadline_us",std::to_string(outcome.deadline_monotonic_us ? outcome.deadline_monotonic_us-start_time_us_ : -1)},
+            {"deadline_miss",outcome.deadline_monotonic_us && outcome.finish_monotonic_us>outcome.deadline_monotonic_us ? "true" : "false"}};
+        record_trace(std::move(summary));
+        if (first) outcome_order_.push_back(job.job_id);
+    }
     job_outcomes_[job.job_id] = std::move(outcome);
+    trim_job_outcomes();
+}
+
+void RuntimeManager::trim_job_outcomes() {
+    size_t remaining = outcome_order_.size();
+    while (job_outcomes_.size() > outcome_capacity_ && remaining--) {
+        auto identity = std::move(outcome_order_.front());
+        outcome_order_.pop_front();
+        if (job_outcomes_.at(identity).unsettled_nodes) outcome_order_.push_back(std::move(identity));
+        else job_outcomes_.erase(identity);
+    }
 }
 
 void RuntimeManager::handle_job_release(const RuntimeEvent& event) {
@@ -232,8 +322,24 @@ void RuntimeManager::handle_job_release(const RuntimeEvent& event) {
         if (prototype->max_active_jobs) {
             unsigned owners = 0;
             for (const auto& entry : active_jobs_)
-                if (entry.second->task_id == prototype->task_id && admitted_jobs_.count(entry.first)) ++owners;
+                if (entry.second->task_id == prototype->task_id && admitted_jobs_.count(entry.first) &&
+                    (!prototype->drop_incoming_when_full || entry.second->state.load()==JobState::ACTIVE)) ++owners;
             if (owners >= prototype->max_active_jobs) {
+                if (prototype->criticality == Criticality::LO && prototype->drop_incoming_when_full) {
+                    RuntimeJobOutcome dropped;
+                    dropped.job_id = event.job_id;
+                    dropped.state = JobState::DROPPED;
+                    dropped.release_monotonic_us = event.timestamp_us;
+                    dropped.finish_monotonic_us = time_us();
+                    dropped.total_nodes = static_cast<int>(prototype->nodes.size());
+                    job_outcomes_[event.job_id] = std::move(dropped);
+                    outcome_order_.push_back(event.job_id);
+                    trim_job_outcomes();
+                    ++jobs_released_;
+                    record_trace({"JOB_DROPPED",prototype->task_id,event.job_id,{},0,-1,event.timestamp_us,
+                                  0,0,-1,0,"incoming Soft job dropped at per-stream active limit; no node submitted"});
+                    return;
+                }
                 waiting_contexts_.push_back(event.job_id);
                 admitted = false;
             }
@@ -250,6 +356,10 @@ void RuntimeManager::handle_job_release(const RuntimeEvent& event) {
             entry.second.deadline_monotonic_us = prototype->deadline_us > 0 ? start_time_us_ + job->absolute_deadline_us : 0;
         }
         active_jobs_[event.job_id] = std::move(job);
+        usage_.peak_active_jobs = std::max(usage_.peak_active_jobs,active_jobs_.size());
+        size_t live_nodes = 0;
+        for (const auto& active : active_jobs_) live_nodes += active.second->node_instances.size();
+        usage_.peak_live_nodes = std::max(usage_.peak_live_nodes,live_nodes);
         if (formal_ && !formal_release(*active_jobs_.at(event.job_id))) {
             active_jobs_.at(event.job_id)->state.store(JobState::FAILED);
             save_job_outcome(*active_jobs_.at(event.job_id),JobState::FAILED);
@@ -344,11 +454,22 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
         completion.driver_cpu_core = node.trace.driver_cpu_core;
         if (node.execution_payload) completion.tags = node.execution_payload->trace_tags;
         completion.tags["backend_name"] = node.trace.backend_name;
+        completion.tags["device_type"] = node.tmpl->node_type == NodeType::CPU ? "CPU" :
+            node.tmpl->node_type == NodeType::NPU ? "NPU" : "FPGA";
         completion.tags["dependency_advance_source"] = "actual_execution_completion";
         completion.tags["dag_advance_allowed"] = success && job.state.load() == JobState::ACTIVE ? "true" : "false";
         completion.tags["function_id"] = std::to_string(node.tmpl->function_id);
         completion.tags["rp_id"] = std::to_string(node.tmpl->assigned_region_id);
         completion.tags["configuration_id"] = std::to_string(node.tmpl->configuration_id);
+        completion.tags["initial_planned_start_us"] = std::to_string(node.trace.initial_planned_start_us);
+        completion.tags["initial_planned_end_us"] = std::to_string(node.trace.initial_planned_end_us);
+        completion.tags["submitted_planned_start_us"] = std::to_string(node.trace.submitted_planned_start_us);
+        completion.tags["submitted_planned_end_us"] = std::to_string(node.trace.submitted_planned_end_us);
+        completion.tags["initial_schedule_revision"] = std::to_string(node.trace.initial_schedule_revision);
+        completion.tags["submitted_schedule_revision"] = std::to_string(node.trace.submitted_schedule_revision);
+        completion.tags["planned_configuration_us"] = std::to_string(node.trace.planned_configuration_us);
+        completion.tags["actual_configuration_us"] = std::to_string(node.trace.actual_configuration_us);
+        if (formal_) completion.tags["logical_feedback_tick"] = std::to_string(formal_tick());
         record_trace(std::move(completion));
         if (formal_) formal_completed(node,success);
         const auto measured = node.tmpl->node_type == NodeType::CPU ? node.trace.processor_service_us : node.trace.total_node_us;
@@ -378,7 +499,7 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
     }
 }
 
-void RuntimeManager::handle_resource_idle(const RuntimeEvent&) { try_dispatch(); }
+void RuntimeManager::handle_resource_idle(const RuntimeEvent&) {}
 
 void RuntimeManager::retire_terminal_jobs() {
     std::lock_guard<std::mutex> lock(jobs_mutex_);
@@ -388,7 +509,33 @@ void RuntimeManager::retire_terminal_jobs() {
             [](const auto& entry) { return entry.second.state.load() == NodeState::DISPATCHED; });
         const bool configuring = std::any_of(formal_configurations_.begin(),formal_configurations_.end(),
             [&](const auto& entry) { return entry.second.first == job.job_id; });
-        if (job.state.load() == JobState::ACTIVE || outstanding || configuring) { ++iterator; continue; }
+        bool batch_member = false;
+        for (const auto& batch : formal_batches_) for (const auto& member : batch.second.members) {
+            const auto owner = formal_owners_.find(member);
+            if (owner != formal_owners_.end() && owner->second.first == job.job_id) batch_member = true;
+        }
+        if (job.state.load() == JobState::ACTIVE || outstanding || configuring || batch_member) { ++iterator; continue; }
+        const auto ref = formal_refs_.find(job.job_id);
+        if (formal_ && ref != formal_refs_.end()) {
+            const chapter4::JobKey identity{ref->second.task,ref->second.job};
+            if (formal_jobs_.count(identity)) {
+                const bool aborted = job.state.load() != JobState::COMPLETED;
+                if (aborted) formal_->suspend_soft("settled failed Hard job retired; no budget refunds");
+                formal_->update(formal_jobs_,formal_tick());
+                formal_->retire_settled_job(identity,aborted);
+                formal_jobs_.erase(identity);
+            }
+            for (auto owner = formal_owners_.begin(); owner != formal_owners_.end();) {
+                if (owner->second.first == job.job_id) {
+                    formal_budgeted_.erase(owner->first);
+                    formal_service_.erase(owner->first);
+                    owner = formal_owners_.erase(owner);
+                } else ++owner;
+            }
+            formal_refs_.erase(ref);
+        }
+        record_trace({"JOB_RETIRED",job.task_id,job.job_id,{},0,-1,time_us(),0,0,-1,0,
+                      "accepted callbacks settled; buffers and live prediction state released"});
         if (scheduler_) scheduler_->discard_job(job.job_id);
         pending_backend_.erase(std::remove_if(pending_backend_.begin(), pending_backend_.end(),
             [&](auto* node) { return node->job_id == job.job_id; }), pending_backend_.end());
@@ -420,12 +567,23 @@ void RuntimeManager::admit_waiting_contexts() {
 }
 
 void RuntimeManager::try_dispatch() {
+    if (trace_archive_ && !trace_failure_reported_) {
+        const auto status = trace_archive_->stats();
+        if (status.failed || status.lost) {
+            trace_failure_reported_ = true;
+            if (formal_) formal_->suspend_soft("experiment trace incomplete; archive capacity or I/O failure");
+            record_trace({"TRACE_INCOMPLETE",{},{},{},0,-1,time_us(),0,0,-1,0,
+                          "experiment record incomplete; Soft admission suspended"});
+        }
+    }
     if (formal_) {
+        const auto begin = time_us();
         try { formal_dispatch(); }
         catch (const std::exception& error) {
             formal_->suspend_soft(error.what());
             record_trace({"FORMAL_RUNTIME_BLOCKED",{},{},{},0,-1,time_us(),0,0,-1,0,error.what()});
         }
+        record_trace({"SCHEDULER_DECISION",{},{},{},0,-1,time_us(),0,time_us()-begin});
         return;
     }
     if (!running_ || !scheduler_ || !dispatcher_) return;

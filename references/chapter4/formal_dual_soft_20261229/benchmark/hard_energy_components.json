@@ -1,0 +1,70 @@
+{
+  "cpu_dynamic_mw": 241.07668311644153,
+  "npu_pl_resident_and_activity_mw": 555.2469384707686,
+  "fpga_dynamic_increment_mw": 9.955482024794012,
+  "rp": [
+    {
+      "resource": 10,
+      "configuration_utilization": 0.036332263019296825,
+      "execution_utilization": 0.4035285867369363,
+      "gap_utilization": 0.5601391502437669,
+      "execution_baseline_mw": 17.1917734854276,
+      "resident_baseline_lower_mw": 40.972481109026724,
+      "resident_baseline_upper_mw": 48.069444142615254,
+      "reconfiguration_lp_lower_mw": 1.694516091159935,
+      "reconfiguration_lp_upper_mw": 1.7684236032986895,
+      "fpga_dynamic_increment_mw": 9.955482024794012
+    },
+    {
+      "resource": 11,
+      "configuration_utilization": 0.0,
+      "execution_utilization": 0.0,
+      "gap_utilization": 1.0,
+      "execution_baseline_mw": 0.0,
+      "resident_baseline_lower_mw": 0.304,
+      "resident_baseline_upper_mw": 0.304,
+      "reconfiguration_lp_lower_mw": 0.0,
+      "reconfiguration_lp_upper_mw": 0.0,
+      "fpga_dynamic_increment_mw": 0.0
+    }
+  ],
+  "total_bounds": {
+    "base": {
+      "lower_mw": 849.1681736073377,
+      "upper_mw": 856.5029031142319
+    },
+    "transition_lp": {
+      "lower_mw": 849.2501008121907,
+      "upper_mw": 856.4209713579181
+    },
+    "lp_m3": {
+      "lower_mw": 849.2501008121907,
+      "upper_mw": 856.4209713579181
+    },
+    "lp_m4": {
+      "lower_mw": 849.2501008121907,
+      "upper_mw": 856.4209713579181
+    },
+    "intersection": {
+      "lower_mw": 849.2501008121907,
+      "upper_mw": 856.4209713579181
+    },
+    "response_bounds": [
+      [
+        0,
+        11949
+      ],
+      [
+        1,
+        88380
+      ]
+    ],
+    "base_seconds": 0.0001015000743791461,
+    "lp_seconds": 0.008828199934214354,
+    "m3_seconds": 0.00017739995382726192,
+    "m4_seconds": 0.00024010008201003075,
+    "m3_certified_fraction": 0.0,
+    "m4_certified_fraction": 0.0
+  },
+  "scope": "Exact fixed-activity terms plus conservative component ranges; no trace-based tightening"
+}

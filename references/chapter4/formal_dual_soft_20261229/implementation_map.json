@@ -1,0 +1,156 @@
+[
+  {
+    "file": "runtime_code/src/model.py",
+    "symbol": "Node.minimum_occupancy_time",
+    "line": 96,
+    "end_line": 102,
+    "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+  },
+  {
+    "file": "runtime_code/src/model.py",
+    "symbol": "Task.compute_est",
+    "line": 321,
+    "end_line": 335,
+    "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+  },
+  {
+    "file": "runtime_code/src/model.py",
+    "symbol": "Task.compute_lst",
+    "line": 356,
+    "end_line": 361,
+    "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+  },
+  {
+    "file": "runtime_code/src/model.py",
+    "symbol": "Task.compute_node_windows",
+    "line": 363,
+    "end_line": 387,
+    "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+  },
+  {
+    "file": "runtime_code/src/hard_rta.py",
+    "symbol": "analyze_hard_task_set",
+    "line": 722,
+    "end_line": 773,
+    "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+  },
+  {
+    "file": "runtime_code/src/hard_rta.py",
+    "symbol": "compute_lp_blocking",
+    "line": 331,
+    "end_line": 559,
+    "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+  },
+  {
+    "file": "runtime_code/src/hard_schedule.py",
+    "symbol": "generate_static_hard_schedule",
+    "line": 449,
+    "end_line": 575,
+    "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+  },
+  {
+    "file": "runtime_code/src/hard_schedule.py",
+    "symbol": "_submit_one_hard_fpga_node",
+    "line": 905,
+    "end_line": 973,
+    "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+  },
+  {
+    "file": "runtime_code/src/hard_schedule.py",
+    "symbol": "_dispatch_hard_npu_nodes",
+    "line": 976,
+    "end_line": 995,
+    "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+  },
+  {
+    "file": "runtime_code/src/runtime.py",
+    "symbol": "RuntimeSimulator.step",
+    "line": 3021,
+    "end_line": 3086,
+    "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+  },
+  {
+    "file": "runtime_code/src/runtime.py",
+    "symbol": "renew_hard_jobs_stage",
+    "line": 512,
+    "end_line": 531,
+    "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+  },
+  {
+    "file": "runtime_code/src/runtime.py",
+    "symbol": "_process_hard_schedule_end_boundaries",
+    "line": 2152,
+    "end_line": 2263,
+    "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+  },
+  {
+    "file": "runtime_code/src/runtime.py",
+    "symbol": "_commit_soft_fpga_batch_and_replan_hard_schedule",
+    "line": 1101,
+    "end_line": 1223,
+    "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+  },
+  {
+    "file": "runtime_code/src/runtime.py",
+    "symbol": "_extract_existing_cpu_future_workload_for_soft_batch_replan",
+    "line": 1536,
+    "end_line": 1618,
+    "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+  },
+  {
+    "file": "runtime_code/src/unified_admission.py",
+    "symbol": "waiting_windows",
+    "line": 21,
+    "end_line": 46,
+    "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+  },
+  {
+    "file": "runtime_code/src/unified_admission.py",
+    "symbol": "charges",
+    "line": 65,
+    "end_line": 106,
+    "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+  },
+  {
+    "file": "runtime_code/src/unified_admission.py",
+    "symbol": "deduct",
+    "line": 109,
+    "end_line": 116,
+    "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+  },
+  {
+    "file": "runtime_code/src/unified_admission.py",
+    "symbol": "replan",
+    "line": 119,
+    "end_line": 148,
+    "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+  },
+  {
+    "file": "runtime_code/src/unified_admission.py",
+    "symbol": "select_and_commit",
+    "line": 151,
+    "end_line": 217,
+    "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+  },
+  {
+    "file": "runtime_code/src/soft_schedule.py",
+    "symbol": "submit_batch_candidate",
+    "line": 191,
+    "end_line": 224,
+    "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+  },
+  {
+    "file": "runtime_code/src/policy.py",
+    "symbol": "_job_aoi_gain",
+    "line": 159,
+    "end_line": 176,
+    "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+  },
+  {
+    "file": "runtime_code/src/policy.py",
+    "symbol": "select_soft_schedule_actions",
+    "line": 749,
+    "end_line": 961,
+    "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+  }
+]

@@ -1,0 +1,2 @@
+# Python >=3.11; the frozen runtime_entry uses the standard library.
+# Optional runtime_trace/workload plotting modules require matplotlib.

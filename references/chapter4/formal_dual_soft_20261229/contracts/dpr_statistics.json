@@ -1,0 +1,322 @@
+[
+  {
+    "version": "dagtest-rt-v1-pilot-20261227-r1",
+    "target_RM": "FFT",
+    "resource": "RP0",
+    "source_RMs": [
+      "FFT"
+    ],
+    "component": "prepare_ns",
+    "samples": 3,
+    "mean_ns": 20093850.333333332,
+    "stddev_ns": 35968.23196006906,
+    "min_ns": 20054461,
+    "p50_ns": 20102140.0,
+    "p95_ns": 20122669.0,
+    "p99_ns": 20124493.8,
+    "max_observed_ns": 20124950,
+    "numeric_validation": "NOT_PERFORMED",
+    "status": "OBSERVED_VALID_TRANSPORT",
+    "proven_WCET": false
+  },
+  {
+    "version": "dagtest-rt-v1-pilot-20261227-r1",
+    "target_RM": "FFT",
+    "resource": "RP0",
+    "source_RMs": [
+      "FFT"
+    ],
+    "component": "load_ns",
+    "samples": 3,
+    "mean_ns": 99534691,
+    "stddev_ns": 2203708.6859201696,
+    "min_ns": 96990071,
+    "p50_ns": 100803291.0,
+    "p95_ns": 100809969.0,
+    "p99_ns": 100810562.6,
+    "max_observed_ns": 100810711,
+    "numeric_validation": "NOT_PERFORMED",
+    "status": "OBSERVED_VALID_TRANSPORT",
+    "proven_WCET": false
+  },
+  {
+    "version": "dagtest-rt-v1-pilot-20261227-r1",
+    "target_RM": "FFT",
+    "resource": "RP0",
+    "source_RMs": [
+      "FFT"
+    ],
+    "component": "restore_ns",
+    "samples": 3,
+    "mean_ns": 18315523.666666668,
+    "stddev_ns": 57092.501612149856,
+    "min_ns": 18274731,
+    "p50_ns": 18291070.0,
+    "p95_ns": 18371800.0,
+    "p99_ns": 18378976.0,
+    "max_observed_ns": 18380770,
+    "numeric_validation": "NOT_PERFORMED",
+    "status": "OBSERVED_VALID_TRANSPORT",
+    "proven_WCET": false
+  },
+  {
+    "version": "dagtest-rt-v1-pilot-20261227-r1",
+    "target_RM": "FFT",
+    "resource": "RP0",
+    "source_RMs": [
+      "FFT"
+    ],
+    "component": "api_ns",
+    "samples": 3,
+    "mean_ns": 137959038.33333334,
+    "stddev_ns": 2259878.1944831302,
+    "min_ns": 135350072,
+    "p50_ns": 139218572.0,
+    "p95_ns": 139299481.1,
+    "p99_ns": 139306673.02,
+    "max_observed_ns": 139308471,
+    "numeric_validation": "NOT_PERFORMED",
+    "status": "OBSERVED_VALID_TRANSPORT",
+    "proven_WCET": false
+  },
+  {
+    "version": "dagtest-rt-v1-pilot-20261227-r1",
+    "target_RM": "NMS",
+    "resource": "RP0",
+    "source_RMs": [
+      "NMS"
+    ],
+    "component": "prepare_ns",
+    "samples": 3,
+    "mean_ns": 22624913.666666668,
+    "stddev_ns": 46462.19646479634,
+    "min_ns": 22594350,
+    "p50_ns": 22602010.0,
+    "p95_ns": 22670743.9,
+    "p99_ns": 22676853.58,
+    "max_observed_ns": 22678381,
+    "numeric_validation": "POST_DPR_PROBE_PASS",
+    "status": "OBSERVED_VALID_TRANSPORT",
+    "proven_WCET": false
+  },
+  {
+    "version": "dagtest-rt-v1-pilot-20261227-r1",
+    "target_RM": "NMS",
+    "resource": "RP0",
+    "source_RMs": [
+      "NMS"
+    ],
+    "component": "load_ns",
+    "samples": 3,
+    "mean_ns": 108983974.66666667,
+    "stddev_ns": 992328.2812206519,
+    "min_ns": 107984551,
+    "p50_ns": 108998321.0,
+    "p95_ns": 109871978.9,
+    "p99_ns": 109949637.38,
+    "max_observed_ns": 109969052,
+    "numeric_validation": "POST_DPR_PROBE_PASS",
+    "status": "OBSERVED_VALID_TRANSPORT",
+    "proven_WCET": false
+  },
+  {
+    "version": "dagtest-rt-v1-pilot-20261227-r1",
+    "target_RM": "NMS",
+    "resource": "RP0",
+    "source_RMs": [
+      "NMS"
+    ],
+    "component": "restore_ns",
+    "samples": 3,
+    "mean_ns": 10010460,
+    "stddev_ns": 22117.484034130102,
+    "min_ns": 9992350,
+    "p50_ns": 10003920.0,
+    "p95_ns": 10031991.0,
+    "p99_ns": 10034486.2,
+    "max_observed_ns": 10035110,
+    "numeric_validation": "POST_DPR_PROBE_PASS",
+    "status": "OBSERVED_VALID_TRANSPORT",
+    "proven_WCET": false
+  },
+  {
+    "version": "dagtest-rt-v1-pilot-20261227-r1",
+    "target_RM": "NMS",
+    "resource": "RP0",
+    "source_RMs": [
+      "NMS"
+    ],
+    "component": "api_ns",
+    "samples": 3,
+    "mean_ns": 141637168.33333334,
+    "stddev_ns": 934637.5346038342,
+    "min_ns": 140716562,
+    "p50_ns": 141609711.0,
+    "p95_ns": 142487679.9,
+    "p99_ns": 142565721.58,
+    "max_observed_ns": 142585232,
+    "numeric_validation": "POST_DPR_PROBE_PASS",
+    "status": "OBSERVED_VALID_TRANSPORT",
+    "proven_WCET": false
+  },
+  {
+    "version": "dagtest-rt-v1-pilot-20261227-r1",
+    "target_RM": "M2",
+    "resource": "RP1",
+    "source_RMs": [
+      "M2"
+    ],
+    "component": "prepare_ns",
+    "samples": 3,
+    "mean_ns": 20285617,
+    "stddev_ns": 78812.98970981878,
+    "min_ns": 20215180,
+    "p50_ns": 20270931.0,
+    "p95_ns": 20360759.1,
+    "p99_ns": 20368743.82,
+    "max_observed_ns": 20370740,
+    "numeric_validation": "NOT_PERFORMED",
+    "status": "OBSERVED_VALID_TRANSPORT",
+    "proven_WCET": false
+  },
+  {
+    "version": "dagtest-rt-v1-pilot-20261227-r1",
+    "target_RM": "M2",
+    "resource": "RP1",
+    "source_RMs": [
+      "M2"
+    ],
+    "component": "load_ns",
+    "samples": 3,
+    "mean_ns": 95033354.33333333,
+    "stddev_ns": 104061.35898273352,
+    "min_ns": 94945031,
+    "p50_ns": 95006961.0,
+    "p95_ns": 95133960.0,
+    "p99_ns": 95145248.8,
+    "max_observed_ns": 95148071,
+    "numeric_validation": "NOT_PERFORMED",
+    "status": "OBSERVED_VALID_TRANSPORT",
+    "proven_WCET": false
+  },
+  {
+    "version": "dagtest-rt-v1-pilot-20261227-r1",
+    "target_RM": "M2",
+    "resource": "RP1",
+    "source_RMs": [
+      "M2"
+    ],
+    "component": "restore_ns",
+    "samples": 3,
+    "mean_ns": 19758717,
+    "stddev_ns": 64197.43364808285,
+    "min_ns": 19698450,
+    "p50_ns": 19751471.0,
+    "p95_ns": 19818754.1,
+    "p99_ns": 19824734.82,
+    "max_observed_ns": 19826230,
+    "numeric_validation": "NOT_PERFORMED",
+    "status": "OBSERVED_VALID_TRANSPORT",
+    "proven_WCET": false
+  },
+  {
+    "version": "dagtest-rt-v1-pilot-20261227-r1",
+    "target_RM": "M2",
+    "resource": "RP1",
+    "source_RMs": [
+      "M2"
+    ],
+    "component": "api_ns",
+    "samples": 3,
+    "mean_ns": 135093071.66666666,
+    "stddev_ns": 36071.5154981508,
+    "min_ns": 135058222,
+    "p50_ns": 135090741.0,
+    "p95_ns": 135126300.9,
+    "p99_ns": 135129461.78,
+    "max_observed_ns": 135130252,
+    "numeric_validation": "NOT_PERFORMED",
+    "status": "OBSERVED_VALID_TRANSPORT",
+    "proven_WCET": false
+  },
+  {
+    "version": "dagtest-rt-v1-pilot-20261227-r1",
+    "target_RM": "ImageMake",
+    "resource": "RP1",
+    "source_RMs": [
+      "ImageMake"
+    ],
+    "component": "prepare_ns",
+    "samples": 3,
+    "mean_ns": 23293060.666666668,
+    "stddev_ns": 6720.664426478482,
+    "min_ns": 23285301,
+    "p50_ns": 23296851.0,
+    "p95_ns": 23297012.1,
+    "p99_ns": 23297026.42,
+    "max_observed_ns": 23297030,
+    "numeric_validation": "POST_DPR_PROBE_PASS",
+    "status": "OBSERVED_VALID_TRANSPORT",
+    "proven_WCET": false
+  },
+  {
+    "version": "dagtest-rt-v1-pilot-20261227-r1",
+    "target_RM": "ImageMake",
+    "resource": "RP1",
+    "source_RMs": [
+      "ImageMake"
+    ],
+    "component": "load_ns",
+    "samples": 3,
+    "mean_ns": 104751487.66666667,
+    "stddev_ns": 308970.48440479446,
+    "min_ns": 104471451,
+    "p50_ns": 104700071.0,
+    "p95_ns": 105044654.0,
+    "p99_ns": 105075283.6,
+    "max_observed_ns": 105082941,
+    "numeric_validation": "POST_DPR_PROBE_PASS",
+    "status": "OBSERVED_VALID_TRANSPORT",
+    "proven_WCET": false
+  },
+  {
+    "version": "dagtest-rt-v1-pilot-20261227-r1",
+    "target_RM": "ImageMake",
+    "resource": "RP1",
+    "source_RMs": [
+      "ImageMake"
+    ],
+    "component": "restore_ns",
+    "samples": 3,
+    "mean_ns": 10849283.333333334,
+    "stddev_ns": 12980.740862267197,
+    "min_ns": 10837980,
+    "p50_ns": 10846410.0,
+    "p95_ns": 10861755.0,
+    "p99_ns": 10863119.0,
+    "max_observed_ns": 10863460,
+    "numeric_validation": "POST_DPR_PROBE_PASS",
+    "status": "OBSERVED_VALID_TRANSPORT",
+    "proven_WCET": false
+  },
+  {
+    "version": "dagtest-rt-v1-pilot-20261227-r1",
+    "target_RM": "ImageMake",
+    "resource": "RP1",
+    "source_RMs": [
+      "ImageMake"
+    ],
+    "component": "api_ns",
+    "samples": 3,
+    "mean_ns": 138916185,
+    "stddev_ns": 302115.2262250283,
+    "min_ns": 138642492,
+    "p50_ns": 138865701.0,
+    "p95_ns": 139202895.9,
+    "p99_ns": 139232868.78,
+    "max_observed_ns": 139240362,
+    "numeric_validation": "POST_DPR_PROBE_PASS",
+    "status": "OBSERVED_VALID_TRANSPORT",
+    "proven_WCET": false
+  }
+]

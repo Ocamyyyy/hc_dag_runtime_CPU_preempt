@@ -1,0 +1,35 @@
+{
+  "status": "PASSED",
+  "quick_regression_passed": 60,
+  "failed": 0,
+  "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+  "formal_search_rerun": false,
+  "formal_mixed_simulation_rerun": false,
+  "detached_package_test": true,
+  "stdlib_only_runtime_initialization_test": true,
+  "full_rta_and_path_slack_recheck": true,
+  "tamper_rejection_test": true,
+  "formal_task_node_counts": [
+    8,
+    31,
+    6,
+    6
+  ],
+  "formal_hard_response_bounds_ms": [
+    11949,
+    88380
+  ],
+  "hard_eo_nms_max_candidates": 8192,
+  "hard_eo_integer_boxes_qualified": true,
+  "benchmark": {
+    "hard_completed": 70,
+    "soft_completed": 119,
+    "soft_requests": 120,
+    "hard_deadline_miss": 0,
+    "window_ms": 900001,
+    "dpr_events": 121,
+    "soft_reuse_batches": 118
+  },
+  "schema_validation": "required fields/version plus payload/source/canonical SHA checks; no full JSONSchema engine",
+  "board_verification": false
+}

@@ -48,7 +48,7 @@ struct ExecutionPayload {
     std::map<std::string,std::string> trace_tags;
 };
 
-enum class ExecutionProgressKind { START, PREEMPT, RESUME };
+enum class ExecutionProgressKind { START, PREEMPT, RESUME, SERVICE };
 struct ExecutionProgress {
     ExecutionProgressKind kind{ExecutionProgressKind::START};
     uint64_t request_id{0};

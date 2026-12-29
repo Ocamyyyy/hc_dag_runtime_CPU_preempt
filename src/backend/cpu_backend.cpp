@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <sched.h>
 #include <time.h>
+#include <algorithm>
 
 namespace {
 int64_t time_us() {
@@ -56,18 +57,26 @@ public:
         ++active;
         identities.insert(identity);
         const int priority = request.priority;
+        const auto service_origin = std::make_shared<int64_t>(0);
         const auto progress = [notify=request.on_progress,identity,job=request.job_id,node=request.node_id,
-                               resource=request.target.resource_id](bool resumed,int64_t service) {
+                               resource=request.target.resource_id,service_origin](bool resumed,int64_t service) {
             if (!notify) return;
             try { notify({resumed ? ExecutionProgressKind::RESUME : ExecutionProgressKind::PREEMPT,
-                          identity,job,node,resource,time_us(),service}); } catch (...) {}
+                          identity,job,node,resource,time_us(),std::max<int64_t>(0,service-*service_origin)}); } catch (...) {}
         };
         auto operation = [this, request = std::move(request),
-                                  callback = std::move(callback), implementation, payload, lease, domain] () mutable {
+                                  callback = std::move(callback), implementation, payload, lease, domain,service_origin] () mutable {
             ExecutionResult result;
             const int64_t start = time_us();
             const int64_t service_start = CpuWorker::processor_service_us();
+            *service_origin = service_start;
             try {
+                if (request.on_progress) CpuWorker::set_service_observer(
+                    [notify=request.on_progress,identity=request.request_id,job=request.job_id,node=request.node_id,
+                     resource=request.target.resource_id,service_origin](int64_t service) {
+                        try { notify({ExecutionProgressKind::SERVICE,identity,job,node,resource,time_us(),
+                                      std::max<int64_t>(0,service-*service_origin)}); } catch (...) {}
+                    });
                 if (request.on_progress)
                     request.on_progress({ExecutionProgressKind::START,request.request_id,request.job_id,
                         request.node_id,request.target.resource_id,start,0});

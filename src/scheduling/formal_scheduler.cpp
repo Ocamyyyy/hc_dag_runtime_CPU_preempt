@@ -276,7 +276,7 @@ FormalScheduler::FormalScheduler(Contract contract, Mode mode)
 void FormalScheduler::suspend_soft(const std::string& reason) {
     overrun_ = true;
     ++revision_;
-    trace_.push_back({"RUNTIME_SAFETY_GATE",now_,{-1,0,-1},{},0,0,0,reason});
+    record_trace({"RUNTIME_SAFETY_GATE",now_,{-1,0,-1},{},0,0,0,reason});
 }
 
 void FormalScheduler::materialize(int task_id, Tick release) {
@@ -284,7 +284,11 @@ void FormalScheduler::materialize(int task_id, Tick release) {
     for (const auto& path : task.initial_slack) {
         PathKey key{task_id, release, path.first};
         if (current_.count(key)) continue;
-        current_[key] = path.second - (future_.count(key) ? future_.at(key) : 0);
+        const auto inherited = future_.count(key) ? future_.at(key) : 0;
+        current_[key] = path.second - inherited;
+        record_trace({"PATH_MATERIALIZE",now_,key,{},inherited,0,0,
+                      inherited ? "future reservation inherited" : "initial path budget",
+                      current_.at(key),path.second});
         future_.erase(key);
     }
     ++revision_;
@@ -320,7 +324,7 @@ void FormalScheduler::update(Schedule schedule, Tick now) {
     }
     schedule_ = std::move(schedule);
     now_ = now;
-    trace_.push_back({"PREDICTION_UPDATE",now_,{-1,0,-1},{},0,0,0,"actual runtime snapshot; committed debits retained"});
+    record_trace({"PREDICTION_UPDATE",now_,{-1,0,-1},{},0,0,0,"actual runtime snapshot; committed debits retained"});
     for (const auto& entry : schedule_) materialize(entry.second.task, entry.second.release);
     ++revision_;
 }
@@ -335,6 +339,7 @@ Admission FormalScheduler::assess(Candidate candidate) const {
     Admission result;
     result.revision = revision_;
     result.candidate = candidate;
+    if (committed_.size() >= 65536) { result.reason = "ACTION_ID_CAPACITY: admission suspended without forgetting commitments"; return result; }
     if (overrun_) { result.reason = "TIMING_CONTRACT_VIOLATION: Soft admission suspended"; return result; }
     const auto& legal = candidate.kind == ActionKind::Fpga ? contract_.rps : contract_.npus;
     if (candidate.duration <= 0 || candidate.rec < 0 || candidate.rec > candidate.duration ||
@@ -355,7 +360,9 @@ Admission FormalScheduler::assess(Candidate candidate) const {
             if (index > INT64_MAX / task.period) break;
             const Tick release = checked_add(task.offset, index * task.period);
             if (release > end) break;
-            if (release >= now_ && !releases.count(release)) releases[release] = nullptr;
+            const auto retired = retired_release_.find(task.id);
+            if (release >= now_ && !releases.count(release) &&
+                (retired == retired_release_.end() || release > retired->second)) releases[release] = nullptr;
             if (releases.size() > 100000) throw std::runtime_error("admission release horizon exceeded");
         }
         for (const auto& entry : releases) {
@@ -420,7 +427,7 @@ bool FormalScheduler::commit(const Admission& admission, const std::string& acti
             const auto initial = remaining(debit.key);
             current_[debit.key] = initial - debit.cost;
         }
-        trace_.push_back({"PATH_DEBIT", now_, debit.key, {}, double(debit.cost), 0, 0,
+        record_trace({"PATH_DEBIT", now_, debit.key, {}, double(debit.cost), 0, 0,
                           action_id + (debit.future ? ":future" : ":current")});
     }
     ++revision_;
@@ -443,7 +450,7 @@ void FormalScheduler::record_saving(const Saving& saving) {
     const Tick execution = saving.same_execution_boundary ? std::max<Tick>(0, node.execution - saving.actual_execution) : 0;
     const Tick configuration = saving.same_configuration_boundary ? std::max<Tick>(0, node.reconfiguration - saving.actual_configuration) : 0;
     for (const auto& path : task.paths) if (std::find(path.second.begin(), path.second.end(), node.id) != path.second.end()) {
-        trace_.push_back({"SAVING_CANDIDATE_ONLY", now_, {task.id, job->second.release, path.first},
+        record_trace({"SAVING_CANDIDATE_ONLY", now_, {task.id, job->second.release, path.first},
                           saving.node, 0, execution, configuration,
                           mode_ == Mode::SlackReclaim ? "NO_CERTIFICATE: never credited to admission" : "shadow only"});
     }
@@ -452,7 +459,7 @@ void FormalScheduler::record_saving(const Saving& saving) {
          saving.actual_configuration < *node.minimum_reconfiguration)) {
         overrun_ = true;
         ++revision_;
-        trace_.push_back({"TIMING_LOWER_BOUND_VIOLATION", now_, {-1,0,-1}, saving.node, 0, 0, 0,
+        record_trace({"TIMING_LOWER_BOUND_VIOLATION", now_, {-1,0,-1}, saving.node, 0, 0, 0,
                           "actual demand below imported minimum; waiting-window certificate no longer applicable"});
     }
     if ((saving.same_execution_boundary && saving.actual_execution > node.execution) ||
@@ -465,8 +472,34 @@ void FormalScheduler::record_overrun(Ref node, Tick measured, Tick budget) {
     if (measured <= budget) return;
     overrun_ = true;
     ++revision_;
-    trace_.push_back({"BUDGET_OVERRUN", now_, {-1, 0, -1}, node, 0, 0, 0,
+    record_trace({"BUDGET_OVERRUN", now_, {-1, 0, -1}, node, 0, 0, 0,
                       std::to_string(measured) + ">" + std::to_string(budget)});
+}
+
+void FormalScheduler::retire_settled_job(JobKey identity, bool aborted) {
+    const auto found = schedule_.find(identity);
+    if (found == schedule_.end()) return;
+    const auto& job = found->second;
+    if (job.completed.size() != contract_.tasks.at(job.task).nodes.size() && !(aborted && overrun_))
+        throw std::logic_error("cannot retire unfinished Hard job without failure isolation");
+    record_trace({"HARD_JOB_RETIRED",now_,{job.task,job.release,-1},{job.task,job.id,-1},0,0,0,
+                  aborted ? "settled failure; Soft remains suspended" : "history archived; live state released"});
+    for (auto iterator = current_.begin(); iterator != current_.end();) {
+        if (std::get<0>(iterator->first) == job.task && std::get<1>(iterator->first) == job.release) {
+            record_trace({"PATH_RETIRED",now_,iterator->first,{},0,0,0,"no transfer to another Job",
+                          iterator->second,contract_.tasks.at(job.task).initial_slack.at(std::get<2>(iterator->first))});
+            iterator = current_.erase(iterator);
+        } else ++iterator;
+    }
+    for (auto iterator = savings_.begin(); iterator != savings_.end();) {
+        if (iterator->task == job.task && iterator->job == job.id) iterator = savings_.erase(iterator);
+        else ++iterator;
+    }
+    const auto retired = retired_release_.find(identity.first);
+    if (retired == retired_release_.end() || retired->second < job.release)
+        retired_release_[identity.first] = job.release;
+    schedule_.erase(found);
+    ++revision_;
 }
 
 bool ResidentIdentity::operator==(const ResidentIdentity& other) const {

@@ -26,6 +26,7 @@ public:
                           std::function<void(bool, int64_t)> suspended);
     static void checkpoint();
     static int64_t processor_service_us();
+    static void set_service_observer(std::function<void(int64_t)> observer);
     static int context_error();
     int get_core() const { return cpu_core_; }
     int get_actual_core() const { return actual_core_.load(); }
@@ -40,6 +41,8 @@ private:
         uint64_t sequence;
         std::function<void()> operation;
         std::function<void(bool,int64_t)> suspended;
+        std::function<void(int64_t)> service_observer;
+        int64_t next_service_report_us{0};
         std::shared_ptr<Fiber> fiber;
         bool cooperative{false};
     };

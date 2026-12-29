@@ -1,0 +1,26 @@
+{
+  "version": "dagtest-rt-v1-pilot-20261227-r1",
+  "source_root": "D:\\Workspace\\SARTest\\DPR_references\\DAG",
+  "files": {
+    "optimizer_parameters.json": "24da7f472edf9c78243f013b8753cbab5d2b6023ef37408ee1590b0b4ec69534",
+    "workload_and_environment_contract.json": "08b6040b101306090de1f497fa2d7da84688339d615f9b3f62521522c66759f4",
+    "dpr_parameters.json": "784fcc44f25824a9eacfe5600377c2adb49e94763e768418fae31ad7341d5f23",
+    "dpr_statistics.json": "2d3ead2965b3fe008ae336792d0d03993d09dee9fa5689a4627b33116aaf9ea9",
+    "dpr_transition_observations.json": "716b2e6955fc6a96fb980fdd7cc1693a466eab9fef14b744737b626b922b46d9",
+    "hard_sar/graph.json": "7bbedb1795c2f74f01707f96f058bd6cd852a473f35a557e6e716b1f56a93aa3",
+    "hard_sar/node_capabilities.json": "4ea9fd6065a67f435560c8b1442f011b08010ee9e739173e6ef6fc95e3f71713",
+    "hard_sar/backend_contract.json": "d0c4a030681effdfe38f272dbbb1838f0318487a97a830c8a8726bf0d5756fde",
+    "hard_sar/buffer_contracts.json": "992dbb897866adf21073ac210a53773b3bf1d7a79d0237b8a53fe999e60e31d8",
+    "hard_eo/graph.json": "d7fef8c674d7f3ddff22d172e27511182cc8f9445ad1abd2a68e1bc91083ccaa",
+    "hard_eo/node_capabilities.json": "0f37b712fc50524bc81f06f264e6a8d7e2014799564053e32ef8dfc1ce248be8",
+    "hard_eo/backend_contract.json": "8f10fcf47f2c8fe8f051f7ebefcb4e5a68f5d1765865c45d066a8dc46520285e",
+    "hard_eo/buffer_contracts.json": "936e39650a39c32ea1958efb35bec2a9437b6ba0eefe7f043ca78db7db5adb86",
+    "soft_eo/graph.json": "a7fa4e60109c4d63723df19e9952b8cb7e1c03d5f542f68c2264a024afaa8b5f",
+    "soft_eo/node_capabilities.json": "7e624ca6b862b264aa2a016083b3897acc85f406ea76e0546f5c47001fc38c05",
+    "soft_eo/backend_contract.json": "8031306621a96a9e94d81a197582be898017697eb78bdf8a329c68f6b7def278",
+    "soft_eo/buffer_contracts.json": "362c889f5ec6e626e2d8234c517ff2bf7db4a76c76a7fe9e3791cff2ddffe319",
+    "dpr_capabilities.json": "0a2759446c334ee8b837b368d991b3af5444691c4ccc5d3bb95bef16ce8d5cae",
+    "timing_components.json": "6828ff72dbd255f25b3447e72dd73b54be7b32eb8ee11b55ecf3f379d940a03c",
+    "acceptance_audit.json": "8c44172988abcad041503dba982332842337c190822918b826a66ec7b7a2fd86"
+  }
+}

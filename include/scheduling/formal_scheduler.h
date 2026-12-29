@@ -1,6 +1,8 @@
 #pragma once
 #include "model/scheduling_contract.h"
 #include <iosfwd>
+#include <deque>
+#include <functional>
 
 namespace chapter4 {
 struct Ref {
@@ -120,6 +122,10 @@ public:
     void record_overrun(Ref node, Tick measured, Tick budget);
     void suspend_soft(const std::string& reason);
     void write_trace(std::ostream& output) const;
+    void set_trace_sink(std::function<void(std::string)> sink) { trace_sink_ = std::move(sink); }
+    uint64_t revision() const { return revision_; }
+    uint64_t trace_evictions() const { return trace_evictions_; }
+    void retire_settled_job(JobKey identity, bool aborted = false);
     double remaining(PathKey key) const;
     const std::map<PathKey, double>& future_reservations() const { return future_; }
     bool soft_enabled() const { return !overrun_; }
@@ -140,6 +146,7 @@ private:
         Tick execution_candidate{0};
         Tick configuration_candidate{0};
         std::string detail;
+        double remaining_budget{-1}, initial_budget{-1};
     };
     Contract contract_;
     Mode mode_;
@@ -149,9 +156,14 @@ private:
     Schedule schedule_;
     std::map<PathKey, double> current_;
     std::map<PathKey, double> future_;
+    std::map<int,Tick> retired_release_;
     std::set<std::string> committed_;
     std::set<Ref> savings_;
-    std::vector<Trace> trace_;
+    void record_trace(Trace event);
+    std::string trace_row(const Trace& event) const;
+    std::deque<Trace> trace_;
+    std::function<void(std::string)> trace_sink_;
+    uint64_t trace_evictions_{0};
 };
 
 struct ResidentIdentity {

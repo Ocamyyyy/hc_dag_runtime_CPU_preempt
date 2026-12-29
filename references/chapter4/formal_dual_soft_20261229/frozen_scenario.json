@@ -1,0 +1,107 @@
+{
+  "schema": "chapter4-frozen-dual-soft-scenario-v1",
+  "release": "chapter4-formal-dual-soft-20261229",
+  "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+  "selection": {
+    "method": "QHA",
+    "seed": 91832,
+    "budget": 384,
+    "objective": "BOUND_UPPER",
+    "coverage_constraint": false,
+    "global_optimum_proven": false
+  },
+  "analysis_mode": "FIXED_DETERMINISTIC_ENGINEERING_BUDGET",
+  "task_instances": [
+    {
+      "task_id": 0,
+      "name": "hard_eo",
+      "contract": "hard_eo",
+      "criticality": "hard",
+      "period_ms": 15001,
+      "deadline_ms": 15000,
+      "offset_ms": 0,
+      "priority": 0,
+      "max_active_jobs": 3,
+      "buffer_namespace": "task/0/job/<job_id>",
+      "soft_service_requirement": null
+    },
+    {
+      "task_id": 1,
+      "name": "hard_sar",
+      "contract": "hard_sar",
+      "criticality": "hard",
+      "period_ms": 90001,
+      "deadline_ms": 90000,
+      "offset_ms": 0,
+      "priority": 1,
+      "max_active_jobs": 3,
+      "buffer_namespace": "task/1/job/<job_id>",
+      "soft_service_requirement": null
+    },
+    {
+      "task_id": 2,
+      "name": "soft_eo_1",
+      "contract": "soft_eo",
+      "criticality": "soft",
+      "period_ms": 15000,
+      "deadline_ms": null,
+      "offset_ms": 7300,
+      "priority": null,
+      "max_active_jobs": 3,
+      "buffer_namespace": "task/2/job/<job_id>",
+      "soft_service_requirement": "best effort under Hard-Safe admission; no guaranteed per-job deadline"
+    },
+    {
+      "task_id": 3,
+      "name": "soft_eo_2",
+      "contract": "soft_eo",
+      "criticality": "soft",
+      "period_ms": 15000,
+      "deadline_ms": null,
+      "offset_ms": 14800,
+      "priority": null,
+      "max_active_jobs": 3,
+      "buffer_namespace": "task/3/job/<job_id>",
+      "soft_service_requirement": "best effort under Hard-Safe admission; no guaranteed per-job deadline"
+    }
+  ],
+  "experiment_window": {
+    "start_ms": 0,
+    "end_ms": 900001,
+    "semantics": "half-open [0,900001); not a steady-state certificate"
+  },
+  "initial_rp": {
+    "10": {
+      "bitstream": "Bypass",
+      "idle_mw": 0.154
+    },
+    "11": {
+      "bitstream": "Bypass",
+      "idle_mw": 0.304
+    }
+  },
+  "soft_policy": {
+    "weight_aoi": 1,
+    "weight_progress": 1,
+    "weight_queue": 0.5,
+    "weight_reuse": 0.5,
+    "weight_reconfiguration": 0.25,
+    "weight_occupancy": 0.25
+  },
+  "hard_reconfiguration": "EVERY_JOB_EVERY_FPGA_NODE",
+  "soft_reconfiguration": "RESIDENT_REUSE_WITH_ADMISSION",
+  "early_real_completion_callback_enabled": false,
+  "hard_resident_dpr_skip_enabled": false,
+  "empirical_timing_not_proven_wcet": true,
+  "shared_resource_assumptions": [
+    "Empirical all-observed maximum plus 25 percent; NOT proven WCET.",
+    "Fixed durations at rounded conservative budgets; not a variable-duration proof.",
+    "Resource-parallel MODEL; current backend DEVICE_IO_LOCK serializes device calls.",
+    "DDR, control-core, notification, model switching and buffer lease costs not certified.",
+    "SAR mixed-chain numeric equivalence and FFT after heterogeneous DPR not established.",
+    "Target-only DPR budget across unmeasured transitions is a MODEL assumption.",
+    "NPU power covers PL support only, not full NPU silicon.",
+    "FPGA/NPU activity fraction 1/2 is a sensitivity assumption, not measurement.",
+    "DPR observed phase proportions rescaled to empirical API budget; not measured activity."
+  ]
+}

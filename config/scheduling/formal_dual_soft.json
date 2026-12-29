@@ -1,0 +1,37 @@
+{
+  "schema": "chapter4-runtime-deployment-profile-v1",
+  "release": "chapter4-formal-dual-soft-20261229",
+  "commit": "51323ca00819b0d93b9d08925987faafca226166",
+  "deployment_package": "../../references/chapter4/formal_dual_soft_20261229",
+  "cpu_topology": "../runtime/measured_three_core.conf",
+  "sar_input_mode": "ReferenceReplay",
+  "features": {
+    "actual_completion_feedback": "SHADOW_AND_FAIL_CLOSED_ON_TIMING_MODEL_VIOLATION",
+    "hard_resident_dpr_skip": false,
+    "certified_slack_reclaim": false
+  },
+  "logical_to_physical": {
+    "0": "CPU0",
+    "1": "CPU1",
+    "10": "RP0",
+    "11": "RP1",
+    "20": "STATIC_NPU",
+    "99": "SHARED_REC"
+  },
+  "history": {
+    "runtime_ring_events": 8192,
+    "scheduler_ring_events": 8192,
+    "retired_outcomes": 256,
+    "archive_queue_events": 4096,
+    "archive_queue_bytes": 8388608,
+    "archive_writer_core": 3
+  },
+  "deployment_ready": false,
+  "qualification_blockers": [
+    "Soft 352 FPGA ImageMake and persistent NPU implementation not yet bound to this Runtime",
+    "Hard 640 and Soft 352 dual-model switching, input leases and full API blocking costs unqualified",
+    "Latest dual-RP restart/isolation/restore integration and actual Bypass confirmation required",
+    "Hard CPU functions lacking safe-point qualification cannot be marked cooperative",
+    "Whole-window frozen differential and variable-duration admission/reclaim proof incomplete"
+  ]
+}

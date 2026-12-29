@@ -1,0 +1,10 @@
+{
+  "python": "3.11.15 (main, Apr 14 2026, 14:31:26) [MSC v.1944 64 bit (AMD64)]",
+  "platform": "Windows-10-10.0.26300-SP0",
+  "installed": {
+    "numpy": "2.4.6",
+    "scipy": "1.17.1",
+    "pytest": "9.2.0"
+  },
+  "claim": "tested build environment, not a cross-platform bit-exact promise"
+}

@@ -53,7 +53,18 @@ struct Contract {
     int rec{-1};
     std::map<int, std::string> initial_rm;
     std::map<int, Task> tasks;
-    static Contract load(const std::string& path, const std::string& expected_sha256);
+    static Contract load(const std::string& path, const std::string& expected_sha256,
+                         const std::map<int,std::string>& instance_names = {});
+};
+
+struct ExecutionBinding;
+struct FrozenDeployment {
+    Contract contract;
+    Tick window_start{0}, window_end{0};
+    std::map<int,unsigned> max_active_jobs;
+    std::map<std::string,double> policy_weights;
+    static FrozenDeployment load(const std::string& package_root);
+    TaskTemplate instantiate(int task_id, const std::map<std::string,ExecutionBinding>& bindings) const;
 };
 
 struct ExecutionBinding {

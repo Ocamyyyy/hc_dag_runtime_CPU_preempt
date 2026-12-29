@@ -1,5 +1,29 @@
 # HC DAG Runtime CPU/FPGA Middleware
 
+最新增量见`docs/stage9_frozen_runtime.md`：正式双Soft交接包已本地化并增加四任务加载，
+补齐安全点CPU服务反馈、不可变预测/实际时间记录、Job/路径退休及有界异步Trace归档。
+`chapter4_runtime_inspect --scenario config/scheduling/formal_dual_soft.json --inspect-only --predict`
+可检查冻结场景，不访问硬件。**四任务真实设备入口、352模型FPGA/NPU绑定、双模型切换、
+生产级安全DPR及认证余量回收尚未完成**，不能启动或宣称正式900.001秒实机验收。
+
+```mermaid
+flowchart TB
+  C["Model: config + FrozenDeployment<br/>四任务 DAG / QHA固定映射 / 预算"] --> R
+  E["周期 ReleaseTimer / submit_soft_job<br/>独立Job与Buffer上下文"] --> R
+  R["RuntimeManager<br/>身份校验 / 依赖推进 / 失败收敛 / Job退休"] <--> S
+  S["FormalScheduler<br/>Hard预测 / Soft效用 / 统一当前与未来路径预算"]
+  R --> D["Dispatcher + Registry<br/>逻辑资源 / 功能 / 参数与Buffer资格"]
+  D --> CPU["CpuBackend + 原CpuWorker<br/>真实算子 / 安全点 / SERVICE / PREEMPT / RESUME"]
+  D --> FPGA["FpgaBackend + RPStateManager<br/>CONFIG独立于SUBMIT"]
+  D --> NPU["NpuBackend<br/>不可抢占执行协议"]
+  FPGA --> FD["Device/Application<br/>本地CSA会话 / FPGA Manager / DMA / Router"]
+  NPU --> ND["本地EO SDK与Hard Session<br/>Soft模型/切换与安全共存接线待完成"]
+  CPU --> A["应用适配 csa.cpp / eo.cpp<br/>真实计算与有所有权Buffer"]
+  CPU & FPGA & NPU --> V["异步实际完成与进度事件<br/>CONFIG_COMPLETE不能推进DAG"]
+  V --> R
+  R & S --> T["有界TraceArchive → JSONL / status<br/>离线CSV：预测/实际、资源、Job、路径预算"]
+```
+
 第八阶段见`docs/stage8_progress.md`：异常重启后的源码/构建已恢复，主机8/8回归、
 正式模式下的真实CPU安全点抢占闭环20次重复及AArch64链接检查通过。
 后续增量见`docs/stage8_increment.md`：现为9/9主机回归，动态选核、跨Job FPGA批次、

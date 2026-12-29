@@ -1,0 +1,259 @@
+{
+  "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+  "files": [
+    {
+      "package_path": "contracts/acceptance_audit.json",
+      "source_git_path": "experiments/real_heterogeneous/pilot_20261227/contracts/acceptance_audit.json",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "8c44172988abcad041503dba982332842337c190822918b826a66ec7b7a2fd86"
+    },
+    {
+      "package_path": "contracts/dpr_capabilities.json",
+      "source_git_path": "experiments/real_heterogeneous/pilot_20261227/contracts/dpr_capabilities.json",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "0a2759446c334ee8b837b368d991b3af5444691c4ccc5d3bb95bef16ce8d5cae"
+    },
+    {
+      "package_path": "contracts/dpr_parameters.json",
+      "source_git_path": "experiments/real_heterogeneous/pilot_20261227/contracts/dpr_parameters.json",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "784fcc44f25824a9eacfe5600377c2adb49e94763e768418fae31ad7341d5f23"
+    },
+    {
+      "package_path": "contracts/dpr_statistics.json",
+      "source_git_path": "experiments/real_heterogeneous/pilot_20261227/contracts/dpr_statistics.json",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "2d3ead2965b3fe008ae336792d0d03993d09dee9fa5689a4627b33116aaf9ea9"
+    },
+    {
+      "package_path": "contracts/dpr_transition_observations.json",
+      "source_git_path": "experiments/real_heterogeneous/pilot_20261227/contracts/dpr_transition_observations.json",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "716b2e6955fc6a96fb980fdd7cc1693a466eab9fef14b744737b626b922b46d9"
+    },
+    {
+      "package_path": "contracts/hard_eo/backend_contract.json",
+      "source_git_path": "experiments/real_heterogeneous/pilot_20261227/contracts/hard_eo/backend_contract.json",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "8f10fcf47f2c8fe8f051f7ebefcb4e5a68f5d1765865c45d066a8dc46520285e"
+    },
+    {
+      "package_path": "contracts/hard_eo/buffer_contracts.json",
+      "source_git_path": "experiments/real_heterogeneous/pilot_20261227/contracts/hard_eo/buffer_contracts.json",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "936e39650a39c32ea1958efb35bec2a9437b6ba0eefe7f043ca78db7db5adb86"
+    },
+    {
+      "package_path": "contracts/hard_eo/graph.json",
+      "source_git_path": "experiments/real_heterogeneous/pilot_20261227/contracts/hard_eo/graph.json",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "d7fef8c674d7f3ddff22d172e27511182cc8f9445ad1abd2a68e1bc91083ccaa"
+    },
+    {
+      "package_path": "contracts/hard_eo/node_capabilities.json",
+      "source_git_path": "experiments/real_heterogeneous/pilot_20261227/contracts/hard_eo/node_capabilities.json",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "0f37b712fc50524bc81f06f264e6a8d7e2014799564053e32ef8dfc1ce248be8"
+    },
+    {
+      "package_path": "contracts/hard_sar/backend_contract.json",
+      "source_git_path": "experiments/real_heterogeneous/pilot_20261227/contracts/hard_sar/backend_contract.json",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "d0c4a030681effdfe38f272dbbb1838f0318487a97a830c8a8726bf0d5756fde"
+    },
+    {
+      "package_path": "contracts/hard_sar/buffer_contracts.json",
+      "source_git_path": "experiments/real_heterogeneous/pilot_20261227/contracts/hard_sar/buffer_contracts.json",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "992dbb897866adf21073ac210a53773b3bf1d7a79d0237b8a53fe999e60e31d8"
+    },
+    {
+      "package_path": "contracts/hard_sar/graph.json",
+      "source_git_path": "experiments/real_heterogeneous/pilot_20261227/contracts/hard_sar/graph.json",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "7bbedb1795c2f74f01707f96f058bd6cd852a473f35a557e6e716b1f56a93aa3"
+    },
+    {
+      "package_path": "contracts/hard_sar/node_capabilities.json",
+      "source_git_path": "experiments/real_heterogeneous/pilot_20261227/contracts/hard_sar/node_capabilities.json",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "4ea9fd6065a67f435560c8b1442f011b08010ee9e739173e6ef6fc95e3f71713"
+    },
+    {
+      "package_path": "contracts/optimizer_parameters.json",
+      "source_git_path": "experiments/real_heterogeneous/pilot_20261227/contracts/optimizer_parameters.json",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "24da7f472edf9c78243f013b8753cbab5d2b6023ef37408ee1590b0b4ec69534"
+    },
+    {
+      "package_path": "contracts/provenance.json",
+      "source_git_path": "experiments/real_heterogeneous/pilot_20261227/contracts/provenance.json",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "63bed31889daaacb9734c9bb78b86baf9c740e6d01d843ea50cd3d07a3acc8b1"
+    },
+    {
+      "package_path": "contracts/soft_eo/backend_contract.json",
+      "source_git_path": "experiments/real_heterogeneous/pilot_20261227/contracts/soft_eo/backend_contract.json",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "8031306621a96a9e94d81a197582be898017697eb78bdf8a329c68f6b7def278"
+    },
+    {
+      "package_path": "contracts/soft_eo/buffer_contracts.json",
+      "source_git_path": "experiments/real_heterogeneous/pilot_20261227/contracts/soft_eo/buffer_contracts.json",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "362c889f5ec6e626e2d8234c517ff2bf7db4a76c76a7fe9e3791cff2ddffe319"
+    },
+    {
+      "package_path": "contracts/soft_eo/graph.json",
+      "source_git_path": "experiments/real_heterogeneous/pilot_20261227/contracts/soft_eo/graph.json",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "a7fa4e60109c4d63723df19e9952b8cb7e1c03d5f542f68c2264a024afaa8b5f"
+    },
+    {
+      "package_path": "contracts/soft_eo/node_capabilities.json",
+      "source_git_path": "experiments/real_heterogeneous/pilot_20261227/contracts/soft_eo/node_capabilities.json",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "7e624ca6b862b264aa2a016083b3897acc85f406ea76e0546f5c47001fc38c05"
+    },
+    {
+      "package_path": "contracts/timing_components.json",
+      "source_git_path": "experiments/real_heterogeneous/pilot_20261227/contracts/timing_components.json",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "6828ff72dbd255f25b3447e72dd73b54be7b32eb8ee11b55ecf3f379d940a03c"
+    },
+    {
+      "package_path": "contracts/workload_and_environment_contract.json",
+      "source_git_path": "experiments/real_heterogeneous/pilot_20261227/contracts/workload_and_environment_contract.json",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "08b6040b101306090de1f497fa2d7da84688339d615f9b3f62521522c66759f4"
+    },
+    {
+      "package_path": "runtime_code/src/__init__.py",
+      "source_git_path": "src/__init__.py",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "edd0db1e4de28fc868f207409a345c45e9369bc66525c4d2c3f8a4434e270fbe"
+    },
+    {
+      "package_path": "runtime_code/src/admission.py",
+      "source_git_path": "src/admission.py",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "1f45ad36cfac083cfe5dc7ac5580cdf2887444a86ac1534855838340c92436f2"
+    },
+    {
+      "package_path": "runtime_code/src/baselines.py",
+      "source_git_path": "src/baselines.py",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "688a981f355c799838529e4b97a2f2d06b2abc4d6345813016a570ccab884645"
+    },
+    {
+      "package_path": "runtime_code/src/hard_rta.py",
+      "source_git_path": "src/hard_rta.py",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "7d6d6514690128834269c3eb2fbc55fc024d407b07c87a3916615a6543b78daa"
+    },
+    {
+      "package_path": "runtime_code/src/hard_schedule.py",
+      "source_git_path": "src/hard_schedule.py",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "a8901ad4a2c0b9ff0cf4f042be2a840872f88f1e72006027fa758129c78c0daa"
+    },
+    {
+      "package_path": "runtime_code/src/metrics.py",
+      "source_git_path": "src/metrics.py",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "8d214b4ed3e1a5617158effb74716ee1f66d190ccf6beecfd06aa494d4178305"
+    },
+    {
+      "package_path": "runtime_code/src/model.py",
+      "source_git_path": "src/model.py",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "5d72dba3639d3217c576c1804a8dea359cfaff9afec09f34300f4c0eb0a98cb2"
+    },
+    {
+      "package_path": "runtime_code/src/platform.py",
+      "source_git_path": "src/platform.py",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "530e8d47885baf6a30dd2f9ac7b14e08e30b4fb28ab8cd817246f2591570af0c"
+    },
+    {
+      "package_path": "runtime_code/src/policy.py",
+      "source_git_path": "src/policy.py",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "ab03370b728da367cfd7a4b67f6b5dedacd7862036493d1e145a752e45d41734"
+    },
+    {
+      "package_path": "runtime_code/src/runtime.py",
+      "source_git_path": "src/runtime.py",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "77289d44d48ccada459daa81fb0692994473a1d3f9e3ca72103d649c9c2a32bd"
+    },
+    {
+      "package_path": "runtime_code/src/runtime_debug.py",
+      "source_git_path": "src/runtime_debug.py",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "a97984d9843ca8fe2c1055f8776a74175678c0fcb3227c288780bcc7fcf9aac1"
+    },
+    {
+      "package_path": "runtime_code/src/runtime_state.py",
+      "source_git_path": "src/runtime_state.py",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "ad60b33bee9ec1cef1a34ef9630c575264b28873541ae521e5b717d80bf7c51a"
+    },
+    {
+      "package_path": "runtime_code/src/runtime_trace.py",
+      "source_git_path": "src/runtime_trace.py",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "27c624eb34c13feadadc16964777b52a3d345bea19597b7ba5c5c097dc70b144"
+    },
+    {
+      "package_path": "runtime_code/src/soft_schedule.py",
+      "source_git_path": "src/soft_schedule.py",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "8b881a079c59b1116885cc33ba634a87c3a07de80e8a2d07391f1f91aa898c24"
+    },
+    {
+      "package_path": "runtime_code/src/static_mapping_adapter.py",
+      "source_git_path": "src/static_mapping_adapter.py",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "fc6d482637b209e1b8e9a7eb80ae389f62e44f3311af1a8bc5de14c4ad0b3004"
+    },
+    {
+      "package_path": "runtime_code/src/unified_admission.py",
+      "source_git_path": "src/unified_admission.py",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "b5d8b68107401f491624d151a9b79a49d01f54e9c621a6cf6bed6e4dd237a680"
+    },
+    {
+      "package_path": "runtime_code/src/unified_runtime.py",
+      "source_git_path": "src/unified_runtime.py",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "ab11e41e367e61507b481702ba60c3cb0dad06cc5b2790a363d7968d9c50af99"
+    },
+    {
+      "package_path": "runtime_code/src/workload.py",
+      "source_git_path": "src/workload.py",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321",
+      "sha256": "903ed99fb312e5568075ba2413b9a1b49e8769dfc8ade6fe2b616c847249dd8a"
+    }
+  ],
+  "pinned_experiment_evidence": [
+    {
+      "source_git_path": "experiments/real_heterogeneous/period_joint_screen/dual_soft_evidence/runtime_interface.json",
+      "sha256": "37a646b9158262827f72dae6807807fdc846c899f680027936de0fd16837ee5f",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+    },
+    {
+      "source_git_path": "experiments/real_heterogeneous/period_joint_screen/dual_soft_evidence/runtime_trace.json",
+      "sha256": "48b49d89cb34332b2e48792a2913ee5bc27dae491f6003a17134888c862cd904",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+    },
+    {
+      "source_git_path": "experiments/real_heterogeneous/period_joint_screen/dual_soft_evidence/mixed_runtime.json",
+      "sha256": "7f9e95a83502ef61ff70c63d0bfce4b3d0c5f94b97c904676bf0ac08943aaa76",
+      "source_commit": "935d289f65eeee7122b74fe019c458a7202c3321"
+    }
+  ],
+  "original_interface_sha256": "c81bf49a9083a2d1b3ed16a1042c2ca7711f095ca1f0c61219dca7ec339a25bb",
+  "source_run": "QHA_s91832",
+  "source_path_policy": "repository-relative names; raw measurement provenance paths are origin text, never loader dependencies"
+}

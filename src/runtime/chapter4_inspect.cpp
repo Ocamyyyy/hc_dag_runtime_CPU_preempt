@@ -2,19 +2,24 @@
 #include "icraft-xir/utils/json.hpp"
 #include <iostream>
 #include <stdexcept>
+#include <filesystem>
+#include <fstream>
 
 int main(int argc, char** argv) {
     try {
-        std::string input, digest;
+        std::string input, digest, deployment, scenario;
         chapter4::Mode mode = chapter4::Mode::Baseline;
         bool predict = false;
         for (int index = 1; index < argc; ++index) {
             const std::string option = argv[index];
             if (option == "--predict") { predict = true; continue; }
-            if (option == "--run") throw std::runtime_error("BLOCKED: formal live dispatch/preemption/DFX/model switching not integrated; use inspection only");
+            if (option == "--inspect-only") continue;
+            if (option == "--run") throw std::runtime_error("BLOCKED: dual-model NPU/Soft FPGA adapters, safe dual-RP DPR and variable-duration admission are not qualified; inspection only");
             if (index + 1 >= argc) throw std::invalid_argument("option requires value");
             const std::string value = argv[++index];
             if (option == "--interface") input = value;
+            else if (option == "--deployment") deployment = value;
+            else if (option == "--scenario") scenario = value;
             else if (option == "--sha256") digest = value;
             else if (option == "--mode") {
                 if (value == "Baseline") mode = chapter4::Mode::Baseline;
@@ -23,12 +28,43 @@ int main(int argc, char** argv) {
                 else throw std::invalid_argument("unknown mode");
             } else throw std::invalid_argument("unknown option");
         }
-        const auto contract = chapter4::Contract::load(input,digest);
+        nlohmann::json profile;
+        if (!scenario.empty()) {
+            if (!deployment.empty() || !input.empty() || !digest.empty()) throw std::invalid_argument("--scenario is exclusive");
+            std::ifstream stream(scenario); profile = nlohmann::json::parse(stream);
+            if (profile.at("schema")!="chapter4-runtime-deployment-profile-v1" ||
+                profile.at("commit")!="51323ca00819b0d93b9d08925987faafca226166" ||
+                profile.at("features").at("hard_resident_dpr_skip")!=false ||
+                profile.at("features").at("certified_slack_reclaim")!=false)
+                throw std::invalid_argument("unsupported or uncertified deployment profile");
+            deployment=(std::filesystem::path(scenario).parent_path()/profile.at("deployment_package").get<std::string>()).string();
+        }
+        if (!deployment.empty() && (!input.empty() || !digest.empty()))
+            throw std::invalid_argument("use --deployment OR --interface/--sha256");
+        const auto frozen = deployment.empty() ? std::optional<chapter4::FrozenDeployment>{} :
+            chapter4::FrozenDeployment::load(deployment);
+        const auto contract = frozen ? frozen->contract : chapter4::Contract::load(input,digest);
         using Json = nlohmann::json;
         Json result{{"schema","chapter4-port-inspection-v1"}, {"source_sha256",contract.source_sha256},
             {"parameter_version",contract.parameter_version}, {"tick_ns",contract.tick_ns},
             {"deployment_status",contract.deployment_status}, {"hardware_executed",false},
             {"formal_live_dispatch",false}, {"certified_slack_reclaim",false}};
+        result["formal_runtime_software_integrated"] = true;
+        result["board_ready"] = false;
+        result["inspection_scope"] = "package/model only; no device opened or Bypass loaded";
+        if (!profile.is_null()) {
+            result["sar_input_mode"] = profile.at("sar_input_mode");
+            result["qualification_blockers"] = profile.at("qualification_blockers");
+            result["logical_to_physical"] = profile.at("logical_to_physical");
+        }
+        if (frozen) {
+            result["frozen_release_commit"] = "51323ca00819b0d93b9d08925987faafca226166";
+            result["window_ms"] = {frozen->window_start,frozen->window_end};
+            result["initial_rp"] = contract.initial_rm;
+            result["policy_weights"] = frozen->policy_weights;
+            result["soft_active_limit_per_stream"] = 3;
+            result["overload"] = "DROP_INCOMING; independent Soft task identities";
+        }
         result["mode"] = mode == chapter4::Mode::Baseline ? "Baseline" : mode == chapter4::Mode::ConfigReuse ? "ConfigReuse" : "SlackReclaim";
         chapter4::Schedule jobs;
         for (const auto& entry : contract.tasks) {

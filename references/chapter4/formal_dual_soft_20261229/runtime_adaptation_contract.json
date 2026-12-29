@@ -1,0 +1,39 @@
+{
+  "schema": "chapter4-runtime-adaptation-status-v1",
+  "status": "FROZEN_MODEL_PROTOCOL_WITH_EXPLICIT_BACKEND_GAPS",
+  "features": {
+    "unified_fpga_npu_admission": "IMPLEMENTED_MODEL_PROTOCOL",
+    "event_replanning": "IMPLEMENTED_MODEL_PROTOCOL",
+    "soft_resident_dpr_skip": "IMPLEMENTED_MODEL_PROTOCOL",
+    "backend_early_api_completion_callback": "NOT_IMPLEMENTED_IN_FROZEN_MODEL",
+    "automatic_early_completion_slack_credit": "NOT_IMPLEMENTED",
+    "hard_resident_dpr_skip": "DISABLED"
+  },
+  "budget_rule": "Soft reuse charges rec=0 prospectively; never refund the same omitted DPR twice",
+  "backend_event_proposal": {
+    "status": "PROPOSAL_NOT_AN_EXECUTABLE_CALLBACK_API",
+    "required_fields": [
+      "event_id",
+      "task_id",
+      "job_id",
+      "node_id",
+      "resource_id",
+      "monotonic_time_ns",
+      "full_api_finished",
+      "transfers_finished",
+      "buffer_ownership_released",
+      "state_version",
+      "success"
+    ],
+    "event_kinds": [
+      "NODE_API_COMPLETE",
+      "DPR_API_END",
+      "DEVICE_FAILURE_OR_RESET"
+    ],
+    "quantization": "ceil(actual monotonic elapsed ns / tick_ns); never free before actual API completion"
+  },
+  "timing_gate": "Actual early completion requires valid lower bounds and re-audited variable-duration windows; upper is not lower",
+  "dpr_end_gate": "full DPR API including prepare/restore; raw bitstream transport-complete is insufficient",
+  "shared_device_gate": "resolve DEVICE_IO_LOCK/DDR/CDMA/model-switch/Buffer assumptions before claiming board timing",
+  "npu_session_forbids_dpr": false
+}

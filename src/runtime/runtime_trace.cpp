@@ -4,6 +4,49 @@
 #include <map>
 #include <ostream>
 #include <set>
+#include <stdexcept>
+
+namespace {
+nlohmann::json runtime_row(const RuntimeTraceRecord& event, int64_t epoch, bool formal) {
+    using Json = nlohmann::json;
+    return Json{{"schema","runtime-event-v2"}, {"clock","steady_clock_us"},
+        {"experiment_epoch_monotonic_us",epoch}, {"time_us",event.monotonic_us-epoch},
+        {"start_us",event.start_monotonic_us ? Json(event.start_monotonic_us-epoch) : Json(nullptr)},
+        {"end_us",event.finish_monotonic_us ? Json(event.finish_monotonic_us-epoch) : Json(nullptr)},
+        {"event",event.event}, {"task_id",event.task_id}, {"job_id",event.job_id},
+        {"node_id",event.node_id}, {"request_id",event.request_id}, {"resource_id",event.resource_id},
+        {"monotonic_us",event.monotonic_us}, {"conservative_execution_us",event.conservative_execution_us},
+        {"start_monotonic_us",event.start_monotonic_us}, {"finish_monotonic_us",event.finish_monotonic_us},
+        {"actual_cpu_core",event.actual_cpu_core}, {"driver_cpu_core",event.driver_cpu_core},
+        {"tags",event.tags}, {"actual_occupancy_us",event.actual_occupancy_us},
+        {"processor_service_us",event.processor_service_us}, {"error_code",event.error_code},
+        {"detail",event.detail}, {"formal_scheduler_dispatch",formal}};
+}
+}
+
+void RuntimeManager::set_trace_archive(std::shared_ptr<TraceArchive> archive) {
+    if (running_ || thread_.joinable()) throw std::logic_error("configure archive before Runtime start");
+    if (!archive || archive->stats().closed) throw std::invalid_argument("open trace archive required");
+    trace_archive_ = std::move(archive);
+    if (formal_) {
+        const std::weak_ptr<TraceArchive> weak = trace_archive_;
+        formal_->set_trace_sink([weak](std::string row) {
+            if (const auto sink = weak.lock()) sink->append(std::move(row));
+        });
+    }
+}
+
+void RuntimeManager::set_history_limits(size_t trace_capacity, size_t outcome_capacity) {
+    if (running_ || thread_.joinable() || !trace_capacity || !outcome_capacity)
+        throw std::invalid_argument("positive history capacities required before start");
+    trace_capacity_ = trace_capacity;
+    outcome_capacity_ = outcome_capacity;
+}
+
+uint64_t RuntimeManager::trace_history_evictions() const {
+    std::lock_guard<std::mutex> lock(trace_mutex_);
+    return trace_evictions_;
+}
 
 std::optional<std::string> RuntimeManager::submit_soft_job(
     std::shared_ptr<const TaskTemplate> task,
@@ -65,26 +108,17 @@ std::optional<std::string> RuntimeManager::submit_soft_job(
 
 void RuntimeManager::record_trace(RuntimeTraceRecord record) {
     std::lock_guard<std::mutex> lock(trace_mutex_);
+    if (trace_archive_) trace_archive_->append(runtime_row(record,start_time_us_,bool(formal_)).dump());
+    if (trace_.size() >= trace_capacity_) { trace_.pop_front(); ++trace_evictions_; }
     trace_.push_back(std::move(record));
 }
 
 std::vector<RuntimeTraceRecord> RuntimeManager::trace_snapshot() const {
     std::lock_guard<std::mutex> lock(trace_mutex_);
-    return trace_;
+    return {trace_.begin(),trace_.end()};
 }
 
 void RuntimeManager::write_trace(std::ostream& output) const {
-    using Json = nlohmann::json;
-    for (const auto& event : trace_snapshot()) {
-        output << Json{{"schema","runtime-event-v1"}, {"clock","steady_clock_us"},
-            {"event",event.event}, {"task_id",event.task_id}, {"job_id",event.job_id},
-            {"node_id",event.node_id}, {"request_id",event.request_id}, {"resource_id",event.resource_id},
-            {"monotonic_us",event.monotonic_us}, {"conservative_execution_us",event.conservative_execution_us},
-            {"start_monotonic_us",event.start_monotonic_us}, {"finish_monotonic_us",event.finish_monotonic_us},
-            {"actual_cpu_core",event.actual_cpu_core}, {"driver_cpu_core",event.driver_cpu_core},
-            {"tags",event.tags},
-            {"actual_occupancy_us",event.actual_occupancy_us}, {"processor_service_us",event.processor_service_us},
-            {"error_code",event.error_code}, {"detail",event.detail},
-            {"formal_scheduler_dispatch",bool(formal_)}}.dump() << '\n';
-    }
+    for (const auto& event : trace_snapshot())
+        output << runtime_row(event,start_time_us_,bool(formal_)).dump() << '\n';
 }
