@@ -1,6 +1,9 @@
 #pragma once
 #include <stddef.h>
 #include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 #define DAG_NMS_MAX 8192u
 #define DAG_NMS_Q15 14746u
 typedef struct { uint16_t x0,y0,x1,y1,cls; } DagNmsBox;
@@ -16,4 +19,8 @@ typedef struct {
 } DagNmsTiming;
 int dag_nms_init(void);
 int dag_nms_run(const unsigned char *,size_t,unsigned char *,size_t,DagNmsTiming *);
+uint32_t dag_nms_next_sequence(void);
 int dag_log_mode(int light);
+#ifdef __cplusplus
+}
+#endif

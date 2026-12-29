@@ -48,6 +48,7 @@ public:
     std::optional<RpStateSnapshot> get_rp_state(int resource_id,
                                                int rp_id) const;
     bool recover_rp(int resource_id, int rp_id);
+    bool verify_residency_async(ReconfigurationRequest request, IFpgaDeviceDriver::CompletionCallback callback);
 
 private:
     class Impl;

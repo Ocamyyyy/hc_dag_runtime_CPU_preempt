@@ -16,11 +16,13 @@ extern "C" {
 #include "b1.h"
 int soft_b1_decode(const int8_t* const[3], B1Detection*, size_t, size_t*, float);
 int soft_b1_nms_oracle(const B1Box*, size_t, unsigned, int, uint32_t*);
+int soft_b1_nms_encode(const B1Box*,size_t,unsigned,int,uint32_t,unsigned char*,size_t);
 int soft_imagemake_quantize(int, unsigned, unsigned);
 }
 #ifdef HC_HAS_EO_SDK
 #include "api.h"
 #include "shared_device.h"
+#include "nms.h"
 #include "device/fpga_session_guard.h"
 #include <opencv2/imgcodecs.hpp>
 #endif
@@ -80,10 +82,8 @@ ExecutionResult execute_private_cpu(const ExecutionRequest& request){
         checked(dag_execute(context->runtime,context->tickets.at(half)));const void* data=nullptr;size_t bytes=0;
         checked(dag_output(context->runtime,context->tickets.at(half),&data,&bytes));write(0,data,bytes);break;}
     case 321:{const unsigned char* data=nullptr;size_t bytes=0;
-        checked(dag_join(context->runtime,context->tickets[0],context->tickets[1],&data,&bytes));
         auto upper=read(0),lower=read(1);
-        if(upper.size()!=819200||lower.size()!=819200||bytes!=1638400||memcmp(data,upper.data(),819200)||memcmp(data+819200,lower.data(),819200))
-            return failure("EO CPU join actual Buffer identity");
+        checked(dag_join_actual_halves(context->runtime,upper.data(),upper.size(),lower.data(),lower.size(),&data,&bytes));
         write(0,data,bytes);break;}
     case 340:{std::array<std::vector<uint8_t>,3> raw{{read(0),read(1),read(2)}};
         const int8_t* heads[3]{};size_t sizes[3]{};
@@ -94,6 +94,15 @@ ExecutionResult execute_private_cpu(const ExecutionRequest& request){
         if(count>25200)return failure("EO CPU Decode capacity, no truncation");
         memcpy(output.data(),&total,8);if(count)memcpy(output.data()+8,boxes,count*sizeof(DagDetection));
         write(0,output.data(),output.size());break;}
+    case 350:{auto input=read(0);uint64_t count=0;
+        if(input.size()!=1008008)return failure("EO CPU NMS candidate extent");
+        memcpy(&count,input.data(),8);if(count>25200)return failure("EO CPU NMS overflow, no truncation");
+        std::vector<DagDetection> boxes(count);if(count)memcpy(boxes.data(),input.data()+8,count*sizeof(DagDetection));
+        DagTicket ticket=0;checked(dag_nms_submit(context->runtime,DAG_CPU,boxes.data(),count,&ticket));
+        checked(dag_execute(context->runtime,ticket));const void* data=nullptr;size_t bytes=0;
+        checked(dag_output(context->runtime,ticket,&data,&bytes));
+        std::vector<uint8_t> output(1008008);const uint64_t kept=bytes/sizeof(DagDetection);
+        memcpy(output.data(),&kept,8);if(bytes)memcpy(output.data()+8,data,bytes);write(0,output.data(),output.size());break;}
     default:return failure("function not qualified for the private formal CPU path");
     }
     CpuWorker::checkpoint();ExecutionResult result;result.status=ExecutionStatus::SUCCEEDED;result.completed_frames=1;return result;
@@ -102,8 +111,12 @@ int shared_csa_open(void*){return dag_shared_ready();}
 int shared_csa_route(void*,unsigned mode,unsigned samples){return dag_shared_fft_route(mode,samples);}
 int shared_csa_frame(void*,const uint8_t* input,uint8_t* output,unsigned bytes){return dag_shared_fft_frame(input,output,bytes);}
 int shared_csa_unavailable(void*){return -1;}
+int shared_csa_m2_route(void*){return dag_shared_m2_route();}
+int shared_csa_m2_frame(void*,const uint8_t* input,const uint8_t* coefficient,uint8_t* output,unsigned samples,uint32_t* status){
+    return dag_shared_m2_frame(input,coefficient,output,samples,status);
+}
 int shared_csa_close(void*,int success){return success?0:-1;}
-const csa_fpga_hw_ops shared_csa_ops{shared_csa_open,shared_csa_route,shared_csa_frame,shared_csa_unavailable,nullptr,shared_csa_unavailable,shared_csa_close};
+const csa_fpga_hw_ops shared_csa_ops{shared_csa_open,shared_csa_route,shared_csa_frame,shared_csa_m2_route,shared_csa_m2_frame,shared_csa_unavailable,shared_csa_close};
 #endif
 }
 
@@ -130,6 +143,7 @@ public:
             return false;
         }
         if(shared_mode){
+            if(dag_job_begin(native,0,0,0)){poisoned=true;ffttest_session_quarantine();return false;}
             if(dag_shared_initialize()){
                 poisoned=true;ffttest_session_quarantine();return false;
             }
@@ -215,10 +229,11 @@ public:
                 for(unsigned index=0;index<graph.node_count;++index){const auto& node=graph.nodes[index];
                     if(node.hardware_function_number==static_cast<unsigned>(request.target.function_id)&&
                        node.stage==payload->parameters.at("stage")&&payload->begin>=node.begin&&payload->end<=node.end)selected=&node;}
-                if(!selected||selected->type!=CSA_NODE_FFT_BATCH||payload->begin>=payload->end)throw std::runtime_error("CSA dynamic FFT Batch contract");
+                if(!selected||(selected->type!=CSA_NODE_FFT_BATCH&&selected->type!=CSA_NODE_M2_BATCH)||payload->begin>=payload->end)throw std::runtime_error("CSA dynamic Batch contract");
                 auto node=*selected;node.begin=payload->begin;node.end=payload->end;node.frames=node.end-node.begin;
                 const size_t bytes=node.bytes_per_frame;const bool final=node.stage==CSA_STAGE_S10;
-                std::vector<uint32_t> input(bytes/4),output(bytes/4);uint32_t gain=0;
+                const bool m2=node.type==CSA_NODE_M2_BATCH;
+                std::vector<uint32_t> input(bytes/4),output(bytes/4),coefficient(bytes/4);uint32_t gain=0;
                 csa_context.routed_stage=static_cast<csa_stage>(0);ExecutionResult result;
                 for(uint32_t frame=node.begin;frame<node.end;++frame){
                     if(request.deadline_monotonic_us&&std::chrono::duration_cast<std::chrono::microseconds>(
@@ -227,20 +242,50 @@ public:
                     size_t local=frame-node.begin;const auto& source=payload->inputs.at(0);const auto& destination=payload->outputs.at(0);
                     if(!source.storage->read(source.offset+local*bytes,input.data(),bytes))throw std::runtime_error("CSA input Buffer read");
                     if(final){const auto& gains=payload->inputs.at(1);if(!gains.storage->read(gains.offset+4*local,&gain,4))throw std::runtime_error("CSA gain read");}
+                    if(m2){const auto& coefficients=payload->inputs.at(1);
+                        if(!coefficients.storage->read(coefficients.offset+local*bytes,coefficient.data(),bytes))throw std::runtime_error("CSA coefficient read");}
                     csa_backend_buffer inputs[2]={{nullptr,input.data(),bytes,CSA_OWNER_CPU},{nullptr,&gain,4,CSA_OWNER_CPU}};
+                    if(m2)inputs[1]={nullptr,coefficient.data(),bytes,CSA_OWNER_CPU};
                     csa_backend_buffer target{nullptr,output.data(),bytes,CSA_OWNER_CPU};csa_backend_result completion{};
-                    if(csa_fpga_execute_frame(&csa_execution,&node,frame,inputs,final?2:1,&target,&completion))throw std::runtime_error("shared CSA route/DMA/FFT or gain preparation failed");
+                    if(csa_fpga_execute_frame(&csa_execution,&node,frame,inputs,(final||m2)?2:1,&target,&completion))throw std::runtime_error("shared CSA route/DMA/FFT/M2 or gain preparation failed");
                     if(!destination.storage->write(destination.offset+local*bytes,output.data(),bytes))throw std::runtime_error("CSA actual output write");
                     if(final){const auto& gains=payload->outputs.at(1);if(!gains.storage->write(gains.offset+4*local,&gain,4))throw std::runtime_error("CSA actual gain write");}
                     ++result.completed_frames;
                 }
                 if(dag_shared_flush(0))throw std::runtime_error("actual FPGA operation log write failed");
                 result.status=ExecutionStatus::SUCCEEDED;return result;
+            }else if(shared_mode&&request.target.function_id==310){
+                auto input=read(0);std::vector<uint8_t> output(819200);
+                checked(dag_shared_hard_image(native,payload->parameters.at("half"),input.data(),input.size(),output.data(),output.size()));
+                write(0,output.data(),output.size());
+            }else if(shared_mode&&request.target.function_id==441){
+                auto input=read(0);uint64_t count=0;
+                if(input.size()!=8+8192*sizeof(B1Detection))throw std::runtime_error("Soft mask candidate extent");
+                memcpy(&count,input.data(),8);
+                if(!count||count>8192)throw std::runtime_error("RP0 Soft NMS requires 1..8192 real candidates; no fake empty execution");
+                std::vector<B1Detection> candidates(count);memcpy(candidates.data(),input.data()+8,count*sizeof(B1Detection));
+                std::vector<B1Box> boxes(count);
+                for(size_t index=0;index<count;++index){
+                    const auto& detection=candidates[index];
+                    if(!std::isfinite(detection.score)||detection.score<.25f||detection.box.cls>=80||
+                       (index&&(detection.score>candidates[index-1].score||
+                        (detection.score==candidates[index-1].score&&detection.index<=candidates[index-1].index))))
+                        throw std::runtime_error("Soft NMS score/class/index ordering contract");
+                    boxes[index]=detection.box;
+                }
+                std::vector<uint8_t> packet(24+12*count),response(32+4*((count+31)/32));
+                const auto sequence=dag_nms_next_sequence();DagNmsTiming timing{};
+                if(!sequence||soft_b1_nms_encode(boxes.data(),count,16384,0,sequence,packet.data(),packet.size())||
+                   dag_nms_run(packet.data(),packet.size(),response.data(),response.size(),&timing))
+                    throw std::runtime_error("Soft class-aware RP0 NMS DMA/mask completion failed");
+                std::vector<uint8_t> output(1032);memcpy(output.data(),&count,8);memcpy(output.data()+8,response.data()+32,response.size()-32);
+                write(0,output.data(),output.size());
             }else if(shared_mode&&request.target.function_id==410){
                 auto input=read(0);std::vector<uint8_t> output(901120);
                 checked(dag_shared_soft_image(native,input.data(),input.size(),output.data(),output.size()));write(0,output.data(),output.size());
             }else if(shared_mode&&request.target.function_id==322){
                 auto input=read(0);checked(dag_job_begin(native,++epoch,0,0));checked(dag_upload_input(native,input.data(),input.size()));
+                timing.model_select_us=dag_model_select_ns(native)/1000;
                 job=request.job_id;const uint64_t token[2]{epoch,input.size()};write(0,token,sizeof token);
             }else if(shared_mode&&request.target.function_id==330){
                 auto input=read(0);uint64_t token[2]{};
@@ -258,6 +303,7 @@ public:
             }else if (request.target.function_id==420) {
                 auto input=read(0);const int8_t* raw[3]{};std::size_t sizes[3]{};
                 checked(dag_soft_npu(native,input.data(),input.size(),raw,sizes));
+                timing.model_select_us=dag_model_select_ns(native)/1000;
                 for(unsigned index=0;index<3;++index)write(index,raw[index],sizes[index]);
             } else if (function == EoFunction::PREPARE) {
                 if (!job.empty() && !finished) return failure("one EO image may own the persistent session at a time");
@@ -473,6 +519,22 @@ ExecutionResult EoSession::execute(const ExecutionRequest& request) {
     timing.api_end_us=execution_clock_us();result.timing=std::move(timing);
     return result;
 }
+FpgaDriverResult EoSession::verify_residency(const ReconfigurationRequest& request,const std::string& rm){
+    const auto waiting=execution_clock_us();std::lock_guard<std::mutex> lock(impl_->mutex);FpgaDriverResult result;
+    result.start_time_us=execution_clock_us();result.timing.api_start_us=result.start_time_us;
+    result.timing.shared_wait_us=result.start_time_us-waiting;result.timing.shared_domain="W3_GLOBAL_SESSION_LEASE_ENGINEERING_PROTECTION";
+#ifdef HC_HAS_EO_SDK
+    const std::string kind=rm=="FFT"?"fft":rm=="NMS"?"nms":rm=="M2"?"m2":rm=="ImageMake"?"imagemake":rm=="Bypass"?"bypass":"invalid";
+    result.success=impl_->ready&&!impl_->closed&&!impl_->poisoned&&request.resource_id==10+request.rp_id&&request.rp_id>=0&&request.rp_id<2&&
+        kind!="invalid"&&!dag_shared_matches(request.rp_id,kind.c_str());
+    if(!result.success){impl_->poisoned=true;result.buffers_quarantined=true;ffttest_session_quarantine();}
+#else
+    (void)request;(void)rm;
+#endif
+    result.error_code=result.success?0:static_cast<int>(FpgaErrorCode::CONFIGURATION_MISMATCH);
+    if(!result.success)result.error_message="resident load identity or local drain verification failed; no DPR/retry";
+    result.end_time_us=execution_clock_us();result.timing.api_end_us=result.end_time_us;return result;
+}
 bool eo_sdk_available() {
 #ifdef HC_HAS_EO_SDK
     return true;
@@ -501,7 +563,7 @@ bool register_eo_functions(ExecutionRegistry& registry, const EoMapping& mapping
     }
     if (!eo_sdk_available() || !session) return true;
     for (int function : {300, 310, 320, 321, 340, 350}) {
-        if(mapping.formal_shared_device&&(function==320||function==350))continue;
+        if(mapping.formal_shared_device&&function==320)continue;
         if (!registry.add_implementation({function, NodeType::CPU, "dagtest-real-node-api",
             [session,private_cpu=mapping.formal_shared_device](const ExecutionRequest& request) {
 #ifdef HC_HAS_EO_SDK
@@ -844,6 +906,8 @@ bool register_soft_eo_npu_function(ExecutionRegistry& registry,const EoMapping& 
     if(!eo_sdk_available() || !session || !session->supports_soft_model())return false;
     if(mapping.formal_shared_device&&(!registry.add_implementation({410,NodeType::FPGA,"rptest-real-352-Writer",{}})||
        !registry.add_capability({mapping.image_resource,ResourceKind::DFX_RP,-1,1,410,201,"eo.shared-session-dma-cdma-npu",{}})))return false;
+    if(mapping.formal_shared_device&&(!registry.add_implementation({441,NodeType::FPGA,"rptest-class-aware-mask-q15-16384",{}})||
+       !registry.add_capability({mapping.nms_resource,ResourceKind::DFX_RP,-1,0,441,101,"eo.shared-session-dma-cdma-npu",{}})))return false;
     return registry.add_implementation({420,NodeType::NPU,"icraft-3.6.2-dual-resident-soft352",{}}) &&
         registry.add_capability({mapping.npu_resource,ResourceKind::STATIC_NPU,-1,-1,420,-1,
                                 "eo.shared-session-dma-cdma-npu",{}});

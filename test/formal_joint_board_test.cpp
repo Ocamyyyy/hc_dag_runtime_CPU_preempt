@@ -120,12 +120,12 @@ std::vector<EoFirmwareBinding> firmware_bindings(const Json& inventory){
             throw std::invalid_argument("illegal firmware identity/basename");
         std::vector<int> functions;
         if(!partition&&rm=="FFT")functions={100,120,140,160,2048};
-        else if(!partition&&rm=="NMS")functions={350};
+        else if(!partition&&rm=="NMS")functions={350,441};
         else if(partition&&rm=="ImageMake")functions={310,410};
         else if(rm=="Bypass")functions={9000+partition};
-        else if(partition&&rm=="M2")continue;
+        else if(partition&&rm=="M2")functions={110,130,150};
         else throw std::invalid_argument("RP/RM outside the real pilot capability whitelist");
-        const int expected=rm=="Bypass"?(partition?209:109):rm=="FFT"?100:rm=="NMS"?101:201;
+        const int expected=rm=="Bypass"?(partition?209:109):rm=="FFT"?100:rm=="NMS"?101:rm=="M2"?200:201;
         if(configuration!=expected)throw std::invalid_argument("firmware configuration identity differs from the frozen pilot binding");
         for(int function:functions)result.push_back({resource,partition,function,configuration,name,sha,rm,bytes});
     }

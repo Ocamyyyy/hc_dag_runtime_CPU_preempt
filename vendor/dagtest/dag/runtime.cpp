@@ -26,6 +26,7 @@ struct DagRuntime {
  uint64_t job=0,generation=1,next_ticket=1;unsigned npu_epoch=0,nms_seq=0;
  bool heads_ready=false;
  bool input_ready=false;
+ uint64_t model_select_ns=0;
  std::mutex resource;
  std::array<DagTask,3> tasks;
  vector<DagSample> samples;
@@ -86,9 +87,11 @@ struct DagRuntime {
   require(v->phy_addr==input_address&&model.chunk->begin.addr()+model.offset==input_address,"resident INPUT moved");
  }
  void transfer(const unsigned char *input,size_t n,bool probe){
+  auto selecting=w3_ns();
   model.activate();
   require(has_npu&&input&&n==bytes,"NPU input geometry");check_resident();
   model.prepare_invocation();
+  model_select_ns=w3_ns()-selecting;
   if(!probe){
    auto control=w3_ns();require(!eo_begin(++npu_epoch),"NPU frame admission");
    record("Control",DAG_CPU,"lease_begin",control,0);
@@ -196,7 +199,8 @@ struct DagRuntime {
    std::unique_lock<std::mutex> lock(resource,std::try_to_lock);require(lock.owns_lock(),"shared FPGA/DMA/Writer resource busy");
    auto begin=w3_ns();
    dag::integer_boxes_into(t.boxes,t.integer);t.packet.resize(24+12*t.boxes.size());t.response.resize(32+4*((t.boxes.size()+31)/32));
-   require(!dag_nms_encode(t.integer.data(),t.integer.size(),++nms_seq,t.packet.data(),t.packet.size()),"NMS encode");
+   nms_seq=dag_nms_next_sequence();
+   require(nms_seq&&!dag_nms_encode(t.integer.data(),t.integer.size(),nms_seq,t.packet.data(),t.packet.size()),"NMS encode");
    record("NMS",DAG_CPU,"integer_pack",begin);
    DagIoTotals io0{},io1{};dag_io_totals(&io0);DagNmsTiming timing{};
    require(!dag_nms_run(t.packet.data(),t.packet.size(),t.response.data(),t.response.size(),&timing),"NMS hardware completion");
@@ -363,6 +367,21 @@ extern "C" int dag_join(DagRuntime *r,DagTicket a,DagTicket b,const unsigned cha
  if(r->verify){begin=w3_ns();auto image=r->frame.name=="test1"?0:1;require(r->joined==r->ref_input[image],"full C4 versus Host Cast");r->record("Stitch",DAG_CPU,"validation",begin,0);}
  *data=r->joined.data();*n=bytes;
 });}
+extern "C" int dag_join_actual_halves(DagRuntime *r,const void *upper,size_t upper_bytes,const void *lower,size_t lower_bytes,const unsigned char **data,size_t *n){return call(r,[&]{
+ require(!r->hardware&&upper&&lower&&data&&n&&upper_bytes==IM_OUTPUT_BYTES&&lower_bytes==IM_OUTPUT_BYTES,"actual half Buffer extents");
+ auto begin=w3_ns();
+ memcpy(r->joined.data(),upper,IM_OUTPUT_BYTES);cpu_boundary();
+ memcpy(r->joined.data()+IM_OUTPUT_BYTES,lower,IM_OUTPUT_BYTES);cpu_boundary();
+ memcpy(r->frame.input.data(),r->joined.data(),bytes);r->record("Stitch",DAG_CPU,"join_copy",begin);
+ *data=r->joined.data();*n=bytes;
+});}
+extern "C" int dag_shared_hard_image(DagRuntime *r,unsigned half,const void *input,size_t input_bytes,void *output,size_t output_bytes){
+ if(!r||!r->hardware||!output||output_bytes!=IM_OUTPUT_BYTES)return -1;
+ DagTicket ticket=0;const void *data=nullptr;size_t count=0;
+ if(dag_image_submit(r,half,DAG_FPGA,r->job,(const unsigned char*)input,input_bytes,&ticket)||
+    dag_execute(r,ticket)||dag_output(r,ticket,&data,&count)||count!=output_bytes)return -1;
+ memcpy(output,data,count);return 0;
+}
 extern "C" int dag_upload_input(DagRuntime *r,const unsigned char *data,size_t n){return call(r,[&]{
  require(r->fpga_valid,"hardware invalidated");std::unique_lock<std::mutex> lock(r->resource,std::try_to_lock);require(lock.owns_lock(),"shared hardware busy");
  require(!r->input_ready,"previous uploaded input is not consumed");
@@ -379,7 +398,7 @@ extern "C" int dag_run_npu(DagRuntime *r){return call(r,[&]{
 extern "C" int dag_soft_npu(DagRuntime *r,const void *input,size_t input_bytes,const int8_t **heads,size_t sizes[3]){return call(r,[&]{
  require(r->soft_model&&!r->input_ready&&input&&input_bytes==901120&&heads&&sizes,"Soft model input/lease contract");
  std::unique_lock<std::mutex> lock(r->resource,std::try_to_lock);require(lock.owns_lock(),"shared device busy");
- auto &model=*r->soft_model;model.prepare_invocation();
+ auto selecting=w3_ns();auto &model=*r->soft_model;model.prepare_invocation();r->model_select_ns=w3_ns()-selecting;
  model.ctx.trace("MODEL_SELECTED",{{"model","soft352"},{"Session_identity",(uintptr_t)model.session.get()},
                                   {"Device_identity",(uintptr_t)model.device.get()},{"prior_invocations",r->soft_runs}});
  require(!eo_begin(++r->npu_epoch),"Soft inference epoch");
@@ -442,6 +461,7 @@ extern "C" int dag_heads(DagRuntime *r,const int8_t **heads,size_t sizes[3]){ret
  require(r->heads_ready&&heads&&sizes,"completed heads required");
  for(unsigned h=0;h<3;h++){heads[h]=r->frame.heads[h].data();sizes[h]=r->frame.heads[h].size();}
 });}
+extern "C" uint64_t dag_model_select_ns(DagRuntime *runtime){return runtime?runtime->model_select_ns:0;}
 extern "C" int dag_bind_actual_heads(DagRuntime *runtime,const int8_t *const heads[3],const size_t sizes[3]){return call(runtime,[&]{
  require(!runtime->hardware&&heads&&sizes,"actual PS heads may bind only to a CPU context");
  for(unsigned head=0;head<3;++head){

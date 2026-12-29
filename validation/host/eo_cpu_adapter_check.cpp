@@ -62,6 +62,17 @@ int main(int argc, char** argv) {
             check(backend.submit(request,[&](ExecutionResult value){completed.set_value(std::move(value));})==SubmitStatus::ACCEPTED,"CPU accepted");
             const auto actual=result.get();check(actual.status==ExecutionStatus::SUCCEEDED&&actual.completed_frames==1&&actual.actual_target.cpu_core==cores[0],"actual private CPU output/affinity");
         }
+        auto nms_payload=std::dynamic_pointer_cast<const InvocationPayload>(bindings.at("NMS"));
+        std::vector<uint8_t> candidates(1008008);uint64_t candidate_count=2;
+        memcpy(candidates.data(),&candidate_count,8);memcpy(candidates.data()+8,boxes,sizeof boxes);
+        check(nms_payload->inputs[0].storage->write(0,candidates.data(),candidates.size()),"private NMS actual candidates");
+        nms_payload->inputs[0].storage->validity=BufferValidity::VALID;
+        ExecutionRequest nms_request;nms_request.request_id=identity++;nms_request.job_id="cpu-only-private-check";nms_request.node_id="NMS";
+        nms_request.target={NodeType::CPU,0,cores[0],-1,350,-1};nms_request.payload=nms_payload;
+        std::promise<ExecutionResult> nms_completed;auto nms_result=nms_completed.get_future();
+        check(backend.submit(nms_request,[&](ExecutionResult value){nms_completed.set_value(std::move(value));})==SubmitStatus::ACCEPTED,"private NMS registered");
+        check(nms_result.get().status==ExecutionStatus::SUCCEEDED,"private NMS executed on existing CPU Worker");
+        uint64_t private_kept=0;check(nms_payload->outputs[0].storage->read(0,&private_kept,8)&&private_kept==1,"private NMS output");
         backend.shutdown();
         std::filesystem::remove_all(directory);
         std::cout << "EO real CPU node API and private CpuBackend: PASS; Prepare/ImageMake_1/ImageMake_0/Stitch/NMS; NPU and MMIO NOT EXECUTED\n";

@@ -86,6 +86,7 @@ struct ExecutionTiming {
     int64_t enqueued_us{0}, worker_start_us{0}, api_start_us{0}, api_end_us{0};
     int64_t shared_wait_us{-1}, transfer_us{-1}, hardware_active_us{-1};
     int64_t configuration_prepare_us{-1}, configuration_load_call_us{-1}, configuration_restore_us{-1};
+    int64_t model_select_us{-1};
     std::string shared_domain;
 };
 
@@ -97,6 +98,7 @@ inline std::map<std::string,std::string> execution_timing_tags(const ExecutionTi
         {"configuration_prepare_us",std::to_string(timing.configuration_prepare_us)},
         {"configuration_load_call_us",std::to_string(timing.configuration_load_call_us)},
         {"configuration_restore_us",std::to_string(timing.configuration_restore_us)},
+        {"model_select_us",std::to_string(timing.model_select_us)},
         {"shared_resource_domain",timing.shared_domain}};
 }
 

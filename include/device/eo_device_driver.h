@@ -23,6 +23,7 @@ public:
     bool initialize() override;
     bool execute_async(ExecutionRequest request, CompletionCallback callback) override;
     bool configure_async(ReconfigurationRequest, CompletionCallback) override;
+    bool verify_residency_async(ReconfigurationRequest, CompletionCallback) override;
     bool reset_rp(int, int) override { return false; }
     bool resident_configuration(const ExecutionTarget& target) const override;
     bool is_callback_thread() const override;

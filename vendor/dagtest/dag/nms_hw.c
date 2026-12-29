@@ -5,6 +5,7 @@
 static Buffer input_buffer,output_buffer;
 static int initialized,armed_once;
 static uint32_t last_sequence;
+uint32_t dag_nms_next_sequence(void){return last_sequence==UINT32_MAX?0:last_sequence+1;}
 int dag_nms_readmit(void){
  if(!initialized||!w3_current||w3_current->b.npu_pending)return -1;
  armed_once=0;
@@ -50,7 +51,7 @@ int dag_nms_run(const unsigned char *input,size_t ni,unsigned char *output,size_
  if(ni<36||ni>input_buffer.bytes||no>output_buffer.bytes)return errorf("NMS packet capacity");
  unsigned n=dag_le32(input+8),seq=dag_le32(input+4);
  if(!n||n>DAG_NMS_MAX||ni!=24+12*n||no!=32+4*((n+31)/32)||!seq||seq<=last_sequence
-    ||dag_le32(input)!=0x4e4d5331||dag_le32(input+12)!=DAG_NMS_Q15
+    ||dag_le32(input)!=0x4e4d5331||(dag_le32(input+12)!=DAG_NMS_Q15&&dag_le32(input+12)!=16384u)
     ||dag_le32(input+16)||dag_le32(input+20))return errorf("NMS packet header/sequence");
  memset(t,0,sizeof *t);t->sequence=seq;t->input_bytes=ni;t->output_bytes=no;
  Hardware *h=&c->b.hw;Protocol *p=&h->p;
@@ -77,7 +78,7 @@ int dag_nms_run(const unsigned char *input,size_t ni,unsigned char *output,size_
  t->output_sync_ns=w3_ns()-begin;
  if(dag_nms_header(output,no,n,seq))return errorf("NMS returned malformed header/seq/errors/mask");
  fprintf(h->log,"{\"event\":\"DAG_NMS_COMPLETE\",\"seq\":%u,\"n\":%u,\"q15\":%u,\"input_bytes\":%zu,\"output_bytes\":%zu,\"dma_compute_ns\":%" PRIu64 "}\n",
-         seq,n,DAG_NMS_Q15,ni,no,t->dma_compute_ns);
+         seq,n,dag_le32(input+12),ni,no,t->dma_compute_ns);
  return 0;
 }
 int dag_log_mode(int light){

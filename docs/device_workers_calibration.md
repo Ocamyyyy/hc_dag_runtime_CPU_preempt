@@ -1,6 +1,6 @@
 # 设备Worker与全面标定：当前实现和待完成项
 
-本阶段为增量软件里程碑，不是全面标定完成或真实硬件并行验收。
+本阶段提供79组合串行板端Runner，不是全面实测完成或真实硬件并行验收。
 没有运行板端测量，没有生成新的实测时间参数，没有改动冻结RTA、QHA映射、历史结果或Vivado发布物。
 
 ## 线程与所有权
@@ -37,9 +37,9 @@ dag_shared_ready明确要求NPU pending、command、DMA、缓存、Writer均达�
 因此仅移除C++ mutex会使这些全局对象及配置恢复检查发生竞争；目前没有做这种修改。
 
 独立Worker的软件派发已具备，但真实API仍可能在Session锁上串行。
-下一步必须把native全局对象拆为有明确所有权的DMA/Router、CDMA/NPU、目标RP/Rec域，
-明确所有锁顺序与跨域排空、SDK可重入性后，再缩短保护范围。
-本版本不能作为已经解除全局串行化的最终参数标定架构，不能冻结新正式参数。
+本轮明确不拆分W3保护域；独立标定逐组合串行，通过现有Backend/Worker测量，
+W3等待与获得锁后的完整API分别记录。并发验证另行安排，不是本次独立标定的前置条件。
+新参数适用条件必须注明当前W3串行保护，不能据此宣称任意混合并行执行已通过。
 
 ## 计时边界
 
@@ -60,7 +60,9 @@ CPU节点另保留processor_service_us，不能用含抢占/等待的API墙钟�
 
 事件Tags及CSV保留上述字段，不把排队或共享锁等待重复加入RTA的节点计算需求。
 预算安全检查仍可用完整占用口径保守检测超限；参数重标定需单独检查新旧API边界，不能直接替换冻结时间。
-模型选择/上传/三头回传的独立子区间仍需继续补齐native测量钩子，未知值不能填0或由总时间相减伪造。
+model_select_us测量原有activate/prepare_invocation调用；初始化一次，节点中的model_initialization_us为0。
+Hard模型选择发生在InputUpload；Hard NPU节点只计推理/回传。模型切换组合计目标完整上传+推理API，源模型执行排除。
+纯IP、不可独立观测的传输分量仍为-1，不由总时间相减伪造。
 
 ## 全能力清单与明确缺口
 
@@ -71,16 +73,26 @@ SAR10类代表节点的全部CPU0/1及合法RP，Hard EO8节点，Soft EO6节点
 节点执行、RM切换和模型切换均使用这一采样次数；若后续调整必须显式更新计划，不隐式改变覆盖门槛。
 任务输入、Batch范围、增益、布局由现有Payload合同决定，不重新实现算子。
 
-尚未完成共享会话适配的组合：
+本次补齐的共享会话适配：
 
-- SAR M2 RP1（function_id 110/130/150）：shared_csa_ops没有系数/计算回调，不能并排初始化另一个静态Driver绕过共享所有权。
-- Hard EO CPU NMS：formal shared registry尚未注册私有CPU NMS函数。
-- Hard EO RP1 ImageMake：私有CPU Job的ticket/Join与共享Session的ticket尚未贯通；仅有Registry声明不等于该组合可正式测量。
-- Soft EO RP0 NMS mask：441的class-aware mask合同不同于Hard EO350的kept-detections合同，不可替代。
-- 全面的独立节点/全应用/并发标定板端runner尚未完成，不能把四任务固定映射运行当作全能力标定。
+- SAR M2 RP1（110/130/150）：shared_csa_ops复用原fc_sar_m2系数加载和DMA/状态检查序列，借用同一W3会话和16KiB缓冲区。
+- Hard EO CPU NMS：私有CPU上下文调用原生dag_nms_submit(DAG_CPU)/execute/output。
+- Hard EO RP1 ImageMake：原生FPGA半帧执行输出写入任务Buffer；私有Join消费真实两半帧，不再要求来自同一后端的ticket。
+- Soft EO RP0 NMS mask：441使用真实class-aware、Q15=16384包及硬件返回mask；不拿Hard EO350结果代替。
+- 独立Runner：test/runtime_calibration_board_test.cpp；不复制Scheduler或原应用调度循环，不启动周期混合调度。
 
-已允许配置适配将M2 RM名称交给已有native m2恢复分支；这不意味着M2计算回调已经完成。
+六份TRY9 BIN全部由config/hardware/formal_joint_try9.json显式列出名称、大小和SHA；不按编号拼接文件名。
 未注册、输入不合法或未知设备恢复状态的请求仍拒绝，不引入Mock或伪计算。
+
+节点测量之前经真实Backend/Worker准备输入和目标RM，计时排除这些准备。
+配置切换先确认源RM，再测目标加载；同RM复用走FpgaBackend::verify_residency_async及CONFIG Worker只读检查，
+不写firmware、不占Rec、不发CONFIG/计算完成事件。RP短暂控制占用使用已有状态机互斥，检查失败使RP进入ERROR。
+此探针仅检查成功配置SHA身份记录和局部排空，不声称具有独立的在线RM哈希寄存器。
+实际DPR仍串行调用原安全加载/恢复流程。同一RM显式强制重载与复用是不同实验操作。
+
+运行、分任务、续测、完整部署命令见[runtime_calibration_board_commands.md](runtime_calibration_board_commands.md)。
+每样本fsync追加samples.jsonl、导出samples.csv；初始化/准备及其他操作另存operations.jsonl，失败不自动重试。
+独立Runner的持久化发生在测量API结束之后；正式混合运行时的CPU3异步Trace机制保持不变。
 
 ## 本机计划与数据审查（不访问硬件）
 
@@ -115,4 +127,5 @@ CONSERVATIVE_COMPATIBLE保留作原固定预算回归。
 板端默认仍为CONSERVATIVE_COMPATIBLE且关闭驻留跳DPR；可用`--timing-mode ACTUAL_FEEDBACK --rm-reuse`
 显式选择已提供软件回归的反馈/驻留扩展。禁止在固定时长准入窗口不变的情况下直接跳DPR。
 该开关不放宽超限保护，不意味着当前经验预算已成为硬件WCET或适合正式硬实时保证。
-下一步先完成native共享域拆分及上述适配器，再提供真正全面runner和手动--run命令，随后由用户上板回传。
+现有实际完成反馈、预测表/路径余量、延迟超限Soft保护及去重机制保持不变，不属于独立标定的执行门槛。
+下一步由用户在匹配TRY9平台上手动标定回传，再审核计时边界、经验参数及主线①适配；不启动900秒实验。

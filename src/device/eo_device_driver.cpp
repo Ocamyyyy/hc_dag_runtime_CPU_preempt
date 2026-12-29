@@ -30,6 +30,7 @@ public:
         ReconfigurationRequest configuration;
         int partition{-1};
         int64_t enqueued{0};
+        bool inspection{false};
     };
     struct Lane {
         std::thread worker;
@@ -87,7 +88,7 @@ public:
         lane.statistics.peak_pending=std::max<uint64_t>(lane.statistics.peak_pending,lane.pending.size());
         condition.notify_all();return true;
     }
-    bool configure_async(ReconfigurationRequest request,CompletionCallback callback) {
+    bool configure_async(ReconfigurationRequest request,CompletionCallback callback,bool inspection=false) {
         std::lock_guard<std::mutex> lock(mutex);
         if (!mapping.formal_shared_device || !initialized || closing || !callback || !request.configuration_request_id ||
             request.rp_id<0 || request.rp_id>1 || rp_owned[request.rp_id] || lanes[0].pending.size()>=8 ||
@@ -99,6 +100,7 @@ public:
         if (binding==firmware.end()) return false;
         Work work;work.callback=std::move(callback);work.configuration=request;work.firmware=*binding;
         work.partition=request.rp_id;work.enqueued=clock_us();
+        work.inspection=inspection;
         configuration_identities.insert(request.configuration_request_id);rp_owned[request.rp_id]=true;
         auto& lane=lanes[0];lane.pending.push_back(std::move(work));++lane.statistics.accepted;
         lane.statistics.peak_pending=std::max<uint64_t>(lane.statistics.peak_pending,lane.pending.size());
@@ -139,7 +141,8 @@ public:
             try {
                 if (work->firmware) {
                     const auto& entry=*work->firmware;
-                    completion=session->configure(work->configuration,entry.basename,entry.bytes,entry.sha256,entry.rm);
+                    completion=work->inspection?session->verify_residency(work->configuration,entry.rm):
+                        session->configure(work->configuration,entry.basename,entry.bytes,entry.sha256,entry.rm);
                 } else if (work->request.deadline_monotonic_us && worker_start>=work->request.deadline_monotonic_us) {
                     completion.error_code=static_cast<int>(ExecutionError::DEADLINE_EXPIRED);
                     completion.error_message="device deadline expired in queue";
@@ -212,6 +215,7 @@ EoDeviceDriver::~EoDeviceDriver() { shutdown(); }
 bool EoDeviceDriver::initialize() { return impl_->initialize(); }
 bool EoDeviceDriver::configure_async(ReconfigurationRequest request,CompletionCallback callback) { return impl_->configure_async(std::move(request),std::move(callback)); }
 bool EoDeviceDriver::execute_async(ExecutionRequest request,CompletionCallback callback) { return impl_->execute_async(std::move(request),std::move(callback)); }
+bool EoDeviceDriver::verify_residency_async(ReconfigurationRequest request,CompletionCallback callback) { return impl_->configure_async(std::move(request),std::move(callback),true); }
 bool EoDeviceDriver::resident_configuration(const ExecutionTarget& target) const { return impl_->resident(target); }
 bool EoDeviceDriver::is_callback_thread() const { return current_eo_driver==impl_.get(); }
 void EoDeviceDriver::shutdown() { impl_->shutdown(); }

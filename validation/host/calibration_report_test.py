@@ -24,6 +24,12 @@ for case in required:
 statistics, status = module.summarize(plan, rows)
 assert status["sample_coverage_complete"] and not status["eligible_for_formal_parameter_freeze"]
 assert all(row["observed_min_us"] == 100 and row["empirical_estimate_us"] == 128 for row in statistics)
+parameters = module.parameters(plan, statistics)
+assert len(parameters["parameter_classes"]) == 57
+assert len(parameters["configuration_transitions"]) == 18
+assert len(parameters["model_transitions"]) == 4
+assert all(row["proposed_scheduling_demand_ns"] == 128000 for row in parameters["parameter_classes"])
+assert all(row["bcet_lower_bound_ns"] is None and not row["proven_WCET"] for row in parameters["parameter_classes"])
 bad = copy.deepcopy(rows)
 bad[-1]["status"] = "FAILED"
 assert not module.summarize(plan, bad)[1]["sample_coverage_complete"]

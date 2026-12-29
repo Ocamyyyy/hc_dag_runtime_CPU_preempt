@@ -41,6 +41,7 @@ public:
     virtual bool cancel(uint64_t request_id) { (void)request_id; return false; }
     virtual bool is_callback_thread() const { return false; }
     virtual bool resident_configuration(const ExecutionTarget&) const { return false; }
+    virtual bool verify_residency_async(ReconfigurationRequest, CompletionCallback) { return false; }
 };
 
 class FakeFpgaDeviceDriver final : public IFpgaDeviceDriver {

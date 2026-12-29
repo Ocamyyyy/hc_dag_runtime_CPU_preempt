@@ -215,6 +215,10 @@ add_executable(formal_joint_board_test test/formal_joint_board_test.cpp)
 target_include_directories(formal_joint_board_test SYSTEM PRIVATE vendor/dagtest/deps/include)
 target_link_libraries(formal_joint_board_test PRIVATE runtime_layer satellite_applications)
 install(TARGETS formal_joint_board_test RUNTIME DESTINATION bin)
+add_executable(runtime_calibration_board_test test/runtime_calibration_board_test.cpp)
+target_include_directories(runtime_calibration_board_test SYSTEM PRIVATE vendor/dagtest/deps/include)
+target_link_libraries(runtime_calibration_board_test PRIVATE runtime_layer satellite_applications)
+install(TARGETS runtime_calibration_board_test RUNTIME DESTINATION bin)
 install(DIRECTORY references/hardware/dual_model_aba DESTINATION references/hardware)
 install(PROGRAMS tools/export_runtime_trace.py tools/local_assets.py tools/prepare_runtime_firmware.py
     tools/prepare_formal_joint_package.py tools/check_formal_joint_results.py
@@ -224,6 +228,8 @@ install(FILES docs/experimental_npu_dpr.md DESTINATION docs)
 install(FILES docs/stage11_v2_dual_model.md DESTINATION docs)
 install(FILES docs/formal_joint_single_job.md DESTINATION docs)
 install(FILES docs/device_workers_calibration.md DESTINATION docs)
+install(FILES docs/runtime_calibration_board_commands.md DESTINATION docs)
+install(FILES docs/calibration_r2_validation.md DESTINATION docs)
 install(DIRECTORY config/calibration DESTINATION config)
 install(PROGRAMS tools/calibration_report.py DESTINATION tools)
 install(FILES README.md DESTINATION .)
@@ -234,6 +240,9 @@ if(HC_BUILD_EO_DEVICE)
         BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN/../lib")
     target_link_options(sar_eo_runtime_board_test PRIVATE -Wl,--disable-new-dtags)
     target_link_options(formal_joint_board_test PRIVATE -Wl,--disable-new-dtags)
+    set_target_properties(runtime_calibration_board_test PROPERTIES
+        BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN/../lib")
+    target_link_options(runtime_calibration_board_test PRIVATE -Wl,--disable-new-dtags)
     install(TARGETS sar_eo_runtime_board_test RUNTIME DESTINATION bin)
     install(DIRECTORY vendor/dagtest/lib/ DESTINATION lib FILES_MATCHING PATTERN "*.so*")
     if(HC_INSTALL_LOCAL_DATA)
@@ -326,6 +335,12 @@ if(HC_BUILD_HOST_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/firmware_preparation_test.py ${CMAKE_CURRENT_SOURCE_DIR})
     add_test(NAME calibration_report COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/calibration_report_test.py ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME calibration_runner_cli COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/calibration_runner_cli_test.py
+        $<TARGET_FILE:runtime_calibration_board_test> ${CMAKE_CURRENT_SOURCE_DIR})
+    add_executable(calibration_backend_test validation/host/calibration_backend_test.cpp)
+    target_link_libraries(calibration_backend_test PRIVATE satellite_applications)
+    add_test(NAME calibration_backend COMMAND calibration_backend_test)
     add_test(NAME pilot_cli COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/pilot_cli_test.py $<TARGET_FILE:formal_joint_board_test>
         ${CMAKE_CURRENT_SOURCE_DIR} $<TARGET_FILE:chapter4_runtime_inspect>)

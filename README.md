@@ -1,10 +1,16 @@
 # HC DAG Runtime CPU/FPGA Middleware
 
+当前优先任务为TRY9 **79组合独立串行标定**，每组合1次预热、3次正式执行。
+入口为`runtime_calibration_board_test`，部署包为`runtime_calibration_try9-r2.tar.gz`。
+完整构建、SD部署、只读检查、分任务/断点续测、结果回传命令见
+`docs/runtime_calibration_board_commands.md`，软件验收边界见`docs/calibration_r2_validation.md`。
+保留W3保护和现有实际反馈/路径余量机制；不启动周期调度，不把板端标定当作主机已通过的测试。
+
 最新四任务真实单Job入口与完整构建/部署/检查/运行命令见
 `docs/formal_joint_single_job.md`。已将真实共享设备provider和payload_factory注入原
 `run_formal_experiment`；`--run` 不再无条件拒绝，而按实际部署条件准入。
 当前以用户确认的TRY9 FFT+ImageMake为初始状态，不校验或部署BOOT；默认使用板端已准备的
-`/lib/firmware/` 五份位流，不在Ubuntu查找/复制BIN，不写flags或挂载文件系统；详见单Job文档。
+`/lib/firmware/` 六份位流（含独立标定使用的M2），不自动复制BIN、写flags或挂载文件系统；详见操作手册。
 尚未执行真实板端联合实验，下面stage11及更早的“入口未接线”描述仅为历史里程碑。
 
 显式授权的 NPU/DPR 实验通路见 `docs/experimental_npu_dpr.md`：默认保守，双重授权后

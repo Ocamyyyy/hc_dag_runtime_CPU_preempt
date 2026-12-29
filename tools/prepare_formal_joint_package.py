@@ -32,8 +32,8 @@ def hardware_records(manifest):
             raise ValueError("duplicate firmware basename")
         seen.add(name)
         files.append(dict(path=str(Path(directory) / name), bytes=entry["bytes"], sha256=entry["sha256"]))
-    if not {(0, "FFT"), (0, "NMS"), (0, "Bypass"), (1, "ImageMake"), (1, "Bypass")}.issubset(capabilities):
-        raise ValueError("all five matching RMs including both initial Bypass are required")
+    if not {(0, "FFT"), (0, "NMS"), (0, "Bypass"), (1, "ImageMake"), (1, "Bypass"), (1, "M2")}.issubset(capabilities):
+        raise ValueError("all six matching RMs including M2 and both initial Bypass are required")
     return files
 
 
@@ -88,6 +88,15 @@ def main():
         for required in ("run_formal_experiment(", "dag_shared_configure", "dag_shared_soft_image", "dag_soft_npu"):
             if required not in symbols:
                 raise ValueError("real execution symbol missing: " + required)
+        calibration = build / "runtime_calibration_board_test"
+        with calibration.open("rb") as stream:
+            calibration_header = stream.read(20)
+        if calibration_header[:4] != b"\x7fELF" or int.from_bytes(calibration_header[18:20], "little") != 183:
+            raise ValueError("real AArch64 calibration runner required")
+        calibration_symbols = subprocess.check_output(["aarch64-linux-gnu-nm", "-C", str(calibration)], text=True)
+        for required in ("dag_shared_m2_frame", "dag_shared_hard_image", "dag_nms_run", "dag_soft_npu", "verify_residency_async"):
+            if required not in calibration_symbols:
+                raise ValueError("real calibration symbol missing: " + required)
         subprocess.run(["cmake", "--install", str(build), "--prefix", str(output)], check=True)
         for entry in records + present:
             target = local_path(output, entry["path"])
@@ -112,6 +121,9 @@ def main():
                                                       for entry in requirements] if args.firmware_mode == "external" else [],
                       runtime_asset_bytes=sum(entry["bytes"] for entry in records),
                       executable_sha256=digest(output / "bin/formal_joint_board_test"),
+                      calibration_executable_sha256=digest(output / "bin/runtime_calibration_board_test"),
+                      calibration_cases=79, calibration_warmups=1, calibration_measurements=3,
+                      calibration_policy="SERIAL_REAL_BACKENDS_WORKERS_W3_PROTECTION_RETAINED",
                       source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(root), text=True).strip(),
                       source_tree_dirty=bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=str(root), text=True)),
                       board_run_performed=False, hardware_safety_certified=False, initial_bypass_loaded=False)

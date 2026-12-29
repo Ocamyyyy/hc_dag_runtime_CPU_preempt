@@ -58,19 +58,19 @@ def main():
         mismatch = subprocess.run([inspector, "--scenario", str(mismatched)], capture_output=True, text=True)
         assert mismatch.returncode != 0 and "release/commit differs" in mismatch.stderr
         profile = json.loads((Path(source) / "config/hardware/formal_joint_try9.json").read_text())
-        assert len(profile["firmware"]) == 5 and not profile["boot_file_required"] and "boot" not in profile
+        assert len(profile["firmware"]) == 6 and not profile["boot_file_required"] and "boot" not in profile
         assert profile["initial_configuration"]["RP0"] == "FFT" and profile["initial_configuration"]["RP1"] == "ImageMake"
         selected = subprocess.run(base + ["--inspect-only", "--hardware-manifest", "config/hardware/formal_joint_try9.json"],
                                   capture_output=True, text=True, check=True)
         selected = json.loads(selected.stdout)
         assert selected["boot_file_checked"] is False and "boot_file" not in selected
-        assert selected["initial_configuration"]["RP0"] == "FFT" and len(selected["firmware_assets"]) == 5
+        assert selected["initial_configuration"]["RP0"] == "FFT" and len(selected["firmware_assets"]) == 6
         assert selected["firmware_mode"] == "external" and not selected["firmware_copy_required"] and not selected["flags_written"]
         assert all(Path(asset["path"]).parent == Path("/lib/firmware") for asset in selected["firmware_assets"])
         assert not any("BOOT" in error for error in selected["preflight_errors"])
         sys.path.insert(0, str(Path(source) / "tools"))
         from prepare_formal_joint_package import hardware_records
-        assert len(hardware_records(profile)) == 5
+        assert len(hardware_records(profile)) == 6
         deployed = Path(scratch) / "deployment"
         shutil.copytree(Path(source) / "config", deployed / "config", ignore=shutil.ignore_patterns("frames.csv"))
         shutil.copytree(Path(source) / "references/chapter4", deployed / "references/chapter4")

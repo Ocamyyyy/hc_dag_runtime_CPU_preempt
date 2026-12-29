@@ -1,9 +1,10 @@
 # 4.5.3 四任务单Job：完整部署与运行命令
 
-本次软件里程碑部署包：`formal_joint_board_package-try9-workers-r1.tar.gz`。
+当前部署包：`runtime_calibration_try9-r2.tar.gz`。
 共享位置：`/mnt/hgfs/ubuntu_share/experiment4.5.3/`，同目录提供`.sha256`文件。
 运行源码版本以包内`PACKAGE_STATUS.json`为准；Worker、反馈扩展及全面标定的验收边界见`device_workers_calibration.md`。
-这是四任务/设备Worker软件里程碑包，不是79组合全面标定已完成的交付；全面板端标定runner和若干共享适配仍待完成。
+当前优先执行79组合独立标定，完整指令见[runtime_calibration_board_commands.md](runtime_calibration_board_commands.md)。
+本页保留四任务运行入口说明，独立标定完成前不要直接启动联合或周期性实验；没有声称79组合已经实测通过。
 
 ## 使用范围
 
@@ -49,7 +50,7 @@ python3 tools/prepare_formal_joint_package.py \
 (cd "$STAGING/formal_joint_board_package" && sha256sum -c SHA256SUMS) || exit 1
 
 REV="$(git rev-parse --short HEAD)"
-PKG=formal_joint_board_package-try9-workers-r1.tar.gz
+PKG=runtime_calibration_try9-r2.tar.gz
 test ! -e "build/$PKG" || { echo "同名包已存在，先核对，不能静默覆盖"; exit 1; }
 tar -czf "build/$PKG" -C "$STAGING" formal_joint_board_package || exit 1
 (cd build && sha256sum "$PKG" > "$PKG.sha256") || exit 1
@@ -75,7 +76,7 @@ external模式不把BIN放入包，仍完整部署程序、库、两个模型、
 ### 方式A：Ubuntu中SD卡已挂载
 
 ```bash
-PKG=formal_joint_board_package-try9-workers-r1.tar.gz
+PKG=runtime_calibration_try9-r2.tar.gz
 cd /mnt/hgfs/ubuntu_share/experiment4.5.3
 sha256sum -c "$PKG.sha256" || exit 1
 mountpoint -q /media/fmsh/EXT4 || { echo "请先确认SD卡挂载位置"; exit 1; }
@@ -91,7 +92,7 @@ cd /
 ### 方式B：SSH可用时
 
 ```bash
-PKG=formal_joint_board_package-try9-workers-r1.tar.gz
+PKG=runtime_calibration_try9-r2.tar.gz
 BOARD=请替换为开发板IP
 cd /mnt/hgfs/ubuntu_share/experiment4.5.3
 ssh "fmsh@$BOARD" 'mkdir -p /home/fmsh/experiment'
@@ -106,7 +107,7 @@ scp "$PKG" "$PKG.sha256" "fmsh@$BOARD:/home/fmsh/experiment/"
 ```bash
 bash
 cd /home/fmsh/experiment
-PKG=formal_joint_board_package-try9-workers-r1.tar.gz
+PKG=runtime_calibration_try9-r2.tar.gz
 sha256sum -c "$PKG.sha256" || exit 1
 
 if pgrep -f '(^|/)formal_joint_board_test([[:space:]]|$)'; then

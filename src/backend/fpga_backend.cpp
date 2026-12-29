@@ -366,6 +366,7 @@ public:
                 result.npu_session_at_submit = driver_result.npu_session_at_config_submit;
                 result.npu_call_active_at_submit = driver_result.npu_call_active_at_config_submit;
                 result.timing = driver_result.timing;
+                result.driver_cpu_core = driver_result.actual_cpu_core;
                 emit({driver_result.success ? FpgaEventType::COMPLETE
                                             : FpgaEventType::FAIL,
                       FpgaOperationDomain::CONFIGURATION,
@@ -407,6 +408,23 @@ public:
         return ReconfigurationSubmitStatus::ACCEPTED;
     }
 
+    bool verify_residency_async(ReconfigurationRequest request,IFpgaDeviceDriver::CompletionCallback callback){
+        if(!callback||!request.configuration_request_id)return false;
+        const ExecutionTarget target{NodeType::FPGA,request.resource_id,-1,request.rp_id,request.function_id,request.bitstream_id};
+        {
+            std::lock_guard<std::mutex> lock(lifecycle_mutex);
+            if(!initialized||closing||closed||resource_mode!=FpgaBackendResourceMode::DYNAMIC_RECONFIGURABLE||
+               state_manager.begin_execution(target)!=RpTransitionStatus::OK)return false;
+            ++driver_calls;
+        }
+        DriverCall call_guard{this};auto gate=std::make_shared<DriverCallbackGate>();bool accepted=false;
+        try{accepted=driver->verify_residency_async(request,[this,gate,target,callback=std::move(callback)](FpgaDriverResult result)mutable{
+            if(!wait_for_acceptance(gate)||gate->delivered.exchange(true))return;
+            state_manager.finish_execution(target.resource_id,target.rp_id,result.success);callback(std::move(result));
+        });}catch(...){accepted=false;}
+        if(!accepted)state_manager.cancel_execution(target.resource_id,target.rp_id);
+        set_acceptance(gate,accepted);return accepted;
+    }
     std::optional<RpStateSnapshot> get_rp_state(int resource_id,
                                                 int rp_id) const {
         if (resource_mode == FpgaBackendResourceMode::STATIC_FUNCTION) {
@@ -533,4 +551,7 @@ std::optional<RpStateSnapshot> FpgaBackend::get_rp_state(
 
 bool FpgaBackend::recover_rp(int resource_id, int rp_id) {
     return impl_->recover_rp(resource_id, rp_id);
+}
+bool FpgaBackend::verify_residency_async(ReconfigurationRequest request,IFpgaDeviceDriver::CompletionCallback callback){
+    return impl_->verify_residency_async(std::move(request),std::move(callback));
 }

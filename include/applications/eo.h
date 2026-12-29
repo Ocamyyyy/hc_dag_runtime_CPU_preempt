@@ -31,6 +31,7 @@ public:
     virtual FpgaDriverResult configure(const ReconfigurationRequest& request,const std::string& basename,
                                uint64_t bytes,const std::string& sha256,const std::string& rm);
     virtual ExecutionResult execute(const ExecutionRequest& request);
+    virtual FpgaDriverResult verify_residency(const ReconfigurationRequest&,const std::string& rm);
 private:
     class Impl;
     std::unique_ptr<Impl> impl_;

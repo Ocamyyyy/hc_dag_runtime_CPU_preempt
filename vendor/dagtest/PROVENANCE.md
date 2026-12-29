@@ -1,5 +1,37 @@
 # Localized DAGTest EO node implementation
 
+## Serial full-capability calibration adaptation (2026-12-29)
+
+The external DAGTest snapshot has no Git metadata. The additional shared M2
+route/coefficient/packet sequence is extracted from its localized RPTest
+`sar/vendor/rp/b1/manual/fullrm_w3/fourcase/hardware.c`, SHA256
+`cb7dcb834774b5e84f3190eea7c821b7bc8a49f84b7ea250dc0663393d98bae2`.
+`fc_sar_m2_route`, `fc_sar_m2`, `fc_packet`, `fc_m2_idle` are adapted in
+`dag/shared_device.c` to borrow the existing W3 Hardware and retained 16KiB
+source/destination allocations. Register order, per-frame coefficient load,
+DMA start/wait, stream gates, cache transitions, canaries and status checks
+are preserved. Golden comparison, independent session admission, internal
+DFX probe scheduling and the original application loop are not imported.
+This is not the older GPIO-chardev static M2 driver and does not initialize it.
+
+Hard half ImageMake calls the existing native ticket/execute/output path;
+private CPU Join accepts actual completed half Buffers using the same three
+copies as dag_join, removing any assumption that CPU and FPGA share tickets.
+CPU NMS calls existing dag_nms_submit(DAG_CPU)/execute/output, not a new NMS.
+Soft mask packets use the existing namespaced b1_nms_encode with Q15=16384,
+all_classes=0 (class-aware); Hard EO retains Q15=14746. The common RP0 transport accepts
+these two explicit profiles, with one monotonic sequence across both callers.
+The soft numeric source SHA256 is
+`a92abdb326cc828b36af735c4f8c0513981fd7e24b6b86bbe60ffba9e78d84f8`.
+No new golden comparison is inside a timed execution API.
+
+Native model timing measures activate/prepare_invocation around the already
+validated calls without moving them. A read-only Worker residency probe checks
+the last successful hashed load plus local drain; it neither loads a BIN nor
+claims an independently readable live cryptographic RM identity. One W3 lock
+and all protected leases remain. These adaptations require manual board
+verification and do not certify new hardware coexistence or numerical results.
+
 ## Shared formal device integration
 
 The current single-Job adapter is described in docs/formal_joint_single_job.md.

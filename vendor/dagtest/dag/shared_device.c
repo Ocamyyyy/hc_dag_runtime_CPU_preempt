@@ -56,6 +56,9 @@ int dag_shared_ready(void){
     cfg(&hardware->p,0xcc,0,0,&accepted)||cfg(&hardware->p,0xd0,0,0,&done)||cfg(&hardware->p,0xd4,0,0,&outstanding))return -1;
  return (status&0xb)==0xb&&!(status&0x314)&&!error&&!outstanding&&accepted==done?0:errorf("shared Writer/mailbox/CDC not locally drained");
 }
+int dag_shared_matches(unsigned partition,const char *kind){
+ return initialized&&partition<2&&kind&&!strcmp(resident[partition],kind)&&!dag_shared_ready()?0:-1;
+}
 static int route(unsigned target){
  if(target>1||dag_shared_ready())return -1;
  Protocol *protocol=&w3_current->b.hw.p;uint32_t previous=protocol->control;
@@ -130,4 +133,63 @@ int dag_shared_fft_frame(const unsigned char *input,unsigned char *output,unsign
  return 0;
 failed:
  hardware->tainted=1;w3_current->failed=1;return -1;
+}
+
+static int shared_m2_gate(int stream){
+ Protocol *protocol=&w3_current->b.hw.p;
+ return control(protocol,protocol->control&1,0,1,stream,0,0,0);
+}
+static int shared_m2_idle(uint32_t *status){
+ Protocol *protocol=&w3_current->b.hw.p;
+ uint64_t until=now_ms()+w3_current->timeout;uint32_t value=0;
+ do{
+  if(cfg(protocol,0x80,0,0,&value))return -1;
+  if(value&8)return errorf("M2 core error status=%08x",value);
+  if(!(value&1)&&(protocol->bus.read(protocol->bus.opaque,1,8)&0x80)){
+   if(status)*status=value;return 0;
+  }
+  if(interrupted)break;
+  pause_us(50);
+ }while(now_ms()<until);
+ return errorf("M2 completion timeout; no automatic retry");
+}
+int dag_shared_m2_route(void){
+ if(!initialized||strcmp(resident[1],"m2")||route(1)||shared_m2_gate(0)||shared_m2_idle(NULL))return -1;
+ return 0;
+}
+static int shared_m2_packet(const unsigned char *input,unsigned char *output,unsigned bytes){
+ Hardware *hardware=&w3_current->b.hw;Protocol *protocol=&hardware->p;
+ if(!input||!bytes||bytes>16384||bytes%4||dag_shared_ready())return -1;
+ Buffer source=fft_source,destination=fft_destination;
+ source.bytes=source.rounded=destination.bytes=destination.rounded=bytes;
+ if(buffer_upload(hardware,&source,input,0x51)||(output&&buffer_upload(hardware,&destination,NULL,0x96))||
+    cache_sync(hardware,0)||(output&&dma_prepare(protocol,1))||dma_prepare(protocol,0))return -1;
+ hardware->clean=hardware->input_drained=0;hardware->active=1;
+ if(shared_m2_gate(1)||(output&&dma_submit(protocol,1,destination.phys,bytes))||
+    dma_submit(protocol,0,source.phys,bytes)||dma_wait(protocol,0,bytes)||
+    (output&&dma_wait(protocol,1,bytes))||shared_m2_idle(NULL))goto failed;
+ hardware->active=0;hardware->input_drained=1;
+ if(shared_m2_gate(0)||cache_sync(hardware,1)||buffer_canaries(hardware,&source,0)||
+    (output&&(buffer_canaries(hardware,&destination,0)||buffer_download(hardware,&destination,output,0))))goto failed;
+ hardware->clean=1;
+ if(dag_shared_ready())goto failed;
+ return 0;
+failed:
+ hardware->tainted=1;w3_current->failed=1;return -1;
+}
+int dag_shared_m2_frame(const unsigned char *input,const unsigned char *coefficient,unsigned char *output,unsigned samples,uint32_t *status){
+ if(!input||!coefficient||!output||(samples!=2048&&samples!=4096)||dag_shared_m2_route())return -1;
+ Protocol *protocol=&w3_current->b.hw.p;uint32_t actual=0,saturation_i=0,saturation_q=0;
+ if(shared_m2_gate(0)||cfg_write(protocol,4,(samples<<1)|1)||cfg_expect(protocol,4,(samples<<1)|1)||
+    cfg_write(protocol,0,1)||shared_m2_packet(coefficient,NULL,samples*4)||
+    cfg_write(protocol,4,samples<<1)||cfg_expect(protocol,4,samples<<1)||route(1)||
+    cfg_write(protocol,0,1)||shared_m2_packet(input,output,samples*4)||shared_m2_idle(&actual)||
+    cfg(protocol,0x84,0,0,&saturation_i)||cfg(protocol,0x88,0,0,&saturation_q))goto failed;
+ if(status)*status=actual;
+ if((actual&384u)||saturation_i||saturation_q)goto failed;
+ fprintf(operation_log,"{\"event\":\"FORMAL_M2_COEFFICIENT_AND_FRAME_COMPLETE\",\"ns\":%" PRIu64 ",\"samples\":%u,\"status\":%u}\n",w3_ns(),samples,actual);
+ return 0;
+failed:
+ w3_current->b.hw.tainted=1;w3_current->failed=1;
+ return errorf("M2 coefficient/DMA/status failure; buffers quarantined");
 }

@@ -43,11 +43,8 @@
   },
   "configuration_domains": {"10": ["Bypass", "FFT", "NMS"], "11": ["Bypass", "M2", "ImageMake"]},
   "model_switches": [["hard640", "hard640"], ["hard640", "soft352"], ["soft352", "soft352"], ["soft352", "hard640"]],
-  "known_adapter_blockers": [
-    {"application": "SAR", "function_ids": [110, 130, 150], "resources": [11], "reason": "shared_csa_ops has no M2 coefficient/execute callbacks; static CsaFpgaDeviceDriver must not be initialized beside the shared W3 session"},
-    {"application": "HardEO", "function_ids": [350], "resources": [0, 1], "reason": "formal shared registry omits private CPU NMS implementation"},
-    {"application": "HardEO", "function_ids": [310], "resources": [11], "reason": "private CPU Job tickets are not yet bridged to shared-session ImageMake and Join"},
-    {"application": "SoftEO", "function_ids": [441], "resources": [10], "reason": "class-aware mask ABI is not the Hard EO kept-detections ABI; shared adapter not registered"}
-  ],
-  "status": "SOFTWARE_PLAN_NOT_A_MEASURED_OR_FROZEN_PARAMETER_CONTRACT"
+  "known_adapter_blockers": [],
+  "representative_rule": "Batch 0 represents only equal stage, frame count, point count, layout, gain and coefficient workload; S4/S8/S11 are measured in full. Other Batches retain distinct DAG identities; equivalence is an empirical parameter-sharing assumption, not WCET certification.",
+  "execution_policy": "SERIAL_REAL_BACKENDS_WORKERS_W3_PROTECTION_RETAINED",
+  "status": "SOFTWARE_RUNNER_NOT_YET_BOARD_MEASURED_OR_FROZEN"
 }
