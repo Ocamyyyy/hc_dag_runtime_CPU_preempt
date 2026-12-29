@@ -9,7 +9,8 @@ QHA/91834、mapping_id=72ee495fa78ee209、四个原周期/Deadline/Offset与未�
 
 这是可手动启动的实验软件，不是板级验收或硬实时安全证明。尚未执行真实联合板测。
 初始完整配置由用户确认为TRY9 FFT+ImageMake；不读取、校验或部署BOOT文件。
-所需部分位流仍须全部在任务集启动前准备并校验，不混用TRY13资产。
+默认外部固件模式：部分位流由用户在板端准备至 `/lib/firmware/`，不复制进源码仓库或部署包。
+Ubuntu缺少BIN不阻塞组包；板端在任务集启动前核对五份所需BIN的名称、大小、SHA，不混用TRY13资产。
 预准备文件不等于提前将所有RM依次加载；执行期间仍按调度请求真实DPR。
 
 ## 实际结构
@@ -45,8 +46,8 @@ flowchart TB
   不可分割段，最长最坏界未认证，不能宣称完全满足理想CPU抢占模型。
 - 双模型共享一个Device、两个驻留Session。Hard上传/Input租约与推理分开，Soft不能覆盖
   未消费Hard INPUT；三头真实回传后才成功。失败隔离，不自动复位/重试/删除lease。
-- 初始化在计时前完成：SDK/Buffer一次初始化、位流一次预准备、flags一次写入并读回、
-  参考数据预加载、两次真实Bypass CONFIG及RP READY检查。运行中flags只检查，不重复复制固件。
+- 初始化在计时前完成：用户手动准备位流及flags=1；程序只读确认flags，SDK/Buffer一次初始化、
+  参考数据预加载、两次真实Bypass CONFIG及RP READY检查。外部模式从不复制固件、挂载SD卡/tmpfs或写flags。
 - 退出先排空所有接受请求并归档，再沿RPTest的受保护退出方式跳过SDK全局析构；
   保留原Session/Buffer/lease，不声称物理free或全局排空。SIGINT停止新调度，等待在途API收敛。
 
@@ -77,14 +78,15 @@ qemu-aarch64-static -L /usr/aarch64-linux-gnu \
 
 `config/hardware/formal_joint_try9.json` 记录用户确认的初始FFT+ImageMake状态；
 不要求BOOT文件或其SHA。五个D_native部分位流的大小/SHA逐项在该JSON中。
-将所有者提供的**原始匹配文件**恢复到以下忽略路径，不提交Git：
+用户在板端手动挂载SD卡，将六份BIN复制到 `/lib/firmware/` 并设置Manager flags=1。
+本次只检查/使用下面五份，M2可以留在该目录，不参与本次QHA映射。无需将这些文件复制到Ubuntu仓库：
 
 ```text
-assets/firmware/try9_d_native/rp0_inst_rm_fft_partial.bin
-assets/firmware/try9_d_native/rp0_inst_rm_nms_partial.bin
-assets/firmware/try9_d_native/rp0_inst_rm_bypass_partial.bin
-assets/firmware/try9_d_native/rp1_inst_rp1_imagemake_partial.bin
-assets/firmware/try9_d_native/rp1_inst_rp1_bypass_partial.bin
+/lib/firmware/rp0_inst_rm_fft_partial.bin
+/lib/firmware/rp0_inst_rm_nms_partial.bin
+/lib/firmware/rp0_inst_rm_bypass_partial.bin
+/lib/firmware/rp1_inst_rp1_imagemake_partial.bin
+/lib/firmware/rp1_inst_rp1_bypass_partial.bin
 ```
 
 运行还需要 `data/sar`、`data/sar_reference`、`data/eo`（含soft模型/输入），由独立资产包恢复。
@@ -99,25 +101,25 @@ assets/firmware/try9_d_native/rp1_inst_rp1_bypass_partial.bin
 
 ```sh
 python3 tools/prepare_formal_joint_package.py \
-  --build build/stage8-board-recovered --output build/formal_joint_board_package \
-  --hardware-manifest config/hardware/formal_joint_try9.json
+  --build build/stage8-board-recovered --output build/formal_joint_try9_external_package \
+  --hardware-manifest config/hardware/formal_joint_try9.json --firmware-mode external
 ```
 
-输出目录必须全新。缺硬件资产默认返回2且不组包。
-仅为核对软件/数据，可额外 `--allow-incomplete` 生成明确标记INCOMPLETE的检查包；
-仍返回2，不得用于实际运行。恢复缺失文件后，以新目录重新生成，确认
-`PACKAGE_STATUS.json` 的 deployment_assets_complete=true，再部署。
+输出目录必须全新。默认external模式不查找或复制Ubuntu BIN，完整复制软件、库、模型及数据。
+`PACKAGE_STATUS.json` 的 deployment_assets_complete=true 表示软件/数据齐全，
+external_firmware_verification仍为REQUIRED_ON_BOARD_NOT_CHECKED_ON_HOST，不能冒充板端位流已通过。
+仅保留显式 `--firmware-mode bundled` 的旧可选打包行为，本次不使用。
 
 ```sh
-cd build/formal_joint_board_package
+cd build/formal_joint_try9_external_package
 sha256sum -c SHA256SUMS
 cd ../..
 # SSH方式：
 ssh fmsh@BOARD 'mkdir -p /home/fmsh/hc_dag_runtime_board'
-scp -r build/formal_joint_board_package/. fmsh@BOARD:/home/fmsh/hc_dag_runtime_board/
+scp -r build/formal_joint_try9_external_package/. fmsh@BOARD:/home/fmsh/hc_dag_runtime_board/
 # 或SD卡已由桌面挂载时（不创建新的mount或依赖虚拟机软链接）：
 sudo mkdir -p /media/fmsh/EXT4/home/fmsh/hc_dag_runtime_board
-sudo cp -a build/formal_joint_board_package/. /media/fmsh/EXT4/home/fmsh/hc_dag_runtime_board/
+sudo cp -a build/formal_joint_try9_external_package/. /media/fmsh/EXT4/home/fmsh/hc_dag_runtime_board/
 sudo chown -R 1000:1000 /media/fmsh/EXT4/home/fmsh/hc_dag_runtime_board
 sync
 ```
@@ -133,6 +135,7 @@ cat PACKAGE_STATUS.json
 unset LD_PRELOAD LD_AUDIT
 sudo env LD_LIBRARY_PATH="$PWD/lib" ./bin/formal_joint_board_test \
   --root "$PWD" --inspect-only --single-job --sar-mode ReferenceReplay --verify-assets \
+  --firmware-mode external --firmware-root /lib/firmware \
   --hardware-manifest config/hardware/formal_joint_try9.json \
   --experimental-npu-dpr --acknowledge-unverified-dpr \
   > preflight.json
@@ -151,6 +154,7 @@ RUN="$PWD/runs/four-one-$(date +%Y%m%d-%H%M%S)"
 set -o pipefail
 sudo env LD_LIBRARY_PATH="$PWD/lib" ./bin/formal_joint_board_test \
   --root "$PWD" --run --single-job --sar-mode ReferenceReplay \
+  --firmware-mode external --firmware-root /lib/firmware \
   --hardware-manifest config/hardware/formal_joint_try9.json \
   --experimental-npu-dpr --acknowledge-unverified-dpr \
   --timeout-ms 180000 --output "$RUN" 2>&1 | tee joint-console.log
@@ -167,8 +171,10 @@ Normal模式仅将命令中的sar-mode改为Normal；仍不是数值验收。
 
 - `initialization.json`：标签/映射/SHA、初始化分项、时间基准、实际初始Bypass完成后才建立epoch。
 - `events.jsonl` + status：预测初始/提交版本、实际与逻辑完成、CPU服务/抢占、资源、路径预算、未来预留。
+- `platform_initialization.json`：双NPU初始化完成后两次实际初始Bypass配置的时间/READY状态，
+  明确included_in_job_response=false，全部发生在实验epoch之前。
 - `fpga_events.jsonl`：域0 CONFIG/域1计算，类型0 CONFIG/1 SUBMIT/2 COMPLETE/3 FAIL；
-  高ID的两个Bypass为初始化，后续ID归属可与Runtime配置事件关联，末行校验无丢失。
+  phase=INITIALIZATION_DPR为两个初始Bypass，TASK_DPR为任务期间配置；后续ID可与Runtime事件关联。
 - `device/init.json`、初始化hardware JSONL：一次Device和两个Session配置。
   `device/formal_device.jsonl`：真实配置恢复、逐帧DMA/FFT、模型选择及输出完成。
   使用原light日志开关抑制逐寄存器写盘，独立保留上述操作级记录并在每请求完成前检查flush；
@@ -182,13 +188,21 @@ ReferenceReplay不证明完整SAR数值正确性；模型切换记录不证明DP
 
 ## 本轮实际验证
 
+最新外部固件适配：完整主机CTest **21/21，9.33s**（`build/external-firmware-final-ctest.log`），
+AArch64全目标构建通过（`build/external-firmware-cross.log`）。新增外部文件临时目录验证覆盖
+五份文件的SHA校验、损坏拒绝、只读不改mtime；不访问FPGA。
+已生成完整软件/数据包 `build/formal_joint_try9_external_package/`，约569MiB，
+42项运行资产538582403B及SDK运行库，**不含部分位流BIN**。包生成返回0，SHA清单通过；
+PACKAGE_STATUS显式记录外部固件需板端核验，不把主机未核验的 `/lib/firmware` 记为已通过。
+初始化DPR单独写入platform_initialization.json与INITIALIZATION_DPR事件，不计入Job响应。
+本轮未启动板端实验。
+
 - 完整主机CTest 21/21通过（`build/joint-final-ctest.log`，8.88s）；协议、实验DPR门禁、
   双模型策略各连续20次通过（`build/joint-repeat20.log`）。这些不是设备执行证据。
 - AArch64全目标编译链接成功（`build/joint-final-cross.log`）。QEMU CPU-only实际
   Prepare/ImageMake/Join/NMS及私有CpuBackend路径通过（`build/joint-cpu-final.log`）。
 - AArch64只读入口报告 SDK已链接、51个真实函数/资源绑定齐全；未访问设备。
 - 软件/数据检查包在 `build/formal_joint_board_package_incomplete/`，约569MiB，已包含
-  42项真实运行资产538582403B和运行库；旧检查包原标记缺六项资产，其中BOOT要求现已取消；
-  新生成包只检查五个部分位流，
-  生成返回2，不是可运行完整包。必须补齐本页清单后重新生成完整包。
-- 本轮没有运行板端DPR、DMA、NPU或900秒实验，也未提交/推送新的Git版本。
+  42项真实运行资产538582403B和运行库；这些历史检查包由本次external完整部署包替代，
+  新包不含BIN，板端五份BIN仍须预检查。
+- 未运行板端DPR、DMA、NPU或900秒实验；交付源码版本与工作树状态以部署包PACKAGE_STATUS.json为准。

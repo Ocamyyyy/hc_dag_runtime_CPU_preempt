@@ -67,7 +67,6 @@ int dag_shared_initialize(void){
  Hardware *hardware=&w3_current->b.hw;
  if(alloc_buffer(&hardware->arena,&fft_source,"shared-FFT-input",16384)||
     alloc_buffer(&hardware->arena,&fft_destination,"shared-FFT-output",16384))return -1;
- if(write_text("/sys/class/fpga_manager/fpga0/flags","1"))return -1;
  char flags[32];
  if(read_text("/sys/class/fpga_manager/fpga0/flags",flags,sizeof flags)||
     (strcmp(flags,"1")&&strcmp(flags,"0x1")&&strcmp(flags,"00000001")))return errorf("partial flags readback failed");
@@ -75,7 +74,7 @@ int dag_shared_initialize(void){
  if(path_join(path,sizeof path,w3_current->output,"formal_device.jsonl")||!(operation_log=fopen(path,"wx")))return -1;
  if(setvbuf(operation_log,NULL,_IOFBF,1048576)||dag_log_mode(1))return -1;
  initialized=1;
- return w3_lease(w3_current,"FORMAL_SHARED_DEVICE_BUFFERS_HELD_FLAGS_PREPARED");
+ return w3_lease(w3_current,"FORMAL_SHARED_DEVICE_BUFFERS_HELD_FLAGS_CONFIRMED_READ_ONLY");
 }
 int dag_shared_configure(const Bit *bit,const char *firmware,DagDprTiming *timing){
  if(!initialized||!bit||!firmware||!timing||bit->rp<0||bit->rp>1||strlen(firmware)>=PATH_MAX||dag_shared_ready())return -1;

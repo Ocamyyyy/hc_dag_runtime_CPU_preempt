@@ -54,6 +54,7 @@ def main():
     parser.add_argument("--build", type=Path, default=Path("build/stage8-board-recovered"))
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--hardware-manifest", type=Path, required=True)
+    parser.add_argument("--firmware-mode", choices=("external", "bundled"), default="external")
     parser.add_argument("--allow-incomplete", action="store_true", help="make an explicitly INCOMPLETE inspection package if hardware files are absent")
     args = parser.parse_args()
     root = args.root.resolve()
@@ -66,7 +67,8 @@ def main():
         manifest_path = (root / args.hardware_manifest).resolve()
         manifest_name = str(manifest_path.relative_to(root))
         hardware = json.loads(manifest_path.read_text())
-        present, missing = inspect_records(root, hardware_records(hardware))
+        requirements = hardware_records(hardware)
+        present, missing = ([], []) if args.firmware_mode == "external" else inspect_records(root, requirements)
         if missing and not args.allow_incomplete:
             print(json.dumps(dict(status="MISSING_MATCHING_HARDWARE_ASSETS", files=missing), indent=2))
             return 2
@@ -96,9 +98,14 @@ def main():
         shutil.copy2(manifest_path, target)
         verify(output, records + present)
         status = dict(schema="formal-joint-package-v1", deployment_assets_complete=not missing,
-                      status="DEPLOYMENT_ASSETS_COMPLETE_BOARD_NOT_TESTED" if not missing else "INCOMPLETE_NOT_RUNNABLE_MISSING_MATCHING_HARDWARE",
+                      status=("SOFTWARE_DATA_COMPLETE_EXTERNAL_FIRMWARE_BOARD_PRECHECK_REQUIRED" if args.firmware_mode == "external"
+                              else "DEPLOYMENT_ASSETS_COMPLETE_BOARD_NOT_TESTED" if not missing else "INCOMPLETE_NOT_RUNNABLE_MISSING_MATCHING_HARDWARE"),
                       hardware_manifest=manifest_name, hardware_profile=hardware.get("hardware_profile"),
                       missing_hardware_assets=missing, runtime_asset_files=len(records),
+                      firmware_mode=args.firmware_mode, partial_bins_included=args.firmware_mode == "bundled" and bool(present),
+                      external_firmware_verification="REQUIRED_ON_BOARD_NOT_CHECKED_ON_HOST" if args.firmware_mode == "external" else None,
+                      external_firmware_requirements=[dict(basename=Path(entry["path"]).name, bytes=entry["bytes"], sha256=entry["sha256"])
+                                                      for entry in requirements] if args.firmware_mode == "external" else [],
                       runtime_asset_bytes=sum(entry["bytes"] for entry in records),
                       executable_sha256=digest(output / "bin/formal_joint_board_test"),
                       source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(root), text=True).strip(),

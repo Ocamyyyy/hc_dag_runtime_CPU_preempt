@@ -29,6 +29,7 @@ struct Options {
     bool run{false},inspect{false},single{true},single_requested{false},periodic{false},verify_assets{false};
     bool experimental_npu_dpr{false},acknowledge_unverified_dpr{false};
     std::string firmware_root{"/lib/firmware"};
+    std::string firmware_mode{"external"};
     int64_t timeout_ms{180000},window_ms{900001};
 };
 Options parse(int argc,char** argv) {
@@ -52,6 +53,7 @@ Options parse(int argc,char** argv) {
             else if(option=="--sar-mode")result.sar_mode=value;
             else if(option=="--output")result.output=value;
             else if(option=="--firmware-root")result.firmware_root=value;
+            else if(option=="--firmware-mode")result.firmware_mode=value;
             else if(option=="--timeout-ms"||option=="--window-ms") {
                 size_t consumed=0;const auto number=std::stoll(value,&consumed);
                 if(consumed!=value.size()||number<=0)throw std::invalid_argument("positive integer milliseconds required");
@@ -64,6 +66,7 @@ Options parse(int argc,char** argv) {
         throw std::invalid_argument("experimental NPU/DPR requires both --experimental-npu-dpr and --acknowledge-unverified-dpr");
     if(result.single_requested&&result.periodic)throw std::invalid_argument("--single-job and --periodic are exclusive");
     if(result.sar_mode!="Normal"&&result.sar_mode!="ReferenceReplay")throw std::invalid_argument("unknown SAR input mode");
+    if(result.firmware_mode!="external"&&result.firmware_mode!="bundled")throw std::invalid_argument("firmware-mode must be external or bundled");
     if(result.periodic&&result.timeout_ms<=result.window_ms)throw std::invalid_argument("periodic mode requires timeout longer than its release window");
     result.root=std::filesystem::canonical(result.root);return result;
 }
@@ -254,10 +257,18 @@ int main(int argc,char** argv) {
         if(!options.single)errors.push_back("this hardware integration milestone supports --single-job only; periodic hardware runs are not qualified");
         if(!options.experimental_npu_dpr)errors.push_back("explicit --experimental-npu-dpr --acknowledge-unverified-dpr required for this Session-resident DPR experiment");
         report["boot_file_checked"]=false;
+        report["firmware_mode"]=options.firmware_mode;
+        report["firmware_copy_required"]=options.firmware_mode=="bundled";
+        report["flags_written"]=false;
         report["initial_configuration_basis"]="USER_CONFIRMED_TRY9_FFT_PLUS_IMAGEMake_NOT_INDEPENDENT_LIVE_ID";
-        if(!manager["flags"]["writable"].get<bool>()||!manager["flags"]["readable"].get<bool>()||
+        if(manager["flags"]["readable"].get<bool>()){
+            std::ifstream stream("/sys/class/fpga_manager/fpga0/flags");std::string flags;stream>>flags;manager["flags"]["value"]=flags;
+        }
+        const auto flags=manager["flags"].value("value",std::string{});
+        if(!manager["flags"]["readable"].get<bool>()||(flags!="1"&&flags!="0x1"&&flags!="00000001")||
            !manager["firmware"]["writable"].get<bool>()||!manager["state"]["readable"].get<bool>()||manager["state"].value("value",std::string{})!="operating")
-            errors.push_back("FPGA Manager flags/firmware permissions or operating state not ready");
+            errors.push_back("FPGA Manager flags must already be 1; firmware write permission and operating state required; flags are never written");
+        report["fpga_manager"]=manager;
         if(access("/dev/mem",R_OK|W_OK)||access("/dev/udmabuf0",R_OK|W_OK))errors.push_back("real /dev/mem or /dev/udmabuf0 unavailable");
         const auto firmware_relative=std::filesystem::weakly_canonical(options.firmware_root).lexically_relative(std::filesystem::weakly_canonical("/lib/firmware"));
         if(!std::filesystem::is_directory(options.firmware_root)||firmware_relative.empty()||*firmware_relative.begin()=="..")
@@ -270,14 +281,23 @@ int main(int argc,char** argv) {
             inventory=read_json(local(options.root,options.hardware));firmware=firmware_bindings(inventory);
             report["selected_hardware_inventory"]=inventory;
             if(!inventory.value("selection_confirmed",false))errors.push_back("hardware manifest is reference-only, not a selected matching release");
-            firmware_source=local(options.root,inventory.at("firmware_directory").get<std::string>());
+            firmware_source=options.firmware_mode=="external"?std::filesystem::path(options.firmware_root):
+                local(options.root,inventory.at("firmware_directory").get<std::string>());
             report["live_shell_authenticated"]=false;
             report["initial_configuration"]=inventory.value("initial_configuration",Json::object());
             std::set<std::string> seen;
             for(const auto& entry:firmware)if(seen.insert(entry.basename).second){
                 Json asset{{"path",(firmware_source/entry.basename).lexically_relative(options.root).generic_string()},
                            {"bytes",entry.bytes},{"sha256",entry.sha256}};
-                auto checked=inspect_asset(options.root,asset,verify);report["firmware_assets"].push_back(checked);
+                Json checked;
+                if(options.firmware_mode=="external"){
+                    const auto path=firmware_source/entry.basename;
+                    const bool exists=std::filesystem::is_regular_file(path)&&!std::filesystem::is_symlink(path);
+                    const bool size=exists&&std::filesystem::file_size(path)==entry.bytes;
+                    checked={{"path",path.string()},{"exists",exists},{"size_matches",size},{"sha256_checked",verify},
+                        {"sha256_matches",verify?Json(size&&digest_matches(path,entry.bytes,entry.sha256)):Json(nullptr)}};
+                }else checked=inspect_asset(options.root,asset,verify);
+                report["firmware_assets"].push_back(checked);
                 if(!checked.at("exists").get<bool>()||!checked.at("size_matches").get<bool>()||(verify&&!checked.at("sha256_matches").get<bool>()))
                     errors.push_back("missing/mismatched matching-shell RM: "+entry.basename);
             }
@@ -289,7 +309,7 @@ int main(int argc,char** argv) {
             if(!errors.empty()){std::cerr<<"PREFLIGHT_FAILED: no device initialized; resolve listed deployment/environment conditions\n";return 2;}
             if(std::filesystem::exists(output))throw std::runtime_error("experiment output must be a new directory");
             std::filesystem::create_directories(output.parent_path());
-            stage_firmware(firmware,firmware_source,options.firmware_root);
+            if(options.firmware_mode=="bundled")stage_firmware(firmware,firmware_source,options.firmware_root);
             if(!session->configure_shared_device(std::filesystem::canonical(options.firmware_root).string()))throw std::runtime_error("shared device configuration failed before initialization");
             std::filesystem::current_path(local(options.root,"data/eo"));
             std::signal(SIGINT,stop_requested);std::signal(SIGTERM,stop_requested);
@@ -308,6 +328,7 @@ int main(int argc,char** argv) {
                 resources.backends[slot]=std::make_shared<CpuBackend>(worker,registry,true);}
             auto references=std::make_shared<std::shared_ptr<SarReferenceData>>();
             resources.prepare_before_epoch=[&,references,fpga]{
+                Json initial_configurations=Json::array();
                 if(options.sar_mode=="ReferenceReplay")*references=SarReferenceData::load(
                     local(options.root,config_path.parent_path()/config.at("sar_reference_manifest").get<std::string>()).string(),
                     local(options.root,"data").string());
@@ -319,8 +340,15 @@ int main(int argc,char** argv) {
                     const auto result=completed.get();const auto state=fpga->get_rp_state(10+partition,partition);
                     if(result.status!=ReconfigurationStatus::SUCCEEDED||!state||state->state!=RpState::READY||
                        state->current_bitstream_id!=(partition?209:109)||state->current_function_id!=9000+partition)return false;
+                    initial_configurations.push_back({{"rp_id",partition},{"configuration_id",result.bitstream_id},
+                        {"start_monotonic_us",result.start_time_us},{"end_monotonic_us",result.end_time_us},
+                        {"actual_config_us",result.actual_config_us},{"state","READY_BYPASS"}});
                 }
-                return true;
+                std::ofstream initialization(output/"platform_initialization.json");
+                initialization<<Json{{"phase","BEFORE_EXPERIMENT_EPOCH"},{"included_in_job_response",false},
+                    {"incoming_configuration","USER_CONFIRMED_FFT_PLUS_IMAGEMake"},{"firmware_mode",options.firmware_mode},
+                    {"flags_written",false},{"session_ready",session->healthy()},{"initial_dpr",initial_configurations}}.dump(2)<<'\n';
+                initialization.close();return bool(initialization);
             };
             resources.payload_factory=[&,references](int identity,uint64_t sequence){
                 if(sequence!=1)throw std::runtime_error("single-job real factory does not release periodic work");
@@ -353,7 +381,8 @@ int main(int argc,char** argv) {
             const auto save_events=[&]{std::ofstream stream(output/"fpga_events.jsonl");
                 for(const auto& event:device_events->events)stream<<Json{{"domain",static_cast<int>(event.domain)},{"event",static_cast<int>(event.type)},
                     {"request_id",event.request_id},{"resource_id",event.resource_id},{"rp_id",event.rp_id},{"function_id",event.function_id},
-                    {"configuration_id",event.bitstream_id},{"start_monotonic_us",event.start_time_us},{"end_monotonic_us",event.end_time_us},{"error_code",event.error_code}}.dump()<<'\n';
+                    {"configuration_id",event.bitstream_id},{"start_monotonic_us",event.start_time_us},{"end_monotonic_us",event.end_time_us},{"error_code",event.error_code},
+                    {"phase",event.domain==FpgaOperationDomain::CONFIGURATION?(event.request_id>=UINT64_MAX-1?"INITIALIZATION_DPR":"TASK_DPR"):"TASK_EXECUTION"}}.dump()<<'\n';
                 stream<<Json{{"recording_complete",!device_events->overflow},{"initial_bypass_events_included",true}}.dump()<<'\n';
                 stream.close();if(!stream||device_events->overflow)throw std::runtime_error("device event archive incomplete");};
             int result=1;

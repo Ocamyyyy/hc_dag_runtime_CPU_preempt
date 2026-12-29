@@ -5,6 +5,8 @@
   "status": "USER_CONFIRMED_TRY9_FFT_PLUS_IMAGEMake_PARTIAL_FIRMWARE_PRECHECK_ONLY",
   "source": "RPTest/hardware/TRY9_B_D_NATIVE_SIX_RM_MANIFEST.json six_standard_RMs; initial FFT+ImageMake confirmed by user",
   "firmware_directory": "assets/firmware/try9_d_native",
+  "firmware_mode": "external",
+  "external_firmware_root": "/lib/firmware",
   "boot_file_required": false,
   "initial_configuration": {"RP0": "FFT", "RP1": "ImageMake", "basis": "USER_CONFIRMED"},
   "firmware": [

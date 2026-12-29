@@ -3,7 +3,8 @@
 最新四任务真实单Job入口与完整构建/部署/检查/运行命令见
 `docs/formal_joint_single_job.md`。已将真实共享设备provider和payload_factory注入原
 `run_formal_experiment`；`--run` 不再无条件拒绝，而按实际部署条件准入。
-当前以用户确认的TRY9 FFT+ImageMake为初始状态，不校验或部署BOOT；仍预检查五个位流，不混用TRY13资产。
+当前以用户确认的TRY9 FFT+ImageMake为初始状态，不校验或部署BOOT；默认使用板端已准备的
+`/lib/firmware/` 五份位流，不在Ubuntu查找/复制BIN，不写flags或挂载文件系统；详见单Job文档。
 尚未执行真实板端联合实验，下面stage11及更早的“入口未接线”描述仅为历史里程碑。
 
 显式授权的 NPU/DPR 实验通路见 `docs/experimental_npu_dpr.md`：默认保守，双重授权后

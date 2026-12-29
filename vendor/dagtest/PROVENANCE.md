@@ -19,7 +19,9 @@ is added. Source snapshots were read only:
 dag/shared_dfx_transport.c localizes the loader and hardware_snapshot (busread
 redirected to the same Hardware Bus). Loader name is prefixed; flags are prepared
 once and checked per load; the fork child uses only open/write/close/_exit, no
-stdio or SDK teardown after multithreaded fork. Original isolation, firmware SHA,
+stdio or SDK teardown after multithreaded fork. Joint initialization now only
+reads flags=1 prepared by the operator, with no flags store at initialization or
+per configuration. Original isolation, firmware SHA,
 timeout/state and non-target checks remain. shared_rp_protocol.c extracts the
 original fft_init and 352 Writer predicate; only private rd/wr wrappers are
 expanded to their identical Bus callbacks. shared_device.c borrows W3Context

@@ -3,6 +3,8 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import shutil
+import hashlib
 
 
 def main():
@@ -63,10 +65,38 @@ def main():
         selected = json.loads(selected.stdout)
         assert selected["boot_file_checked"] is False and "boot_file" not in selected
         assert selected["initial_configuration"]["RP0"] == "FFT" and len(selected["firmware_assets"]) == 5
+        assert selected["firmware_mode"] == "external" and not selected["firmware_copy_required"] and not selected["flags_written"]
+        assert all(Path(asset["path"]).parent == Path("/lib/firmware") for asset in selected["firmware_assets"])
         assert not any("BOOT" in error for error in selected["preflight_errors"])
         sys.path.insert(0, str(Path(source) / "tools"))
         from prepare_formal_joint_package import hardware_records
         assert len(hardware_records(profile)) == 5
+        deployed = Path(scratch) / "deployment"
+        shutil.copytree(Path(source) / "config", deployed / "config", ignore=shutil.ignore_patterns("frames.csv"))
+        shutil.copytree(Path(source) / "references/chapter4", deployed / "references/chapter4")
+        shutil.copytree(Path(source) / "references/hardware/dual_model_aba", deployed / "references/hardware/dual_model_aba")
+        external = Path(scratch) / "external-firmware"
+        external.mkdir()
+        fixture = json.loads(json.dumps(profile))
+        for index, entry in enumerate(fixture["firmware"]):
+            payload = ("SOFTWARE_TEST_NOT_A_BITSTREAM_" + str(index)).encode()
+            (external / entry["basename"]).write_bytes(payload)
+            entry["bytes"] = len(payload)
+            entry["sha256"] = hashlib.sha256(payload).hexdigest()
+        (deployed / "config/hardware/fixture.json").write_text(json.dumps(fixture))
+        command = [executable, "--root", str(deployed), "--inspect-only", "--verify-assets",
+                   "--hardware-manifest", "config/hardware/fixture.json", "--firmware-mode", "external",
+                   "--firmware-root", str(external)]
+        stamps = {path.name: path.stat().st_mtime_ns for path in external.iterdir()}
+        inspected = subprocess.run(command, capture_output=True, text=True)
+        assert inspected.returncode == 2
+        inspected = json.loads(inspected.stdout)
+        assert all(asset["sha256_matches"] for asset in inspected["firmware_assets"])
+        assert not inspected["firmware_copy_required"] and not inspected["flags_written"]
+        assert stamps == {path.name: path.stat().st_mtime_ns for path in external.iterdir()}
+        (external / fixture["firmware"][0]["basename"]).write_bytes(b"corrupt")
+        corrupted = subprocess.run(command, capture_output=True, text=True)
+        assert corrupted.returncode == 2 and not json.loads(corrupted.stdout)["firmware_assets"][0]["sha256_matches"]
         malformed = Path(scratch) / "wrong-rp.json"
         profile["firmware"][0]["rp_id"] = 1
         malformed.write_text(json.dumps(profile))
