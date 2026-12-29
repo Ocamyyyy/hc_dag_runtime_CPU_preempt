@@ -128,6 +128,14 @@ def main():
                       source_tree_dirty=bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=str(root), text=True)),
                       board_run_performed=False, hardware_safety_certified=False, initial_bypass_loaded=False)
         (output / "PACKAGE_STATUS.json").write_text(json.dumps(status, indent=2) + "\n")
+        features = dict(schema="runtime-capabilities-v1", source_commit=status["source_commit"],
+                        calibration_runner=True, calibration_cases=79, warmups=1, measurements=3,
+                        serial_real_backend_worker_execution=True, resume_supported=True,
+                        w3_global_lock_retained=True, w3_parallelism_certified=False,
+                        real_hardware_calibration_performed=False, empirical_parameters_frozen=False,
+                        existing_runtime_feedback_preserved=True, baseline_scheduler_replaced=False,
+                        partial_bins_included=status["partial_bins_included"], board_operator_must_prepare_firmware=True)
+        (output / "FEATURE_STATUS.json").write_text(json.dumps(features, indent=2) + "\n")
         with (output / "SHA256SUMS").open("w") as checksums:
             for path in sorted(output.rglob("*")):
                 if path == output / "SHA256SUMS" or not path.is_file():
