@@ -197,6 +197,10 @@ struct NodeInstance {
     NodeTrace               trace;          // 运行时 trace 记录
     std::shared_ptr<const ExecutionPayload> execution_payload;
     int64_t deadline_monotonic_us{0};
+    int selected_resource_id{-1};
+    int selected_cpu_core{-1};
+    int execution_resource() const { return selected_resource_id >= 0 ? selected_resource_id : tmpl->assigned_resource_id; }
+    int execution_cpu() const { return selected_cpu_core >= 0 ? selected_cpu_core : tmpl->assigned_cpu_core; }
 
     // 不可拷贝（含 atomic）
     // NodeInstance(const NodeInstance&) = delete;

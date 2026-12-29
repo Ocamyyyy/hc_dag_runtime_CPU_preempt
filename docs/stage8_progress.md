@@ -90,6 +90,10 @@ cmake --build build/stage8-board-recovered -j1
 | 余量回收 | 仍仅候选Trace | 认证量不增加、未来预留不退还；须正式安全证书 |
 | 双模型切换及DPR共存 | 阻塞 | SDK会话所有权、模型切换开销及模型特定硬件证据 |
 
+上表记录91f8cea第一里程碑边界。后续第二里程碑已补入动态实例选核、跨Job批次事务、
+共享FPGA/NPU未来预算实际事件测试及Soft EO六节点CPU接口，见stage8_increment.md。
+其中批次和动态资源选择的软件回归已通过；完整CPU按tick策略、352模型真实NPU及RM复用仍未完成。
+
 ## 4.4.3分层图（设计/工作稿，不是验收图）
 
 ```mermaid

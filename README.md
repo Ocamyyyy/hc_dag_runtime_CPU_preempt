@@ -1,8 +1,10 @@
 # HC DAG Runtime CPU/FPGA Middleware
 
 第八阶段见`docs/stage8_progress.md`：异常重启后的源码/构建已恢复，主机8/8回归、
-正式模式下的真实CPU安全点抢占闭环20次重复及AArch64链接检查通过；完整三任务、
-Soft EO、批次/动态CPU选择、RM复用及硬件共存仍未接完，不能宣称完整Hard-Safe或板级通过。
+正式模式下的真实CPU安全点抢占闭环20次重复及AArch64链接检查通过。
+后续增量见`docs/stage8_increment.md`：现为9/9主机回归，动态选核、跨Job FPGA批次、
+FPGA/NPU共享未来预算及Soft EO六节点CPU Mask/Result已增加并验证。完整三任务、
+352模型真实NPU、RM复用及硬件共存仍未接完，不能宣称完整Hard-Safe或板级通过。
 
 代码与大资产分离：完整SAR数据、EO模型/图片、预编译AArch64 SDK及生成的帧索引不纳入Git，
 本地现有文件保留。清单与SHA见`config/assets/local_assets.json`，独立包导出/恢复和构建说明见

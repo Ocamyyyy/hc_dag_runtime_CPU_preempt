@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <iostream>
 #include <cmath>
+#include "runtime/cpu_worker.h"
 #ifdef _GNU_SOURCE
 #undef _GNU_SOURCE
 #endif
@@ -16,6 +17,7 @@ int soft_imagemake_quantize(int, unsigned, unsigned);
 #ifdef HC_HAS_EO_SDK
 #include "api.h"
 #include "device/fpga_session_guard.h"
+#include <opencv2/imgcodecs.hpp>
 #endif
 
 namespace {
@@ -425,16 +427,76 @@ ExecutionResult soft_cpu_execute(const ExecutionRequest& request) {
         const auto& view=data->outputs.at(0);
         if (view.length!=length || !view.storage->write(view.offset,bytes,length)) throw std::runtime_error("soft EO output extent/write");
     };
-    if (request.target.function_id==410) {
+    if (request.target.function_id==400) {
+#ifdef HC_HAS_EO_SDK
+        auto encoded=read(0);
+        if (encoded.empty() || encoded.size()>8388608) return failure("soft JPEG extent outside frozen input contract");
+        const auto pixels=cv::imdecode(encoded,cv::IMREAD_COLOR|cv::IMREAD_IGNORE_ORIENTATION);
+        if (pixels.cols!=1920 || pixels.rows!=1080 || pixels.type()!=CV_8UC3)
+            return failure("soft EO requires a decoded 1920x1080 BGR image");
+        std::vector<uint8_t> wide(1802240);
+        for(unsigned row=0;row<352;++row) for(unsigned column=0;column<640;++column) {
+            const auto* source=pixels.data+(12+3*row)*pixels.step+9*column;
+            auto* target=wide.data()+8*(640*row+column);
+            target[0]=source[0];target[1]=0;target[2]=source[1];target[3]=0;
+            target[4]=source[2];target[5]=0;target[6]=target[7]=0;
+        }
+        write(wide.data(),wide.size());
+#else
+        return failure("soft JPEG decoder requires the localized OpenCV package");
+#endif
+    } else if (request.target.function_id==410) {
         auto input=read(0);
         if (input.size()!=1802240) return failure("soft ImageMake requires 640x352 B/G/R/0 signed16, not 640x640 RGB halves");
         std::vector<uint8_t> tensor(901120);
         for (std::size_t index=0;index<tensor.size();++index) {
+            if (index%2560==0) CpuWorker::checkpoint();
             const unsigned lane=index%4;
             const auto value=static_cast<int16_t>(input[2*index]|static_cast<unsigned>(input[2*index+1])<<8);
             tensor[index]=static_cast<uint8_t>(soft_imagemake_quantize(value,lane==3?0:128,lane==3?0:1016));
         }
         write(tensor.data(),tensor.size());
+    } else if (request.target.function_id==441 || request.target.function_id==450) {
+        auto input=read(0);
+        if (input.size()!=8+8192*sizeof(B1Detection)) return failure("soft candidate ABI extent mismatch");
+        uint64_t count=0;std::memcpy(&count,input.data(),8);
+        if(count>8192)return failure("soft candidates overflow; truncation forbidden");
+        std::vector<B1Detection> candidates(count);
+        if(count)std::memcpy(candidates.data(),input.data()+8,count*sizeof(B1Detection));
+        for(std::size_t index=0;index<count;++index)
+            if(!std::isfinite(candidates[index].score) || candidates[index].score<.25f ||
+               (index && (candidates[index].score>candidates[index-1].score ||
+                (candidates[index].score==candidates[index-1].score && candidates[index].index<=candidates[index-1].index))))
+                return failure("soft candidates do not satisfy frozen score/index ordering");
+        if(request.target.function_id==441) {
+            std::vector<B1Box> boxes(count);
+            for(std::size_t index=0;index<count;++index)boxes[index]=candidates[index].box;
+            std::array<uint32_t,256> mask{};
+            if(count && soft_b1_nms_oracle(boxes.data(),count,16384,0,mask.data()))return failure("soft mask computation failed");
+            std::vector<uint8_t> output(1032);std::memcpy(output.data(),&count,8);std::memcpy(output.data()+8,mask.data(),1024);
+            write(output.data(),output.size());
+        } else {
+            const auto encoded_mask=read(1);
+            uint64_t mask_count=0;
+            if(encoded_mask.size()!=1032)return failure("soft mask ABI extent mismatch");
+            std::memcpy(&mask_count,encoded_mask.data(),8);
+            if(mask_count!=count)return failure("soft mask/candidate identity mismatch");
+            struct Result {uint32_t original_index,cls;float score;uint16_t model[4];uint32_t source[4];};
+            static_assert(sizeof(Result)==36,"frozen soft result ABI");
+            std::array<uint32_t,256> mask{};std::memcpy(mask.data(),encoded_mask.data()+8,1024);
+            for(std::size_t index=count;index<8192;++index)
+                if(mask[index/32]&(1u<<(index%32)))return failure("soft mask selects an out-of-range candidate");
+            std::vector<uint8_t> output(8+8192*sizeof(Result));uint64_t kept=0;
+            for(std::size_t index=0;index<count;++index) {
+                if(index%256==0)CpuWorker::checkpoint();
+                if(!(mask[index/32]&(1u<<(index%32))))continue;
+                const auto& detection=candidates[index];const auto& box=detection.box;
+                const Result result{detection.index,box.cls,detection.score,{box.x0,box.y0,box.x1,box.y1},
+                    {3u*box.x0,3u*box.y0+12,3u*box.x1,3u*box.y1+12}};
+                std::memcpy(output.data()+8+kept*sizeof(Result),&result,sizeof(result));++kept;
+            }
+            std::memcpy(output.data(),&kept,8);write(output.data(),output.size());
+        }
     } else {
         std::vector<B1Detection> boxes(8192);
         std::size_t count=0;
@@ -444,8 +506,8 @@ ExecutionResult soft_cpu_execute(const ExecutionRequest& request) {
                 return failure("soft EO requires the 80-class 384-channel C32 heads, not hard-EO heads");
             const int8_t* heads_in[3]{reinterpret_cast<const int8_t*>(raw[0].data()),
                 reinterpret_cast<const int8_t*>(raw[1].data()),reinterpret_cast<const int8_t*>(raw[2].data())};
-            if (soft_b1_decode(heads_in,boxes.data(),boxes.size(),&count,.25f) || !count)
-                return failure("soft EO frozen decode failed or empty set has no legal native NMS request");
+            if (soft_b1_decode(heads_in,boxes.data(),boxes.size(),&count,.25f))
+                return failure("soft EO frozen decode failed");
         } else if (request.target.function_id==440) {
             auto input=read(0);
             uint64_t candidates=0;
@@ -488,10 +550,17 @@ bool register_soft_eo_cpu_functions(ExecutionRegistry& registry,const EoMapping&
         {420,"soft-eo.yolov5s.352",soft_contract,{}, {"soft-eo.c4.i8"},
             {"soft-eo.c32.44x80","soft-eo.c32.22x40","soft-eo.c32.11x20"}},
         {430,"soft-eo.decode",soft_contract,{}, {"soft-eo.c32.44x80","soft-eo.c32.22x40","soft-eo.c32.11x20"},{soft_detections}},
-        {440,"soft-eo.nms",soft_contract,{}, {soft_detections},{soft_detections}}};
+        {440,"soft-eo.nms",soft_contract,{}, {soft_detections},{soft_detections}},
+        {441,"soft-eo.nms-mask",soft_contract,{}, {soft_detections},{"soft-eo.keep-mask.u32"}},
+        {450,"soft-eo.result",soft_contract,{}, {soft_detections,"soft-eo.keep-mask.u32"},{"soft-eo.results.abi1"}}};
     for (const auto& definition:definitions) if (!registry.add_function(definition)) return false;
-    for (int function:{410,430,440}) {
-        if (!registry.add_implementation({function,NodeType::CPU,"frozen-soft-eo-cpu",soft_cpu_execute})) return false;
+    std::vector<int> implementations{410,430,440,441,450};
+#ifdef HC_HAS_EO_SDK
+    cv::setNumThreads(1);
+    implementations.push_back(400);
+#endif
+    for (int function:implementations) {
+        if (!registry.add_implementation({function,NodeType::CPU,"frozen-soft-eo-cpu",soft_cpu_execute,function==410||function==450})) return false;
         for (unsigned slot=0;slot<2;++slot)
             if (!registry.add_capability({mapping.cpu_resources[slot],ResourceKind::CPU,mapping.cpu_cores[slot],
                 -1,function,-1,"cpu:"+std::to_string(mapping.cpu_cores[slot]),{}})) return false;
@@ -522,4 +591,49 @@ TaskTemplate build_soft_eo_task(const EoMapping& mapping) {
         task.nodes.push_back(std::move(node));
     }
     return task;
+}
+
+TaskTemplate build_soft_eo_formal_task(const EoMapping& mapping) {
+    auto task=build_soft_eo_task(mapping);task.task_id="soft_eo";
+    for(auto& node:task.nodes) {
+        node.task_id=task.task_id;
+        if(node.node_id=="E4_NMS") {node.function_id=441;node.successors={"E5_RESULT"};}
+    }
+    NodeTemplate result{};result.node_id="E5_RESULT";result.task_id=task.task_id;
+    result.node_type=NodeType::CPU;result.function_id=450;
+    result.assigned_resource_id=mapping.cpu_resources[1];result.assigned_cpu_core=mapping.cpu_cores[1];
+    result.predecessors={"E4_NMS"};task.nodes.push_back(result);
+    task.edges.emplace_back("E4_NMS","E5_RESULT");return task;
+}
+
+std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>>
+bind_soft_eo_formal_payloads(std::shared_ptr<BufferStorage> encoded_image) {
+    if(!encoded_image || !encoded_image->capacity() || encoded_image->capacity()>8388608)
+        throw std::invalid_argument("soft EO requires an owned encoded image within the frozen extent");
+    std::map<std::string,std::shared_ptr<BufferStorage>> buffers{{"jpeg",encoded_image}};
+    const auto view=[&](std::string name,std::string format,uint64_t bytes,BufferAccess access) {
+        auto& storage=buffers[name];if(!storage)storage=std::make_shared<BufferStorage>(bytes);
+        return BufferView{name,format,storage,0,bytes,access};
+    };
+    std::vector<std::shared_ptr<InvocationPayload>> stages;
+    for(unsigned index=0;index<6;++index) {
+        auto payload=std::make_shared<InvocationPayload>();payload->contract_version=soft_contract;
+        stages.push_back(std::move(payload));
+    }
+    stages[0]->inputs={view("jpeg","soft-eo.jpeg",encoded_image->capacity(),BufferAccess::READ)};
+    const auto edge=[&](unsigned producer,unsigned consumer,std::string name,std::string format,uint64_t bytes) {
+        stages[producer]->outputs.push_back(view(name,format,bytes,BufferAccess::WRITE));
+        stages[consumer]->inputs.push_back(view(name,format,bytes,BufferAccess::READ));
+    };
+    edge(0,1,"wide","soft-eo.bgrx.s16",1802240);edge(1,2,"tensor","soft-eo.c4.i8",901120);
+    edge(2,3,"head0","soft-eo.c32.44x80",1351680);
+    edge(2,3,"head1","soft-eo.c32.22x40",337920);edge(2,3,"head2","soft-eo.c32.11x20",84480);
+    edge(3,4,"candidates",soft_detections,163848);
+    stages[5]->inputs.push_back(view("candidates",soft_detections,163848,BufferAccess::READ));
+    edge(4,5,"mask","soft-eo.keep-mask.u32",1032);
+    stages[5]->outputs.push_back(view("results","soft-eo.results.abi1",294920,BufferAccess::WRITE));
+    const std::array<const char*,6> names{{"E0_PREPARE","E1_IMAGEMake","E2_NPU","E3_DECODE","E4_NMS","E5_RESULT"}};
+    std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>> result;
+    for(unsigned index=0;index<6;++index)result[names[index]]=stages[index];
+    return result;
 }

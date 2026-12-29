@@ -164,10 +164,11 @@ void RuntimeManager::submit_node(NodeInstance* node) {
     node->trace.t_dispatch_us = node->trace.t_queue_enter_us = time_us();
     node->trace.request_id = submission.request_id;
     node->trace.backend_name = submission.backend_name;
+    node->trace.resource_id = node->execution_resource();
     in_flight_executions_.emplace(submission.request_id,
                                  InFlightExecution{node->job_id, node->node_id});
     RuntimeTraceRecord submitted{"SUBMIT", node->tmpl->task_id, node->job_id, node->node_id,
-                  submission.request_id, node->tmpl->assigned_resource_id, time_us(),
+                  submission.request_id, node->execution_resource(), time_us(),
                   node->tmpl->wcet_us};
     if (node->execution_payload) submitted.tags = node->execution_payload->trace_tags;
     submitted.tags["backend_name"] = submission.backend_name;
@@ -177,6 +178,7 @@ void RuntimeManager::submit_node(NodeInstance* node) {
 }
 
 void RuntimeManager::fail_job_submission(NodeInstance* node, SubmitStatus status) {
+    if (formal_) formal_->suspend_soft("node submission failed; preserve committed budgets and isolate failure");
     std::lock_guard<std::mutex> lock(jobs_mutex_);
     auto& job = *active_jobs_.at(node->job_id);
     node->state.store(NodeState::FAILED);
@@ -298,7 +300,7 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
                 flight->second.node_id != event.node_id || result.job_id != event.job_id ||
                 result.node_id != event.node_id ||
                 result.actual_target.node_type != node.tmpl->node_type ||
-                result.actual_target.resource_id != node.tmpl->assigned_resource_id ||
+                result.actual_target.resource_id != node.execution_resource() ||
                 result.actual_target.function_id != node.tmpl->function_id ||
                 result.actual_target.rp_id != node.tmpl->assigned_region_id ||
                 result.actual_target.configuration_id != node.tmpl->configuration_id) return;
@@ -333,7 +335,7 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
         node.state.store(success ? NodeState::COMPLETED : NodeState::FAILED);
         node.trace.final_state = node.state.load();
         RuntimeTraceRecord completion{success ? "NODE_COMPLETE" : "FAIL", job.task_id, node.job_id, node.node_id,
-                      node.trace.request_id, node.tmpl->assigned_resource_id, time_us(), node.tmpl->wcet_us,
+                      node.trace.request_id, node.execution_resource(), time_us(), node.tmpl->wcet_us,
                       node.trace.total_node_us, node.trace.processor_service_us, node.trace.error_code,
                       node.trace.error_message};
         completion.start_monotonic_us = node.tmpl->node_type == NodeType::CPU ? node.trace.t_pre_start_us : node.trace.t_accel_start_us;

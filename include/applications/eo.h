@@ -35,6 +35,9 @@ TaskTemplate build_eo_task(const EoMapping& mapping);
 TaskTemplate build_eo_formal_task(const EoMapping& mapping);
 std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>> bind_eo_formal_payloads(unsigned image_index);
 TaskTemplate build_soft_eo_task(const EoMapping& mapping);
+TaskTemplate build_soft_eo_formal_task(const EoMapping& mapping);
+std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>>
+    bind_soft_eo_formal_payloads(std::shared_ptr<BufferStorage> encoded_image);
 bool register_soft_eo_cpu_functions(ExecutionRegistry& registry, const EoMapping& mapping);
 std::vector<RpCompatibilityEntry> eo_resident_compatibility(const EoMapping& mapping);
 std::unordered_map<std::string, std::shared_ptr<const ExecutionPayload>>

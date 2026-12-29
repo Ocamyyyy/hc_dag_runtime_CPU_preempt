@@ -276,8 +276,27 @@ void soft_cpu_test(const RuntimeCpuTopology& topology) {
     nms->outputs={{"kept","soft-eo.b1.detections.abi1",kept,0,163848,BufferAccess::WRITE}};
     run(440,nms);std::memcpy(&count,kept->bytes.data(),8);
     check(count==2,"soft class-aware NMS preserves different classes; not hard single-class float NMS");
+    auto encoded=std::make_shared<BufferStorage>(16);encoded->validity=BufferValidity::VALID;
+    const auto formal_graph=build_soft_eo_formal_task(mapping);
+    auto formal_payloads=bind_soft_eo_formal_payloads(encoded);
+    check(formal_graph.nodes.size()==6&&formal_graph.edges.size()==5&&formal_payloads.size()==6,"formal soft six-node graph");
+    const auto mutable_payload=[&](const char* name) {
+        return std::make_shared<InvocationPayload>(*std::dynamic_pointer_cast<const InvocationPayload>(formal_payloads.at(name)));
+    };
+    auto mask=mutable_payload("E4_NMS"),gather=mutable_payload("E5_RESULT");
+    mask->inputs[0].storage=candidates;gather->inputs[0].storage=candidates;
+    run(441,mask);run(450,gather);
+    const auto output=gather->outputs[0].storage;
+    std::memcpy(&count,output->bytes.data(),8);check(count==2,"separate mask and actual gather");
+    struct SoftResult {uint32_t original_index,cls;float score;uint16_t model[4];uint32_t source[4];};
+    static_assert(sizeof(SoftResult)==36,"soft result ABI");
+    SoftResult record{};std::memcpy(&record,output->bytes.data()+8,sizeof(record));
+    check(record.cls==0&&record.source[2]==30&&record.source[3]==42,"frozen crop/stride source-coordinate delivery");
+    count=0;std::memcpy(candidates->bytes.data(),&count,8);
+    run(441,mask);run(450,gather);std::memcpy(&count,output->bytes.data(),8);
+    check(count==0,"zero detections is a valid result, not a fake inference");
     backend.shutdown();
-    std::cout<<"SOFT_EO_CPU ImageMake/Decode/NMS PASS; graph=5/4; native NPU/FPGA not bound\n";
+    std::cout<<"SOFT_EO_CPU ImageMake/Decode/NMS/Mask/Result PASS; graph=6/5; native NPU/FPGA not bound\n";
 }
 
 void manager_test(int core) {

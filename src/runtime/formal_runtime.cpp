@@ -85,10 +85,14 @@ void RuntimeManager::formal_plan() {
         const auto& flight = entry.second;
         if (now > flight.end) formal_->suspend_soft("in-flight device exceeded conservative occupancy");
         const auto& task = formal_->contract().tasks.at(flight.ref.task);
-        fixed.push_back({flight.resource,std::max(now+1,flight.end),
+        const auto batch = formal_batches_.find(flight.resource);
+        const auto end = batch == formal_batches_.end() ? flight.end : std::max(flight.end,batch->second.end);
+        fixed.push_back({flight.resource,std::max(now+1,end),
             flight.configuring ? std::max(now+1,flight.rec_end) : 0,
             task.hard ? std::optional<chapter4::Ref>(flight.ref) : std::nullopt});
     }
+    for (const auto& entry : formal_batches_) if (!formal_devices_.count(entry.first))
+        fixed.push_back({entry.first,std::max(now+1,entry.second.end),0,{}});
     formal_jobs_ = chapter4::predict_hard(formal_->contract(),formal_jobs_,now,fixed);
     formal_->update(formal_jobs_,now);
     record_trace({"PREDICTION_REPLAN",{},{},{},0,-1,start_time_us_+now_us()});
@@ -110,6 +114,9 @@ void RuntimeManager::formal_submitted(NodeInstance& node) {
 bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapter4::SoftAction>& action) {
     const auto ref = *formal_ref(*node);
     const auto& demand = formal_->contract().tasks.at(ref.task).nodes.at(ref.node);
+    const auto batch = formal_batches_.find(node->execution_resource());
+    if (batch != formal_batches_.end() &&
+        (batch->second.failed || batch->second.members.empty() || !(batch->second.members.front()==ref))) return false;
     const auto occupied = formal_devices_.find(node->tmpl->assigned_resource_id);
     if (occupied != formal_devices_.end() &&
         (!(occupied->second.ref == ref) || occupied->second.configuring)) return false;
@@ -124,8 +131,7 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
             formal_->suspend_soft("CONFIG rejected");
             fail_job_submission(node,SubmitStatus::DRIVER_REJECTED); return false;
         }
-        if (action && !formal_->commit(action->admission,"config-"+std::to_string(identity)))
-            formal_->suspend_soft("accepted CONFIG without a valid admission transaction");
+        if (action) formal_commit_action(*action,"config-"+std::to_string(identity));
         formal_budgeted_.insert(ref);
         formal_configurations_[identity] = {node->job_id,node->node_id};
         const auto now = formal_tick();
@@ -141,10 +147,15 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
         return true;
     }
     submit_node(node);
-    if (node->state.load() != NodeState::DISPATCHED) return false;
-    if (action && !formal_budgeted_.count(ref) &&
-        !formal_->commit(action->admission,"execute-"+std::to_string(node->trace.request_id)))
-        formal_->suspend_soft("accepted execution without a valid admission transaction");
+    if (node->state.load() != NodeState::DISPATCHED) {
+        if (node->state.load()==NodeState::FAILED) {
+            formal_devices_.erase(node->execution_resource());
+            if (batch!=formal_batches_.end()) batch->second.failed=true;
+        }
+        return false;
+    }
+    if (action && !formal_budgeted_.count(ref))
+        formal_commit_action(*action,"execute-"+std::to_string(node->trace.request_id));
     formal_budgeted_.insert(ref);
     return true;
 }
@@ -165,6 +176,8 @@ void RuntimeManager::formal_configured(const RuntimeEvent& event) {
                   result.configuration_request_id,result.resource_id,result.end_time_us,0,result.actual_config_us,-1,result.error_code,
                   "configuration only; never advances DAG"});
     if (!success) {
+        const auto batch = formal_batches_.find(result.resource_id);
+        if (batch!=formal_batches_.end()) batch->second.failed=true;
         formal_devices_.erase(result.resource_id);
         formal_->suspend_soft("CONFIG failure");
         fail_job_submission(&node,SubmitStatus::RP_ERROR);
@@ -184,7 +197,7 @@ void RuntimeManager::formal_progress(const RuntimeEvent& event) {
     const auto flight = in_flight_executions_.find(progress.request_id);
     if (flight == in_flight_executions_.end() || flight->second.job_id != progress.job_id || flight->second.node_id != progress.node_id) return;
     auto& node = active_jobs_.at(event.job_id)->node_instances.at(event.node_id);
-    if (node.tmpl->node_type != NodeType::CPU || progress.resource_id != node.tmpl->assigned_resource_id) return;
+    if (node.tmpl->node_type != NodeType::CPU || progress.resource_id != node.execution_resource()) return;
     const auto name = progress.kind == ExecutionProgressKind::START ? "NODE_START" :
         progress.kind == ExecutionProgressKind::PREEMPT ? "PREEMPT" : "RESUME";
     record_trace({name,node.tmpl->task_id,node.job_id,node.node_id,progress.request_id,progress.resource_id,
@@ -204,6 +217,18 @@ void RuntimeManager::formal_completed(NodeInstance& node, bool success) {
     if (!ref) return;
     formal_devices_.erase(node.tmpl->assigned_resource_id);
     formal_budgeted_.erase(*ref);
+    const auto batch = formal_batches_.find(node.execution_resource());
+    if (batch!=formal_batches_.end()) {
+        if (batch->second.members.empty() || !(batch->second.members.front()==*ref)) {
+            formal_->suspend_soft("batch completion does not match current member");
+            batch->second.failed=true;
+        } else {
+            batch->second.members.pop_front();
+            if (!success) batch->second.failed=true;
+            record_trace({success ? "BATCH_MEMBER_COMPLETE" : "BATCH_MEMBER_FAIL",node.tmpl->task_id,node.job_id,node.node_id,
+                batch->second.identity,node.execution_resource(),node.trace.t_finish_us});
+        }
+    }
     const auto& task = formal_->contract().tasks.at(ref->task);
     if (!success) { formal_->suspend_soft("accepted node failed; committed budgets remain consumed"); return; }
     if (task.hard) {
@@ -221,6 +246,7 @@ void RuntimeManager::formal_completed(NodeInstance& node, bool success) {
 }
 
 void RuntimeManager::formal_dispatch() {
+    formal_continue_batches();
     std::vector<std::pair<std::string,std::string>> configured;
     for (const auto& entry : formal_devices_)
         if (!entry.second.configuring) configured.emplace_back(entry.second.job_id,entry.second.node_id);
@@ -236,13 +262,15 @@ void RuntimeManager::formal_dispatch() {
     chapter4::SoftQueues soft;
     std::set<int> idle;
     for (const auto* resources : {&formal_->contract().cpus,&formal_->contract().rps,&formal_->contract().npus})
-        for (int resource : *resources) if (!formal_devices_.count(resource)) idle.insert(resource);
+        for (int resource : *resources)
+            if (!formal_devices_.count(resource) && !formal_batches_.count(resource)) idle.insert(resource);
     for (const auto& job : active_jobs_) {
         if (job.second->state.load() != JobState::ACTIVE || !admitted_jobs_.count(job.first) || !formal_refs_.count(job.first)) continue;
         for (auto& entry : job.second->node_instances) {
             auto& node = entry.second;
             if (node.state.load() != NodeState::READY) continue;
             const auto ref = *formal_ref(node);
+            if (formal_budgeted_.count(ref) && formal_batches_.count(node.execution_resource())) continue;
             const auto& task = formal_->contract().tasks.at(ref.task);
             ready[ref] = &node;
             if (!task.hard) soft[{ref.task,ref.node}].push_back({ref,job.second->release_time_us/(formal_->contract().tick_ns/1000),
@@ -259,19 +287,85 @@ void RuntimeManager::formal_dispatch() {
     formal_plan();
     for (const auto& job : active_jobs_) for (const auto& entry : job.second->node_instances)
         if (entry.second.state.load() == NodeState::DISPATCHED && entry.second.tmpl->node_type == NodeType::CPU)
-            idle.erase(entry.second.tmpl->assigned_resource_id);
+            idle.erase(entry.second.execution_resource());
+    for (auto& queue:soft)
+        std::stable_sort(queue.second.begin(),queue.second.end(),[](const auto& first,const auto& second) {
+            return std::tie(first.release,first.node) < std::tie(second.release,second.node);
+        });
     const auto decision = formal_->select_cpu_fpga(soft,idle,{},
         std::none_of(formal_devices_.begin(),formal_devices_.end(),[](const auto& entry) { return entry.second.configuring; }),formal_weights_);
     for (const auto& action : decision.cpu) {
         auto* node = ready.at(action.instances.front());
-        if (node->tmpl->assigned_resource_id == action.resource) formal_launch(node);
+        const auto& definition = formal_->contract().tasks.at(action.instances.front().task).nodes.at(action.instances.front().node);
+        if (definition.resource>=0 && definition.resource!=action.resource) continue;
+        const auto core = dispatcher_->cpu_core(action.resource);
+        if (core<0 || !dispatcher_->supports_preemption(action.resource,node->tmpl->function_id)) continue;
+        node->selected_resource_id=action.resource;
+        node->selected_cpu_core=core;
+        formal_launch(node);
     }
     if (decision.fpga) {
-        if (decision.fpga->instances.size() == 1) formal_launch(ready.at(decision.fpga->instances.front()),decision.fpga);
-        else formal_->suspend_soft("multi-Job batch transaction is not qualified; no partial batch dispatch");
+        formal_launch(ready.at(decision.fpga->instances.front()),decision.fpga);
     }
     formal_plan(); idle.clear();
     for (int resource : formal_->contract().npus) if (!formal_devices_.count(resource)) idle.insert(resource);
     const auto npu = formal_->select_npu(soft,idle,formal_weights_);
     if (npu) formal_launch(ready.at(npu->instances.front()),npu);
+}
+
+void RuntimeManager::formal_commit_action(const chapter4::SoftAction& action,const std::string& identity) {
+    if (!formal_->commit(action.admission,identity)) {
+        formal_->suspend_soft("accepted operation without a valid admission transaction");
+        throw std::logic_error("formal admission transaction rejected after backend acceptance");
+    }
+    if (action.type!=NodeType::FPGA) return;
+    DeviceBatch batch;
+    batch.members={action.instances.begin(),action.instances.end()};
+    batch.end=chapter4::checked_add(formal_tick(),action.admission.candidate.duration);
+    batch.identity=next_batch_id_++;
+    for (const auto& ref:action.instances) formal_budgeted_.insert(ref);
+    formal_batches_[action.resource]=std::move(batch);
+    record_trace({"BATCH_COMMIT",{},{},{},formal_batches_.at(action.resource).identity,action.resource,
+                  start_time_us_+now_us(),0,0,-1,0,"members="+std::to_string(action.instances.size())+"; debit once, no refunds"});
+}
+
+void RuntimeManager::formal_continue_batches() {
+    for (auto iterator=formal_batches_.begin();iterator!=formal_batches_.end();) {
+        auto& batch=iterator->second;
+        const auto resource=iterator->first;
+        if (batch.failed) {
+            for (const auto& ref:batch.members) {
+                const auto owner=formal_owners_.at(ref);
+                const auto job=active_jobs_.find(owner.first);
+                if (job!=active_jobs_.end() && job->second->state.load()==JobState::ACTIVE) {
+                    auto& node=job->second->node_instances.at(owner.second);
+                    if (node.state.load()==NodeState::READY) fail_job_submission(&node,SubmitStatus::RP_ERROR);
+                }
+                formal_budgeted_.erase(ref);
+            }
+            record_trace({"BATCH_ABORT",{},{},{},batch.identity,resource,start_time_us_+now_us(),0,0,-1,0,"committed debits retained"});
+            iterator=formal_batches_.erase(iterator); continue;
+        }
+        while (!batch.members.empty()) {
+            const auto ref=batch.members.front();
+            const auto owner=formal_owners_.at(ref);
+            const auto job=active_jobs_.find(owner.first);
+            if (job!=active_jobs_.end() && job->second->state.load()==JobState::ACTIVE) break;
+            if (formal_devices_.count(resource)) break;
+            formal_budgeted_.erase(ref); batch.members.pop_front();
+        }
+        if (batch.members.empty()) {
+            record_trace({"BATCH_COMPLETE",{},{},{},batch.identity,resource,start_time_us_+now_us()});
+            iterator=formal_batches_.erase(iterator);continue;
+        }
+        if (!formal_devices_.count(resource)) {
+            const auto owner=formal_owners_.at(batch.members.front());
+            const auto job=active_jobs_.find(owner.first);
+            if (job!=active_jobs_.end() && job->second->state.load()==JobState::ACTIVE) {
+                auto& node=job->second->node_instances.at(owner.second);
+                if (node.state.load()==NodeState::READY) formal_launch(&node);
+            }
+        }
+        ++iterator;
+    }
 }

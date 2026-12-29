@@ -60,6 +60,11 @@ bool Dispatcher::supports_preemption(int resource, int function) const {
     return backend != backends_.end() && backend->second->supports_preemption(function);
 }
 
+int Dispatcher::cpu_core(int resource) const {
+    const auto worker = cpu_workers_.find(resource);
+    return worker == cpu_workers_.end() ? -1 : worker->second->get_core();
+}
+
 std::optional<RpStateSnapshot> Dispatcher::rp_state(int resource, int rp) const {
     const auto backend = backends_.find(resource);
     if (backend == backends_.end()) return {};
@@ -92,15 +97,15 @@ BackendSubmission Dispatcher::submit_fpga(NodeInstance* node) {
 }
 
 BackendSubmission Dispatcher::submit_execution(NodeInstance* node) {
-    const auto backend = backends_.find(node->tmpl->assigned_resource_id);
+    const auto backend = backends_.find(node->execution_resource());
     if (backend == backends_.end() || !backend->second)
         return {SubmitStatus::NOT_INITIALIZED, 0};
     ExecutionRequest request;
     request.request_id = next_request_id_.fetch_add(1);
     request.job_id = node->job_id;
     request.node_id = node->node_id;
-    request.target = {node->tmpl->node_type, node->tmpl->assigned_resource_id,
-                      node->tmpl->assigned_cpu_core, node->tmpl->assigned_region_id,
+    request.target = {node->tmpl->node_type, node->execution_resource(),
+                      node->execution_cpu(), node->tmpl->assigned_region_id,
                       node->tmpl->function_id, node->tmpl->configuration_id};
     request.expected_exec_us = std::max(0, node->tmpl->accel_exec_us);
     request.payload = node->execution_payload;

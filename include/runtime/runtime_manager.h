@@ -3,6 +3,7 @@
 #include "backend/backend.h"
 #include "task_model.h"
 #include <queue>
+#include <deque>
 #include <mutex>
 #include <condition_variable>
 #include <thread>
@@ -145,6 +146,16 @@ private:
         bool configuring{false};
     };
     std::map<int,DeviceFlight> formal_devices_;
+    struct DeviceBatch {
+        std::deque<chapter4::Ref> members;
+        chapter4::Tick end{0};
+        uint64_t identity{0};
+        bool failed{false};
+    };
+    std::map<int,DeviceBatch> formal_batches_;
+    uint64_t next_batch_id_{1};
+    void formal_commit_action(const chapter4::SoftAction& action, const std::string& identity);
+    void formal_continue_batches();
     std::map<uint64_t,std::pair<std::string,std::string>> formal_configurations_;
     std::map<int,std::string> formal_resident_;
     std::map<chapter4::Ref, std::pair<std::string,std::string>> formal_owners_;

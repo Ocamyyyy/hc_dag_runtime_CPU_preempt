@@ -19,6 +19,7 @@ public:
     BackendSubmission submit_execution(NodeInstance* node);
     bool has_backend(int resource) const;
     bool supports_preemption(int resource, int function_id) const;
+    int cpu_core(int resource) const;
     ReconfigurationSubmitStatus configure(NodeInstance* node, uint64_t identity);
     std::optional<RpStateSnapshot> rp_state(int resource, int rp) const;
     void shutdown();
