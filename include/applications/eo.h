@@ -37,6 +37,7 @@ private:
 };
 
 bool eo_sdk_available();
+bool eo_invocation_extent_valid(const ExecutionRequest& request, bool shared_device);
 bool register_eo_functions(ExecutionRegistry& registry, const EoMapping& mapping,
                             std::shared_ptr<EoSession> session);
 TaskTemplate build_eo_task(const EoMapping& mapping);

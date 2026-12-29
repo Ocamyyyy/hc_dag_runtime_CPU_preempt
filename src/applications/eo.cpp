@@ -25,6 +25,14 @@ int soft_imagemake_quantize(int, unsigned, unsigned);
 #include <opencv2/imgcodecs.hpp>
 #endif
 
+bool eo_invocation_extent_valid(const ExecutionRequest& request, bool shared_device) {
+    const auto payload = std::dynamic_pointer_cast<const InvocationPayload>(request.payload);
+    if (!payload) return false;
+    if (shared_device && request.target.node_type == NodeType::FPGA && payload->contract_version == "csa-typed-dag-v1")
+        return payload->begin < payload->end;
+    return payload->begin == 0 && payload->end == 1;
+}
+
 namespace {
 constexpr const char* contract = "dagtest-eo-v2";
 constexpr const char* rgb = "eo.rgb.u8.half";
@@ -163,8 +171,8 @@ public:
             return failure("shared device quarantined; no further EO work admitted",true);
         }
         const auto payload = std::dynamic_pointer_cast<const InvocationPayload>(request.payload);
-        if (!payload || payload->begin != 0 || payload->end != 1)
-            return failure("EO nodes represent one image, not CSA Batch ranges");
+        if (!eo_invocation_extent_valid(request,shared_mode))
+            return failure("invalid invocation extent: EO requires one image; shared CSA requires a nonempty Batch");
         std::shared_ptr<void> transaction;
         if (experimental_dpr) {
             const bool npu_call=request.target.node_type==NodeType::NPU &&

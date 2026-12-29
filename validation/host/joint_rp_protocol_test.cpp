@@ -1,4 +1,5 @@
 #include "applications/csa.h"
+#include "applications/eo.h"
 extern "C" {
 #include "v2.h"
 volatile sig_atomic_t interrupted=0;
@@ -32,6 +33,17 @@ void check(bool success,const char* message){if(!success)throw std::runtime_erro
 }
 int main(){
     try{
+        ExecutionRequest request;request.target.node_type=NodeType::FPGA;
+        auto batch=std::make_shared<InvocationPayload>();batch->contract_version="csa-typed-dag-v1";
+        batch->begin=512;batch->end=1024;request.payload=batch;
+        check(eo_invocation_extent_valid(request,true),"shared SAR S5_1 Batch must reach actual CSA adapter");
+        check(!eo_invocation_extent_valid(request,false),"legacy EO-only session still rejects CSA Batch");
+        request.target.node_type=NodeType::NPU;
+        check(!eo_invocation_extent_valid(request,true),"NPU image contract not weakened by FPGA Batch support");
+        batch->begin=0;batch->end=1;
+        check(eo_invocation_extent_valid(request,true),"single-image inference remains valid");
+        request.target.node_type=NodeType::FPGA;batch->end=0;
+        check(!eo_invocation_extent_valid(request,true),"empty CSA Batch rejected");
         for(unsigned mode=0;mode<4;++mode){
             Registers registers;Protocol protocol{};
             protocol.bus={&registers,read_register,write_register,delay,clock_ms};protocol.timeout=1;protocol.shadow=0x80002000;

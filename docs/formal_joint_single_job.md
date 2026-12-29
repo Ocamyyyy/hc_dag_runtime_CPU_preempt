@@ -1,5 +1,9 @@
 # 四任务真实单Job实验
 
+完整操作命令以 [4.5.3部署与运行命令](chapter453_deployment_commands.md) 为准：
+板端固定 `/home/fmsh/experiment` 覆盖安装、启动后手动准备BIN与flags、SAR固定ReferenceReplay。
+首轮真实回传失败情况及修复边界见 [回传复核](chapter453_board_review_20230302.md)。
+
 ## 状态与边界
 
 `formal_joint_board_test --run --single-job` 已实际调用 `run_formal_experiment`，不再无条件拒绝。
@@ -7,7 +11,7 @@ QHA/91834、mapping_id=72ee495fa78ee209、四个原周期/Deadline/Offset与未�
 首轮仅释放8+31+6+6=51节点。默认 ReferenceReplay、CONSERVATIVE_COMPATIBLE；
 没有启用认证余量回收或Hard配置复用，没有修改FormalScheduler/RTA。
 
-这是可手动启动的实验软件，不是板级验收或硬实时安全证明。尚未执行真实联合板测。
+这是可手动启动的实验软件，不是板级验收或硬实时安全证明。首轮真实联合板测未通过，不能报告51节点验收完成。
 初始完整配置由用户确认为TRY9 FFT+ImageMake；不读取、校验或部署BOOT文件。
 默认外部固件模式：部分位流由用户在板端准备至 `/lib/firmware/`，不复制进源码仓库或部署包。
 Ubuntu缺少BIN不阻塞组包；板端在任务集启动前核对五份所需BIN的名称、大小、SHA，不混用TRY13资产。
@@ -115,12 +119,11 @@ cd build/formal_joint_try9_external_package
 sha256sum -c SHA256SUMS
 cd ../..
 # SSH方式：
-ssh fmsh@BOARD 'mkdir -p /home/fmsh/hc_dag_runtime_board'
-scp -r build/formal_joint_try9_external_package/. fmsh@BOARD:/home/fmsh/hc_dag_runtime_board/
+ssh fmsh@BOARD 'mkdir -p /home/fmsh/experiment'
+scp -r build/formal_joint_try9_external_package/. fmsh@BOARD:/home/fmsh/experiment/
 # 或SD卡已由桌面挂载时（不创建新的mount或依赖虚拟机软链接）：
-sudo mkdir -p /media/fmsh/EXT4/home/fmsh/hc_dag_runtime_board
-sudo cp -a build/formal_joint_try9_external_package/. /media/fmsh/EXT4/home/fmsh/hc_dag_runtime_board/
-sudo chown -R 1000:1000 /media/fmsh/EXT4/home/fmsh/hc_dag_runtime_board
+sudo mkdir -p /media/fmsh/EXT4/home/fmsh/experiment
+sudo cp -a build/formal_joint_try9_external_package/. /media/fmsh/EXT4/home/fmsh/experiment/
 sync
 ```
 
@@ -129,7 +132,7 @@ sync
 ## 板端只读预检查
 
 ```sh
-cd /home/fmsh/hc_dag_runtime_board
+cd /home/fmsh/experiment
 sha256sum -c SHA256SUMS
 cat PACKAGE_STATUS.json
 unset LD_PRELOAD LD_AUDIT
@@ -146,6 +149,12 @@ python3 -c 'import json; r=json.load(open("preflight.json")); print(r["preflight
 Manager operating、/dev/mem与/dev/udmabuf0权限就绪，且资产和51个绑定全部满足。
 
 ## 用户手动执行
+
+部署约定更新：板端统一根目录为 `/home/fmsh/experiment`，压缩包也放在此处。
+确认旧实验进程已退出后，使用 `tar -xzf 包名.tar.gz --strip-components=1 -C /home/fmsh/experiment`
+覆盖安装（当前交付包具有单层顶级目录），随后 `cd /home/fmsh/experiment` 校验并运行。
+不要创建新的版本化安装目录，不删除旧 `runs/`、lease或受保护Buffer现场。
+共享目录只新增压缩包和SHA文件，部署说明与核对报告随包交付。
 
 **仅在上述检查通过且确认硬件版本后由用户执行，程序会实际DPR和启动DMA/NPU：**
 

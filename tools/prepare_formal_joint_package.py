@@ -96,6 +96,10 @@ def main():
         target = local_path(output, manifest_name)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(manifest_path, target)
+        for name in ("chapter453_deployment_commands.md", "chapter453_board_review_20230302.md"):
+            documentation = output / "docs" / name
+            documentation.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(root / "docs" / name, documentation)
         verify(output, records + present)
         status = dict(schema="formal-joint-package-v1", deployment_assets_complete=not missing,
                       status=("SOFTWARE_DATA_COMPLETE_EXTERNAL_FIRMWARE_BOARD_PRECHECK_REQUIRED" if args.firmware_mode == "external"
