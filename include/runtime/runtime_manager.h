@@ -28,6 +28,8 @@ enum class EventType {
     SHUTDOWN
 };
 
+enum class RuntimeTimingMode { ACTUAL_FEEDBACK, CONSERVATIVE_COMPATIBLE };
+
 struct RuntimeEvent {
     EventType           type;
     std::string         job_id;
@@ -45,6 +47,8 @@ struct RuntimeEvent {
     std::string release_error;
     std::optional<ExecutionProgress> progress;
     std::optional<ReconfigurationResult> configuration_result;
+    bool logical_release{false};
+    bool logical_cancelled{false};
 };
 
 struct RuntimeJobOutcome {
@@ -57,6 +61,7 @@ struct RuntimeJobOutcome {
     int64_t finish_monotonic_us{0};
     int64_t deadline_monotonic_us{0};
     unsigned unsettled_nodes{0};
+    int64_t actual_last_backend_end_us{0};
 };
 
 struct RuntimeTraceRecord {
@@ -84,6 +89,10 @@ struct RuntimeUsage {
     size_t live_jobs{0}, live_requests{0}, live_hard_predictions{0}, retired_outcomes{0};
 };
 
+struct RuntimeTotals {
+    uint64_t released{0}, completed{0}, failed{0}, dropped{0}, completed_nodes{0}, hard_deadline_misses{0};
+};
+
 std::vector<NodeInstance*> get_initial_ready_nodes(JobInstance&);
 std::vector<NodeInstance*> advance_dag(JobInstance&, const std::string&, int64_t);
 
@@ -105,6 +114,8 @@ public:
     void set_dispatcher(std::shared_ptr<Dispatcher> d);
     void set_formal_scheduler(std::shared_ptr<chapter4::FormalScheduler> scheduler,
                               chapter4::PolicyWeights weights = {});
+    void set_timing_mode(RuntimeTimingMode mode);
+    bool uses_logical_budgets() const { return timing_mode_ == RuntimeTimingMode::CONSERVATIVE_COMPATIBLE; }
     void write_formal_trace(std::ostream& output) const;
     std::optional<RuntimeJobOutcome> get_job_outcome(
         const std::string& job_id) const;
@@ -119,6 +130,7 @@ public:
     void set_history_limits(size_t trace_capacity, size_t outcome_capacity);
     uint64_t trace_history_evictions() const;
     RuntimeUsage usage_after_stop() const;
+    RuntimeTotals totals() const;
 
 private:
     void event_loop();
@@ -178,6 +190,13 @@ private:
     std::optional<chapter4::Ref> formal_ref(const NodeInstance& node) const;
     bool formal_launch(NodeInstance* node, const std::optional<chapter4::SoftAction>& action = {});
     void formal_plan();
+    bool hold_execution_result(const RuntimeEvent& event, NodeInstance& node);
+    bool hold_configuration_result(const RuntimeEvent& event, NodeInstance& node);
+    void drain_budget_boundaries();
+    RuntimeTimingMode timing_mode_{RuntimeTimingMode::ACTUAL_FEEDBACK};
+    std::map<uint64_t,RuntimeEvent> physical_completions_;
+    std::map<uint64_t,bool> cpu_budget_ready_;
+    std::set<uint64_t> physical_execution_seen_, physical_configuration_seen_;
 
     int                  core_;
     std::thread          thread_;
@@ -220,6 +239,7 @@ private:
     std::atomic<int> jobs_released_{0};
     std::atomic<int> jobs_completed_{0};
     std::atomic<int> jobs_failed_{0};
+    std::atomic<uint64_t> jobs_dropped_{0}, successful_nodes_{0}, hard_deadline_misses_{0};
 
     std::shared_ptr<BaselineScheduler>  scheduler_;
     std::shared_ptr<Dispatcher>         dispatcher_;

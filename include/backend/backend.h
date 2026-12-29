@@ -48,7 +48,10 @@ struct ExecutionPayload {
     std::map<std::string,std::string> trace_tags;
 };
 
-enum class ExecutionProgressKind { START, PREEMPT, RESUME, SERVICE };
+enum class ExecutionProgressKind {
+    START, PREEMPT, RESUME, SERVICE, LOGICAL_BEGIN, LOGICAL_SERVICE,
+    LOGICAL_PREEMPT, LOGICAL_RESUME, LOGICAL_COMPLETE, LOGICAL_CANCELLED
+};
 struct ExecutionProgress {
     ExecutionProgressKind kind{ExecutionProgressKind::START};
     uint64_t request_id{0};
@@ -57,6 +60,7 @@ struct ExecutionProgress {
     int resource_id{-1};
     int64_t monotonic_us{0};
     int64_t processor_service_us{0};
+    int64_t logical_service_us{-1};
 };
 
 struct ExecutionRequest {
@@ -69,6 +73,13 @@ struct ExecutionRequest {
     int64_t deadline_monotonic_us{0};
     int priority{0};
     std::function<void(ExecutionProgress)> on_progress;
+    int64_t logical_cpu_budget_us{0};
+    bool retain_output_ownership{false};
+};
+
+struct ExecutionOwnership {
+    virtual ~ExecutionOwnership() = default;
+    virtual void release() = 0;
 };
 
 struct ExecutionResult {
@@ -86,6 +97,7 @@ struct ExecutionResult {
     bool buffers_quarantined{false};
     int driver_cpu_core{-1};
     int64_t processor_service_us{-1};
+    std::shared_ptr<ExecutionOwnership> output_ownership;
 };
 
 class ExecutionBackend {

@@ -1,4 +1,5 @@
 #include "runtime/cpu_worker.h"
+#include "backend/backend.h"
 #include <cerrno>
 #include <cstring>
 #include <iostream>
@@ -9,6 +10,7 @@
 #include <ucontext.h>
 #include <time.h>
 #include <unistd.h>
+#include <chrono>
 
 namespace {
 thread_local CpuWorker* current_worker = nullptr;
@@ -16,6 +18,10 @@ int64_t service_ns() {
     timespec value{};
     if (clock_gettime(CLOCK_THREAD_CPUTIME_ID,&value)) return -1;
     return int64_t(value.tv_sec)*1000000000 + value.tv_nsec;
+}
+int64_t wall_us() {
+    return std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 }
 
@@ -62,6 +68,48 @@ int64_t CpuWorker::processor_service_us() {
 void CpuWorker::set_service_observer(std::function<void(int64_t)> observer) {
     if (current_worker && current_worker->current_ && current_worker->current_->fiber)
         current_worker->current_->service_observer = std::move(observer);
+}
+
+void CpuWorker::reserve_logical_budget(int64_t budget_us, int64_t actual_service_us,
+    std::function<void(ExecutionProgressKind,int64_t)> observer) {
+    if (!current_worker || !current_worker->current_ || !current_worker->current_->fiber ||
+        budget_us <= 0 || actual_service_us < 0 || !observer)
+        throw std::invalid_argument("logical CPU reservation requires a cooperative context and measured service");
+    auto& work = *current_worker->current_;
+    work.logical_budget_us = budget_us;
+    work.budget_remaining_us = std::max<int64_t>(0,budget_us-actual_service_us);
+    work.budget_observer = std::move(observer);
+    work.budget_reserved = true;
+}
+
+void CpuWorker::run_budget_hold() {
+    auto& work = *current_;
+    const auto report = [&](ExecutionProgressKind kind) {
+        try { work.budget_observer(kind,work.logical_budget_us-work.budget_remaining_us); } catch (...) {}
+    };
+    report(work.hold_started ? ExecutionProgressKind::LOGICAL_RESUME : ExecutionProgressKind::LOGICAL_BEGIN);
+    work.hold_started = true;
+    while (true) {
+        std::unique_lock<std::mutex> lock(mutex_);
+        if (closed_) {
+            work.holding_budget = false;
+            lock.unlock(); report(ExecutionProgressKind::LOGICAL_CANCELLED); return;
+        }
+        if (!work.budget_remaining_us) {
+            work.holding_budget = false;
+            lock.unlock(); report(ExecutionProgressKind::LOGICAL_COMPLETE); return;
+        }
+        if (!queue_.empty() && queue_.top()->priority < work.priority) {
+            lock.unlock(); report(ExecutionProgressKind::LOGICAL_PREEMPT); return;
+        }
+        const auto begin = wall_us();
+        condition_.wait_for(lock,std::chrono::microseconds(std::min<int64_t>(1000,work.budget_remaining_us)),[&] {
+            return closed_ || (!queue_.empty() && queue_.top()->priority < work.priority);
+        });
+        const auto consumed = std::min(work.budget_remaining_us,std::max<int64_t>(0,wall_us()-begin));
+        work.budget_remaining_us -= consumed;
+        lock.unlock(); report(ExecutionProgressKind::LOGICAL_SERVICE);
+    }
 }
 
 void CpuWorker::checkpoint() {
@@ -185,7 +233,8 @@ void CpuWorker::worker_loop() {
             next_priority_.store(queue_.empty() ? INT_MAX : queue_.top()->priority);
         }
         actual_core_.store(sched_getcpu());
-        if (current_->fiber) {
+        if (current_->holding_budget) run_budget_hold();
+        else if (current_->fiber) {
             auto& fiber = *current_->fiber;
             if (!fiber.initialized) {
                 const auto stack = fiber.context.uc_stack;
@@ -198,10 +247,14 @@ void CpuWorker::worker_loop() {
             fiber.anchor_ns = service_ns();
             if (fiber.error) { current_->operation(); fiber.complete = true; }
             else if (swapcontext(&dispatcher_context_->context,&fiber.context)) std::terminate();
+            if (fiber.complete && current_->budget_reserved) {
+                current_->holding_budget = true;
+                run_budget_hold();
+            }
         } else current_->operation();
         {
             std::lock_guard<std::mutex> lock(mutex_);
-            if (current_->fiber && !current_->fiber->complete) queue_.push(current_);
+            if (current_->holding_budget || (current_->fiber && !current_->fiber->complete)) queue_.push(current_);
             current_.reset();
             next_priority_.store(queue_.empty() ? INT_MAX : queue_.top()->priority);
             is_idle_.store(queue_.empty());

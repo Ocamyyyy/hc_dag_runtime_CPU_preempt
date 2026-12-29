@@ -54,6 +54,13 @@ Tick checked_add(Tick left, Tick right) {
     return left + right;
 }
 
+unsigned release_count(const Task& task, bool single_job, Tick window_end) {
+    if(task.period<=0 || task.offset<0 || window_end<=0)throw std::invalid_argument("invalid release horizon");
+    const auto count=task.offset>=window_end?0:single_job?1:1+(window_end-1-task.offset)/task.period;
+    if(count>INT_MAX)throw std::invalid_argument("release count exceeds timer capacity");
+    return static_cast<unsigned>(count);
+}
+
 Tick Node::minimum_occupancy() const {
     return checked_add(minimum_execution.value_or(execution),
         type == NodeType::FPGA ? minimum_reconfiguration.value_or(reconfiguration) : 0);

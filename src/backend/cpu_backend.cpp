@@ -46,6 +46,9 @@ public:
         if (!implementation || !implementation->execute) return SubmitStatus::UNSUPPORTED_TARGET;
         const bool resumable = cooperative && implementation->cooperative_cpu &&
                                registry->is_private_cpu_domain(request.target);
+        if (request.logical_cpu_budget_us < 0 || (request.logical_cpu_budget_us && !request.on_progress))
+            return SubmitStatus::INVALID_REQUEST;
+        if (request.logical_cpu_budget_us && !resumable) return SubmitStatus::UNSUPPORTED_TARGET;
         if (cooperative && !resumable) return SubmitStatus::UNSUPPORTED_TARGET;
         auto domain = resumable ? std::shared_ptr<void>{} : registry->try_acquire_domain(request.target);
         if (!resumable && !domain) return SubmitStatus::RESOURCE_BUSY;
@@ -130,7 +133,23 @@ public:
                 result.error_code = static_cast<int>(ExecutionError::INCOMPLETE_BATCH);
                 result.error_message = "CPU operator did not complete the entire invocation";
             }
-            lease->finish(result.status == ExecutionStatus::SUCCEEDED, result.buffers_quarantined);
+            if (request.logical_cpu_budget_us && result.status == ExecutionStatus::SUCCEEDED) {
+                try {
+                    CpuWorker::reserve_logical_budget(request.logical_cpu_budget_us,result.processor_service_us,
+                        [notify=request.on_progress,identity=request.request_id,job=request.job_id,node=request.node_id,
+                         resource=request.target.resource_id,actual=result.processor_service_us,lease](ExecutionProgressKind kind,int64_t logical) {
+                            if (kind == ExecutionProgressKind::LOGICAL_COMPLETE || kind == ExecutionProgressKind::LOGICAL_CANCELLED)
+                                lease->release();
+                            notify({kind,identity,job,node,resource,time_us(),actual,logical});
+                        });
+                } catch (const std::exception& error) {
+                    result.status = ExecutionStatus::FAILED;
+                    result.error_code = static_cast<int>(ExecutionError::OPERATOR_FAILED);
+                    result.error_message = error.what();
+                }
+            }
+            lease->finish(result.status == ExecutionStatus::SUCCEEDED, result.buffers_quarantined,
+                          !request.logical_cpu_budget_us || result.status != ExecutionStatus::SUCCEEDED);
             domain.reset();
             try { callback(std::move(result)); } catch (...) {}
             {
@@ -157,10 +176,10 @@ public:
             throw std::logic_error("CpuBackend shutdown must run on the owner thread, not its callback");
         std::unique_lock<std::mutex> lock(mutex);
         closing = true;
-        condition.wait(lock, [this] { return !active; });
         lock.unlock();
         if (worker) worker->stop();
         lock.lock();
+        condition.wait(lock, [this] { return !active; });
         closed = true;
         initialized = false;
     }

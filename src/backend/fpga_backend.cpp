@@ -198,7 +198,8 @@ public:
                         driver_result.error_message = "FPGA Driver returned incomplete Batch success";
                     }
                 }
-                if (lease) lease->finish(driver_result.success, driver_result.buffers_quarantined);
+                const bool retain = identity.retain_output_ownership && driver_result.success;
+                if (lease) lease->finish(driver_result.success, driver_result.buffers_quarantined,!retain);
                 domain.reset();
                 if (resource_mode ==
                     FpgaBackendResourceMode::DYNAMIC_RECONFIGURABLE ||
@@ -211,6 +212,7 @@ public:
                 }
 
                 ExecutionResult result;
+                if (retain) result.output_ownership = lease;
                 result.request_id = identity.request_id;
                 result.job_id = identity.job_id;
                 result.node_id = identity.node_id;

@@ -111,6 +111,11 @@ RuntimeUsage RuntimeManager::usage_after_stop() const {
     return usage_;
 }
 
+RuntimeTotals RuntimeManager::totals() const {
+    return {static_cast<uint64_t>(jobs_released_.load()),static_cast<uint64_t>(jobs_completed_.load()),
+        static_cast<uint64_t>(jobs_failed_.load()),jobs_dropped_.load(),successful_nodes_.load(),hard_deadline_misses_.load()};
+}
+
 void RuntimeManager::event_loop() {
     const auto binding = bind_current_thread(core_);
     {
@@ -137,8 +142,10 @@ void RuntimeManager::event_loop() {
             const auto now = time_us();
             const auto unit = formal_->contract().tick_ns/1000;
             for (auto iterator = events.begin(); iterator != events.end();) {
-                const auto end = iterator->execution_result ? iterator->execution_result->end_time_us :
-                    iterator->configuration_result ? iterator->configuration_result->end_time_us : 0;
+                const auto end = iterator->logical_release ? iterator->timestamp_us :
+                    iterator->execution_result ? iterator->execution_result->end_time_us :
+                    iterator->configuration_result ? iterator->configuration_result->end_time_us :
+                    iterator->progress && iterator->progress->kind == ExecutionProgressKind::LOGICAL_COMPLETE ? iterator->progress->monotonic_us : 0;
                 const auto elapsed = end > start_time_us_ && end <= now ? end-start_time_us_ : 0;
                 const auto boundary = start_time_us_ + elapsed + (unit-elapsed%unit)%unit;
                 if (running_ && elapsed && boundary > now) {
@@ -148,6 +155,8 @@ void RuntimeManager::event_loop() {
             }
             while (!quantized_completions_.empty() &&
                    (!running_ || quantized_completions_.begin()->first <= now)) {
+                if (!running_ && quantized_completions_.begin()->first > now && quantized_completions_.begin()->second.logical_release)
+                    quantized_completions_.begin()->second.logical_cancelled = true;
                 events.push_back(std::move(quantized_completions_.begin()->second));
                 quantized_completions_.erase(quantized_completions_.begin());
             }
@@ -161,13 +170,16 @@ void RuntimeManager::event_loop() {
         const auto observation = time_us();
         const auto event_tick = [&](const RuntimeEvent& event) {
             if (event.type == EventType::SHUTDOWN) return std::numeric_limits<int64_t>::max();
-            const auto timestamp = event.execution_result ? event.execution_result->end_time_us :
+            const auto timestamp = event.logical_release ? event.timestamp_us :
+                event.execution_result ? event.execution_result->end_time_us :
                 event.configuration_result ? event.configuration_result->end_time_us :
                 event.progress ? event.progress->monotonic_us : event.timestamp_us ? event.timestamp_us : observation;
             if (!formal_) return timestamp;
             const auto elapsed = std::max<int64_t>(0,timestamp-start_time_us_);
             const auto unit = formal_->contract().tick_ns/1000;
-            return elapsed/unit + ((event.execution_result || event.configuration_result) && elapsed%unit ? 1 : 0);
+            const bool complete = event.execution_result || event.configuration_result || event.logical_release ||
+                (event.progress && event.progress->kind == ExecutionProgressKind::LOGICAL_COMPLETE);
+            return elapsed/unit + (complete && elapsed%unit ? 1 : 0);
         };
         std::stable_sort(events.begin(),events.end(),[&](const auto& first,const auto& second) {
             return std::make_pair(event_tick(first),order(first.type)) < std::make_pair(event_tick(second),order(second.type));
@@ -278,11 +290,20 @@ void RuntimeManager::save_job_outcome(const JobInstance& job, JobState state) {
         if (configuration.second.first == job.job_id) ++outcome.unsettled_nodes;
     for (const auto& entry : job.node_instances) {
         outcome.node_traces.emplace(entry.first, entry.second.trace);
-        outcome.finish_monotonic_us = std::max(outcome.finish_monotonic_us, entry.second.trace.t_finish_us);
+        outcome.actual_last_backend_end_us = std::max(outcome.actual_last_backend_end_us,entry.second.trace.t_finish_us);
+        const auto finish = uses_logical_budgets() ? std::max(entry.second.trace.t_finish_us,entry.second.trace.logical_release_monotonic_us) :
+                                                   entry.second.trace.t_finish_us;
+        outcome.finish_monotonic_us = std::max(outcome.finish_monotonic_us,finish);
         if (entry.second.state.load() == NodeState::DISPATCHED) ++outcome.unsettled_nodes;
     }
     const auto previous = job_outcomes_.find(job.job_id);
     const bool first = previous == job_outcomes_.end();
+    if (first) {
+        if (state == JobState::COMPLETED) ++jobs_completed_;
+        else ++jobs_failed_;
+        if (job.tmpl->criticality == Criticality::HI && outcome.deadline_monotonic_us &&
+            outcome.finish_monotonic_us > outcome.deadline_monotonic_us) ++hard_deadline_misses_;
+    }
     if (first || (previous->second.unsettled_nodes && !outcome.unsettled_nodes)) {
         RuntimeTraceRecord summary{first ? (state == JobState::COMPLETED ? "JOB_COMPLETE" : "JOB_FAIL") : "JOB_SETTLED",
                                   job.task_id, job.job_id, {}, 0, -1, time_us()};
@@ -291,6 +312,8 @@ void RuntimeManager::save_job_outcome(const JobInstance& job, JobState state) {
         summary.tags = {{"completed_nodes",std::to_string(outcome.completed_nodes)},
             {"total_nodes",std::to_string(outcome.total_nodes)},
             {"unsettled_nodes",std::to_string(outcome.unsettled_nodes)},
+            {"actual_last_backend_end_us",std::to_string(outcome.actual_last_backend_end_us ? outcome.actual_last_backend_end_us-start_time_us_ : -1)},
+            {"job_completion_scope",uses_logical_budgets() ? "LOGICAL_BUDGET_RELEASE" : "ACTUAL_API_COMPLETION"},
             {"deadline_us",std::to_string(outcome.deadline_monotonic_us ? outcome.deadline_monotonic_us-start_time_us_ : -1)},
             {"deadline_miss",outcome.deadline_monotonic_us && outcome.finish_monotonic_us>outcome.deadline_monotonic_us ? "true" : "false"}};
         record_trace(std::move(summary));
@@ -336,6 +359,7 @@ void RuntimeManager::handle_job_release(const RuntimeEvent& event) {
                     outcome_order_.push_back(event.job_id);
                     trim_job_outcomes();
                     ++jobs_released_;
+                    ++jobs_dropped_;
                     record_trace({"JOB_DROPPED",prototype->task_id,event.job_id,{},0,-1,event.timestamp_us,
                                   0,0,-1,0,"incoming Soft job dropped at per-stream active limit; no node submitted"});
                     return;
@@ -414,10 +438,22 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
                 result.actual_target.function_id != node.tmpl->function_id ||
                 result.actual_target.rp_id != node.tmpl->assigned_region_id ||
                 result.actual_target.configuration_id != node.tmpl->configuration_id) return;
+            if (hold_execution_result(event,node)) return;
+            const bool cancelled = event.logical_cancelled || (cpu_budget_ready_.count(result.request_id) && cpu_budget_ready_.at(result.request_id)) ||
+                (uses_logical_budgets() && !running_ && node.tmpl->node_type != NodeType::CPU);
             in_flight_executions_.erase(flight);
-            success = result.status == ExecutionStatus::SUCCEEDED;
+            cpu_budget_ready_.erase(result.request_id);
+            physical_completions_.erase(result.request_id);
+            physical_execution_seen_.erase(result.request_id);
+            if (result.output_ownership) result.output_ownership->release();
+            success = result.status == ExecutionStatus::SUCCEEDED && !cancelled;
             node.trace.error_code = result.error_code;
             node.trace.error_message = result.error_message;
+            if (cancelled) {
+                node.trace.error_code = static_cast<int>(ExecutionError::CANCELLED);
+                node.trace.error_message = "logical reservation cancelled; actual Backend result preserved in BACKEND_COMPLETE";
+            }
+            if (uses_logical_budgets()) node.trace.logical_release_monotonic_us = time_us();
             node.trace.completed_frames = result.completed_frames;
             node.trace.buffers_quarantined = result.buffers_quarantined;
             node.trace.driver_cpu_core = result.driver_cpu_core;
@@ -456,7 +492,8 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
         completion.tags["backend_name"] = node.trace.backend_name;
         completion.tags["device_type"] = node.tmpl->node_type == NodeType::CPU ? "CPU" :
             node.tmpl->node_type == NodeType::NPU ? "NPU" : "FPGA";
-        completion.tags["dependency_advance_source"] = "actual_execution_completion";
+        completion.tags["dependency_advance_source"] = uses_logical_budgets() ?
+            "actual_completion_and_logical_budget_release" : "actual_execution_completion";
         completion.tags["dag_advance_allowed"] = success && job.state.load() == JobState::ACTIVE ? "true" : "false";
         completion.tags["function_id"] = std::to_string(node.tmpl->function_id);
         completion.tags["rp_id"] = std::to_string(node.tmpl->assigned_region_id);
@@ -469,6 +506,11 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
         completion.tags["submitted_schedule_revision"] = std::to_string(node.trace.submitted_schedule_revision);
         completion.tags["planned_configuration_us"] = std::to_string(node.trace.planned_configuration_us);
         completion.tags["actual_configuration_us"] = std::to_string(node.trace.actual_configuration_us);
+        completion.tags["timing_mode"] = uses_logical_budgets() ? "CONSERVATIVE_COMPATIBLE" : "ACTUAL_FEEDBACK";
+        completion.tags["logical_service_us"] = std::to_string(node.trace.logical_service_us);
+        completion.tags["logical_release_us"] = std::to_string(node.trace.logical_release_monotonic_us ? node.trace.logical_release_monotonic_us-start_time_us_ : -1);
+        completion.tags["logical_budget_us"] = std::to_string(uses_logical_budgets() ? node.tmpl->wcet_us : 0);
+        completion.tags["logical_start_us"] = std::to_string(node.trace.t_dispatch_us-start_time_us_);
         if (formal_) completion.tags["logical_feedback_tick"] = std::to_string(formal_tick());
         record_trace(std::move(completion));
         if (formal_) formal_completed(node,success);
@@ -487,6 +529,7 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
             return;
         }
         ready = advance_dag(job, node.node_id, time_us());
+        ++successful_nodes_;
         if (job.is_complete()) {
             job.state.store(JobState::COMPLETED);
             save_job_outcome(job, JobState::COMPLETED);

@@ -98,7 +98,7 @@ SubmitStatus BufferLease::acquire(const InvocationPayload& payload) {
     return SubmitStatus::ACCEPTED;
 }
 
-void BufferLease::finish(bool success, bool quarantine) {
+void BufferLease::finish(bool success, bool quarantine, bool release) {
     for (const auto& buffer : storage_) {
         std::lock_guard<std::mutex> lock(buffer->mutex);
         if (quarantine && !buffer->read_only()) buffer->validity = BufferValidity::QUARANTINED;
@@ -124,9 +124,9 @@ void BufferLease::finish(bool success, bool quarantine) {
                     buffer->valid_ranges[0].second == buffer->capacity()) buffer->validity = BufferValidity::VALID;
             }
         }
-        buffer->leased = false;
+        if (release) buffer->leased = false;
     }
-    storage_.clear();
+    if (release) storage_.clear();
     outputs_.clear();
 }
 

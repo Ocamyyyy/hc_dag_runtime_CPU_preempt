@@ -48,10 +48,11 @@ struct InvocationPayload final : ExecutionPayload {
     std::vector<BufferView> lifetime_dependencies;
 };
 
-class BufferLease {
+class BufferLease : public ExecutionOwnership {
 public:
     SubmitStatus acquire(const InvocationPayload& payload);
-    void finish(bool success, bool quarantine);
+    void finish(bool success, bool quarantine, bool release = true);
+    void release() override { abandon(); }
     void abandon();
     ~BufferLease();
 private:

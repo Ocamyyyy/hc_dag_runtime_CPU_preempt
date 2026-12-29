@@ -26,6 +26,11 @@ bool buffers_match(const std::vector<std::string>& formats,
 }
 }
 
+std::vector<ResourceCapability> ExecutionRegistry::capabilities() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return capabilities_;
+}
+
 bool ExecutionRegistry::add_function(FunctionDefinition definition) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (frozen_ || definition.function_id < 0 || definition.symbol.empty() ||

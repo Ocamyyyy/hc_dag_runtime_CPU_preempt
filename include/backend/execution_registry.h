@@ -56,6 +56,7 @@ public:
     std::optional<FunctionDefinition> definition(int function_id) const;
     std::shared_ptr<void> try_acquire_domain(const ExecutionTarget& target) const;
     bool is_private_cpu_domain(const ExecutionTarget& target) const;
+    std::vector<ResourceCapability> capabilities() const;
 private:
     mutable std::mutex mutex_;
     bool frozen_{false};

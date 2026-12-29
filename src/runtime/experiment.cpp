@@ -1,0 +1,156 @@
+#include "runtime/experiment.h"
+#include "runtime/dispatcher.h"
+#include "icraft-xir/utils/json.hpp"
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+#include <pthread.h>
+
+namespace {
+using Json=nlohmann::json;
+int64_t stamp_us() {return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();}
+struct AffinityRestore {
+    cpu_set_t original{};
+    AffinityRestore() {if(pthread_getaffinity_np(pthread_self(),sizeof(original),&original))throw std::runtime_error("cannot save caller affinity");}
+    ~AffinityRestore() {const auto error=pthread_setaffinity_np(pthread_self(),sizeof(original),&original);if(error)std::cerr<<"caller affinity restore failed: "<<error<<'\n';}
+};
+void write_json(const std::filesystem::path& path,const Json& value) {
+    std::ofstream stream(path);stream<<value.dump(2)<<'\n';stream.close();
+    if(!stream)throw std::runtime_error("experiment report write failed: "+path.string());
+}
+}
+
+int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
+    const std::map<int,std::shared_ptr<const TaskTemplate>>& tasks,
+    const RuntimeCpuTopology& topology,ExperimentResources resources,const ExperimentOptions& options) {
+    topology.validate();
+    if(options.timeout_ms<=0 || options.window_end<=deployment.window_start || options.output_directory.empty() ||
+       !resources.prepare_before_epoch || !resources.payload_factory || tasks.size()!=deployment.contract.tasks.size())
+        throw std::invalid_argument("complete experiment configuration and prepared application bindings required");
+    const bool physical=options.scope==ExperimentScope::PHYSICAL_DEVICES;
+    if(physical && (!resources.hardware_qualified || deployment.contract.tick_ns!=1000000))
+        throw std::runtime_error("physical execution requires qualified real devices and the unscaled frozen clock");
+    for(const auto* group:{&deployment.contract.cpus,&deployment.contract.rps,&deployment.contract.npus})for(int resource:*group) {
+        const auto backend=resources.backends.find(resource);
+        if(backend==resources.backends.end() || !backend->second)throw std::invalid_argument("missing execution backend for resource "+std::to_string(resource));
+        if(physical && (backend->second->backend_name().find("Mock")!=std::string::npos || backend->second->backend_name().find("Fake")!=std::string::npos))
+            throw std::runtime_error("test backends are forbidden in physical experiments");
+    }
+    std::map<int,unsigned> counts;
+    uint64_t expected_jobs=0,expected_nodes=0;
+    for(const auto& entry:deployment.contract.tasks) {
+        const auto& task=entry.second;const auto& prototype=*tasks.at(entry.first);
+        const auto unit=deployment.contract.tick_ns/1000;
+        if(prototype.task_id!=task.name || prototype.period_us!=task.period*unit || prototype.offset_us!=task.offset*unit ||
+           prototype.nodes.size()!=task.nodes.size())throw std::invalid_argument("release prototype differs from formal contract");
+        const auto count=chapter4::release_count(task,options.single_job,options.window_end);
+        counts[entry.first]=count;expected_jobs+=count;expected_nodes+=count*prototype.nodes.size();
+    }
+    if(!expected_jobs)throw std::invalid_argument("experiment contains no releases");
+    const auto output=std::filesystem::path(options.output_directory);
+    if(!std::filesystem::create_directory(output))throw std::runtime_error("experiment output must be a new directory");
+    AffinityRestore affinity_restore;
+    const auto binding=bind_current_thread(topology.control_core);
+    if(binding.error)throw std::runtime_error("experiment control affinity failed");
+    RuntimeManager manager(topology.control_core);
+    auto dispatcher=std::make_shared<Dispatcher>(&manager);
+    auto scheduler=std::make_shared<chapter4::FormalScheduler>(deployment.contract);
+    const auto weight=[&](const char* key){const auto found=deployment.policy_weights.find(key);return found==deployment.policy_weights.end()?0:found->second;};
+    const chapter4::PolicyWeights weights{weight("weight_aoi"),weight("weight_progress"),weight("weight_queue"),
+        weight("weight_reuse"),weight("weight_reconfiguration"),weight("weight_occupancy")};
+    std::vector<std::unique_ptr<ReleaseTimer>> releases;
+    std::shared_ptr<TraceArchive> archive;
+    std::map<int,RuntimeEvent> first_payloads;
+    try {
+        const auto initialization_start=stamp_us();
+        for(const auto& backend:resources.backends)if(!backend.second->initialize())throw std::runtime_error("backend initialization failed");
+        const auto backend_ready=stamp_us();
+        if(!resources.prepare_before_epoch())throw std::runtime_error("hardware/data initialization or initial Bypass confirmation failed");
+        const auto platform_ready=stamp_us();
+        for(const auto& entry:counts)if(entry.second)first_payloads[entry.first]=resources.payload_factory(entry.first,1);
+        const auto payloads_ready=stamp_us();
+        for(const auto& backend:resources.backends)dispatcher->register_execution_backend(backend.first,backend.second);
+        manager.set_dispatcher(dispatcher);manager.set_timing_mode(options.timing_mode);manager.set_formal_scheduler(scheduler,weights);
+        for(const auto& task:tasks)for(const auto& node:task.second->nodes)
+            if(node.node_type==NodeType::CPU && !dispatcher->supports_preemption(node.assigned_resource_id,node.function_id))
+                throw std::runtime_error("CPU function lacks actual safe-point preemption qualification");
+        archive=std::make_shared<TraceArchive>((output/"events.jsonl").string(),4096,8*1024*1024,topology.housekeeping_core);
+        const auto trace_deadline=stamp_us()+5000000;
+        while(archive->stats().writer_actual_core<0) {
+            if(archive->stats().failed || stamp_us()>=trace_deadline)throw std::runtime_error("trace writer startup failed or timed out");
+            std::this_thread::yield();
+        }
+        if(archive->stats().failed)throw std::runtime_error("trace writer affinity/startup failed");
+        manager.set_trace_archive(archive);
+        write_json(output/"initialization.json",{{"schema","formal-experiment-initialization-v1"},
+            {"execution_scope",physical?"PHYSICAL_DEVICES":"HOST_PROTOCOL_VALIDATION"},
+            {"hardware_qualified",resources.hardware_qualified}, {"initialization_evidence",resources.initialization_evidence},
+            {"backend_initialization_us",backend_ready-initialization_start},{"platform_preparation_us",platform_ready-backend_ready},
+            {"payload_preparation_us",payloads_ready-platform_ready},{"trace_and_binding_startup_us",stamp_us()-payloads_ready},
+            {"initialization_excluded_from_experiment_epoch",true},
+            {"single_job",options.single_job}, {"expected_jobs",expected_jobs}, {"expected_nodes",expected_nodes},
+            {"tick_ns",deployment.contract.tick_ns}, {"frozen_clock_preserved",deployment.contract.tick_ns==1000000},
+            {"source_sha256",deployment.contract.source_sha256}, {"certified_reclaim_us",0}});
+        manager.start();
+        for(const auto& entry:counts)if(entry.second) {
+            const int task_id=entry.first;const auto prototype=tasks.at(task_id);
+            releases.push_back(std::make_unique<ReleaseTimer>(&manager,prototype.get(),static_cast<int>(entry.second),
+                [&,task_id,prototype](uint64_t sequence) {
+                    auto event=sequence==1?std::move(first_payloads.at(task_id)):resources.payload_factory(task_id,sequence);
+                    event.job_id=prototype->task_id+"_job"+std::to_string(sequence);return event;
+                }));
+            releases.back()->start();
+        }
+        bool failed=false,timed_out=false,cancelled=false;
+        while(true) {
+            const auto totals=manager.totals();
+            const auto terminal=totals.completed+totals.failed+totals.dropped;
+            failed=totals.failed>0;
+            cancelled=options.cancelled && options.cancelled();
+            timed_out=manager.now_us()/1000>=options.timeout_ms;
+            if(terminal==expected_jobs || failed || cancelled || timed_out)break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        for(auto& release:releases)release->stop();
+        manager.stop();
+        Json outcomes=Json::array();
+        const auto totals=manager.totals();
+        const auto completed_jobs=totals.completed,completed_nodes=totals.completed_nodes;
+        const bool hard_miss=totals.hard_deadline_misses>0;
+        if(options.single_job)for(const auto& entry:counts)for(unsigned sequence=1;sequence<=entry.second;++sequence) {
+            const auto identity=tasks.at(entry.first)->task_id+"_job"+std::to_string(sequence);
+            const auto outcome=manager.get_job_outcome(identity);
+            if(!outcome){outcomes.push_back({{"job_id",identity},{"status","NOT_RELEASED_OR_HISTORY_RETIRED"}});continue;}
+            const bool completed=outcome->state==JobState::COMPLETED;
+            const bool miss=outcome->deadline_monotonic_us>0 && outcome->finish_monotonic_us>outcome->deadline_monotonic_us;
+            outcomes.push_back({{"task_id",entry.first},{"job_id",identity},{"status",completed?"COMPLETED":"FAILED_OR_CANCELLED"},
+                {"completed_nodes",outcome->completed_nodes},{"total_nodes",outcome->total_nodes},
+                {"release_us",outcome->release_monotonic_us-manager.release_epoch_us()},
+                {"finish_us",outcome->finish_monotonic_us-manager.release_epoch_us()},
+                {"actual_last_backend_end_us",outcome->actual_last_backend_end_us-manager.release_epoch_us()}, {"deadline_miss",miss}});
+        }
+        const auto usage=manager.usage_after_stop();
+        const bool all_terminal=totals.completed+totals.failed+totals.dropped==expected_jobs;
+        const bool target_met=options.single_job?(completed_jobs==expected_jobs && completed_nodes==expected_nodes):all_terminal;
+        const bool passed=target_met && !failed && !hard_miss &&
+            !timed_out && !cancelled && archive->stats().complete();
+        write_json(output/"summary.json",{{"schema","formal-experiment-summary-v1"},{"execution_scope",physical?"PHYSICAL_DEVICES":"HOST_PROTOCOL_VALIDATION"},
+            {"passed",passed},{"completed_jobs",completed_jobs},{"completed_nodes",completed_nodes},{"expected_nodes",expected_nodes},
+            {"released_jobs",totals.released},{"dropped_jobs",totals.dropped},
+            {"timed_out",timed_out},{"cancelled",cancelled},{"hard_deadline_miss",hard_miss},{"jobs",outcomes},
+            {"peak_active_jobs",usage.peak_active_jobs},{"live_jobs",usage.live_jobs},{"live_requests",usage.live_requests},
+            {"live_hard_predictions",usage.live_hard_predictions},{"numerical_acceptance","NOT_PERFORMED"},{"certified_reclaim_us",0}});
+        std::cout<<"FORMAL_EXPERIMENT jobs="<<completed_jobs<<" nodes="<<completed_nodes<<" passed="<<passed
+                 <<" scope="<<(physical?"PHYSICAL_DEVICES":"HOST_PROTOCOL_VALIDATION")<<'\n';
+        return passed?0:1;
+    } catch(...) {
+        for(auto& release:releases)release->stop();
+        manager.stop();
+        for(const auto& backend:resources.backends)try{backend.second->shutdown();}catch(...){}
+        if(archive)archive->close();
+        throw;
+    }
+}

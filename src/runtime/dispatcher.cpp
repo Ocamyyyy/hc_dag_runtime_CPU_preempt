@@ -102,6 +102,9 @@ BackendSubmission Dispatcher::submit_execution(NodeInstance* node) {
         return {SubmitStatus::NOT_INITIALIZED, 0};
     ExecutionRequest request;
     request.request_id = next_request_id_.fetch_add(1);
+    request.retain_output_ownership = mgr_->uses_logical_budgets();
+    if (node->tmpl->node_type == NodeType::CPU && mgr_->uses_logical_budgets())
+        request.logical_cpu_budget_us = node->tmpl->wcet_us;
     request.job_id = node->job_id;
     request.node_id = node->node_id;
     request.target = {node->tmpl->node_type, node->execution_resource(),

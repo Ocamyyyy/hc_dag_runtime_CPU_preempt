@@ -126,6 +126,8 @@ target_link_libraries(scheduling_layer PUBLIC task_model_layer Threads::Threads)
 add_library(runtime_layer
     src/runtime/runtime_manager.cpp
     src/runtime/formal_runtime.cpp
+    src/runtime/logical_budget.cpp
+    src/runtime/experiment.cpp
     src/runtime/dispatcher.cpp
     src/runtime/runtime_trace.cpp
     src/runtime/trace_archive.cpp
@@ -175,6 +177,7 @@ add_library(satellite_applications
     src/applications/radarsat1_fft.cpp
     src/applications/csa.cpp
     src/applications/eo.cpp
+    src/applications/formal_pilot.cpp
     src/device/eo_device_driver.cpp
 )
 target_include_directories(satellite_applications PUBLIC include PRIVATE vendor/dagtest/soft_cpu/include)
@@ -202,10 +205,23 @@ add_executable(csa_fpga_node_board_test test/csa_fpga_node_board_test.cpp)
 target_link_libraries(csa_fpga_node_board_test PRIVATE satellite_applications)
 add_executable(sar_eo_runtime_board_test test/sar_eo_runtime_board_test.cpp)
 target_link_libraries(sar_eo_runtime_board_test PRIVATE runtime_layer satellite_applications)
+add_executable(formal_joint_board_test test/formal_joint_board_test.cpp)
+target_include_directories(formal_joint_board_test SYSTEM PRIVATE vendor/dagtest/deps/include)
+target_link_libraries(formal_joint_board_test PRIVATE runtime_layer satellite_applications)
+install(TARGETS formal_joint_board_test RUNTIME DESTINATION bin)
+install(DIRECTORY references/chapter4/formal_dual_soft_20261229
+    DESTINATION references/chapter4)
+install(DIRECTORY references/hardware/dual_model_aba DESTINATION references/hardware)
+install(PROGRAMS tools/export_runtime_trace.py tools/local_assets.py tools/prepare_runtime_firmware.py
+    DESTINATION tools)
+install(FILES docs/stage10_single_job_runtime.md DESTINATION docs)
 if(HC_BUILD_EO_DEVICE)
     set_target_properties(sar_eo_runtime_board_test PROPERTIES
         BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN/../lib")
+    set_target_properties(formal_joint_board_test PROPERTIES
+        BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN/../lib")
     target_link_options(sar_eo_runtime_board_test PRIVATE -Wl,--disable-new-dtags)
+    target_link_options(formal_joint_board_test PRIVATE -Wl,--disable-new-dtags)
     install(TARGETS sar_eo_runtime_board_test RUNTIME DESTINATION bin)
     install(DIRECTORY vendor/dagtest/lib/ DESTINATION lib FILES_MATCHING PATTERN "*.so*")
     if(HC_INSTALL_LOCAL_DATA)
@@ -262,4 +278,17 @@ if(HC_BUILD_HOST_TESTS)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     add_test(NAME trace_export COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/trace_export_test.py ${CMAKE_CURRENT_SOURCE_DIR})
+    add_executable(logical_budget_test validation/host/logical_budget_test.cpp)
+    target_link_libraries(logical_budget_test PRIVATE runtime_layer)
+    add_test(NAME logical_budget COMMAND logical_budget_test)
+    add_executable(formal_pilot_test validation/host/formal_pilot_test.cpp)
+    target_link_libraries(formal_pilot_test PRIVATE runtime_layer satellite_applications)
+    add_test(NAME formal_pilot COMMAND formal_pilot_test ${CMAKE_CURRENT_SOURCE_DIR})
+    add_executable(fpga_preparation_test validation/host/fpga_preparation_test.cpp)
+    target_link_libraries(fpga_preparation_test PRIVATE execution_backend)
+    add_test(NAME fpga_preparation COMMAND fpga_preparation_test)
+    add_test(NAME firmware_preparation COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/firmware_preparation_test.py ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME pilot_cli COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/pilot_cli_test.py $<TARGET_FILE:formal_joint_board_test> ${CMAKE_CURRENT_SOURCE_DIR})
 endif()

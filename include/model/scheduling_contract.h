@@ -78,4 +78,5 @@ TaskTemplate instantiate_template(const Contract& contract, int task_id,
     const std::map<std::string,ExecutionBinding>& bindings);
 
 Tick checked_add(Tick left, Tick right);
+unsigned release_count(const Task& task, bool single_job, Tick window_end);
 }

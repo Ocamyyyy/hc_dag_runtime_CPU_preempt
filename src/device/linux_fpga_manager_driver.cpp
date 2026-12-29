@@ -103,7 +103,7 @@ public:
             return false;
         }
         condition.wait(lock, [this] { return worker_ready; });
-        if (affinity_error) {
+        if (affinity_error || startup_error) {
             closed = true;
             lock.unlock();
             worker.join();
@@ -229,7 +229,10 @@ private:
             result.error_code = static_cast<int>(
                 LinuxFpgaManagerErrorCode::FIRMWARE_NOT_FOUND);
             result.error_message = "registered FPGA firmware is unavailable";
-        } else if (!write_attribute(manager_root / "flags", "1")) {
+        } else if (paths.prepare_flags_once && read_attribute(manager_root / "flags") != std::optional<std::string>("1")) {
+            result.error_code = static_cast<int>(LinuxFpgaManagerErrorCode::FLAGS_STATE_CHANGED);
+            result.error_message = "prepared partial-reconfiguration flags changed; explicit reinitialization required";
+        } else if (!paths.prepare_flags_once && !write_attribute(manager_root / "flags", "1")) {
             result.error_code = static_cast<int>(
                 LinuxFpgaManagerErrorCode::FLAGS_WRITE_FAILED);
             result.error_message = "failed to write FPGA manager flags";
@@ -260,16 +263,30 @@ private:
         current_configuration_driver = this;
         CpuBinding binding;
         if (paths.device_cpu_core >= 0) binding = bind_current_thread(paths.device_cpu_core);
+        int preparation_error = 0;
+        if (!binding.error && paths.prepare_flags_once) {
+            if (ffttest_session_claim()) preparation_error = static_cast<int>(LinuxFpgaManagerErrorCode::PREPARATION_RESOURCE_BUSY);
+            else {
+                auto reservation=std::shared_ptr<void>(this,[](void*){ffttest_session_release();});
+                const auto flags = std::filesystem::path(paths.manager_root)/"flags";
+                if (!write_attribute(flags,"1")) preparation_error = static_cast<int>(LinuxFpgaManagerErrorCode::FLAGS_WRITE_FAILED);
+                else if (read_attribute(flags) != std::optional<std::string>("1")) preparation_error = static_cast<int>(LinuxFpgaManagerErrorCode::FLAGS_STATE_CHANGED);
+            }
+        }
         {
             std::lock_guard<std::mutex> lock(mutex);
             affinity_error = binding.error;
+            startup_error = preparation_error;
             worker_ready = true;
         }
         condition.notify_all();
         if (paths.device_cpu_core >= 0)
             std::cout << "[FpgaManager] target_core=" << binding.target << " actual_core=" << binding.actual
                       << " affinity_error=" << binding.error << '\n';
-        if (binding.error) { current_configuration_driver = nullptr; return; }
+        if (binding.error || preparation_error) {
+            if (preparation_error) std::cerr << "[FpgaManager] flags preparation failed error=" << preparation_error << '\n';
+            current_configuration_driver = nullptr; return;
+        }
         for (;;) {
             PendingConfiguration operation;
             {
@@ -318,6 +335,7 @@ private:
     std::unordered_set<uint64_t> identities;
     bool worker_ready{false};
     int affinity_error{0};
+    int startup_error{0};
     bool initialized{false};
     bool closing{false};
     bool closed{false};

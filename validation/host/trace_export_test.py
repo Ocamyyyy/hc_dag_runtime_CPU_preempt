@@ -27,7 +27,15 @@ def main():
               tags=dict(device_type="CPU", initial_planned_start_us="10", initial_planned_end_us="80",
                         initial_schedule_revision="1", submitted_planned_start_us="15",
                         submitted_planned_end_us="70", submitted_schedule_revision="2"))
+        event("BACKEND_COMPLETE", 51, start_us=20, end_us=50, actual_occupancy_us=30,
+              processor_service_us=20, error_code=0, tags=dict(backend_status="0"))
+        event("CPU_LOGICAL_BEGIN", 51)
+        event("CPU_LOGICAL_PREEMPT", 55)
+        event("CPU_LOGICAL_RESUME", 58)
+        event("CPU_LOGICAL_COMPLETE", 65)
         event("CONFIG_COMPLETE", 80, node_id="fft", request_id=2, resource_id=10, start_us=60, end_us=80)
+        event("CONFIG_BUDGET_RELEASE", 85, node_id="fft", request_id=2, resource_id=10,
+              start_us=60, end_us=80, tags=dict(logical_start_us="60", logical_release_us="85"))
         event("JOB_COMPLETE", 90, node_id="", start_us=0, end_us=90,
               tags=dict(deadline_us="100", completed_nodes="2", total_nodes="2", unsettled_nodes="0", deadline_miss="false"))
         rows.append(dict(schema="chapter4-scheduling-trace-v1", event="PATH_RETIRED", logical_tick=1, tick_ns=1000000,
@@ -50,6 +58,14 @@ def main():
         with (destination / "jobs.csv").open() as stream:
             job = next(csv.DictReader(stream))
             assert job["response_us"] == "90" and job["deadline_margin_us"] == "10"
+        with (destination / "logical_resources.csv").open() as stream:
+            intervals = list(csv.DictReader(stream))
+            assert len(intervals) == 4
+            assert [(row["start_us"], row["end_us"]) for row in intervals[:2]] == [("51", "55"), ("58", "65")]
+            assert intervals[-1]["kind"] == "REC_BUDGET" and intervals[-1]["resource_id"] == "99"
+        with (destination / "backends.csv").open() as stream:
+            backend = next(csv.DictReader(stream))
+            assert backend["end_us"] == "50" and backend["processor_service_us"] == "20"
         assert json.loads((destination / "summary.json").read_text())["complete"]
         status.write_text(json.dumps(dict(complete=False, written=len(rows), lost=1, failed=False)))
         try:

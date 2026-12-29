@@ -51,9 +51,11 @@ public:
                         completion.error_code = static_cast<int>(ExecutionError::INCOMPLETE_BATCH);
                         completion.error_message = "NPU invocation incomplete";
                     }
-                    lease->finish(completion.success, completion.buffers_quarantined);
+                    const bool retain = request.retain_output_ownership && completion.success;
+                    lease->finish(completion.success, completion.buffers_quarantined,!retain);
                     domain.reset();
                     ExecutionResult result;
+                    if (retain) result.output_ownership = lease;
                     result.request_id = request.request_id;
                     result.job_id = request.job_id;
                     result.node_id = request.node_id;

@@ -18,6 +18,7 @@ struct LinuxFpgaManagerPaths {
     std::string manager_root{"/sys/class/fpga_manager/fpga0"};
     std::string firmware_root{"/lib/firmware"};
     int device_cpu_core{-1};
+    bool prepare_flags_once{false};
 };
 
 enum class LinuxFpgaManagerErrorCode {
@@ -27,7 +28,9 @@ enum class LinuxFpgaManagerErrorCode {
     FIRMWARE_WRITE_FAILED = 1202,
     STATE_READ_FAILED = 1203,
     STATE_NOT_OPERATING = 1204,
-    IO_EXCEPTION = 1205
+    IO_EXCEPTION = 1205,
+    FLAGS_STATE_CHANGED = 1206,
+    PREPARATION_RESOURCE_BUSY = 1207
 };
 
 class LinuxFpgaManagerDriver final : public IFpgaDeviceDriver {

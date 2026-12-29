@@ -1,9 +1,15 @@
 # HC DAG Runtime CPU/FPGA Middleware
 
-最新增量见`docs/stage9_frozen_runtime.md`：正式双Soft交接包已本地化并增加四任务加载，
+最新增量见`docs/stage10_single_job_runtime.md`：四任务单 Job 控制器、保守逻辑资源预算、
+实际结果与逻辑释放分离、CPU预约抢占恢复、51节点主机协议回归及只读联合检查入口已增加。
+用户提供的 RPTest 双模型 A→B→A 板测证据已按 SHA 归档：**双驻留串行切换通过，但本运行时
+驱动迁移、Session后DPR和51节点真实联合板测仍未完成**。`formal_joint_board_test` 默认只读，
+当前 `--run` 明确返回2，不启动设备，不能用主机协议测试替代真实计算验收。
+
+第九阶段见`docs/stage9_frozen_runtime.md`：正式双Soft交接包已本地化并增加四任务加载，
 补齐安全点CPU服务反馈、不可变预测/实际时间记录、Job/路径退休及有界异步Trace归档。
 `chapter4_runtime_inspect --scenario config/scheduling/formal_dual_soft.json --inspect-only --predict`
-可检查冻结场景，不访问硬件。**四任务真实设备入口、352模型FPGA/NPU绑定、双模型切换、
+可检查冻结场景，不访问硬件。**四任务真实设备接线、352模型FPGA/NPU绑定、运行时双模型迁移、
 生产级安全DPR及认证余量回收尚未完成**，不能启动或宣称正式900.001秒实机验收。
 
 ```mermaid

@@ -85,7 +85,17 @@ void RuntimeManager::formal_plan() {
     std::vector<chapter4::FixedOccupancy> fixed;
     for (const auto& entry : formal_devices_) {
         const auto& flight = entry.second;
-        if (now > flight.end) formal_->suspend_soft("in-flight device exceeded conservative occupancy");
+        bool api_finished=false;
+        if(uses_logical_budgets()) {
+            if(flight.configuring) {
+                for(const auto& configuration:formal_configurations_)
+                    if(configuration.second==std::make_pair(flight.job_id,flight.node_id) && physical_configuration_seen_.count(configuration.first))api_finished=true;
+            } else {
+                const auto owner=active_jobs_.find(flight.job_id);
+                if(owner!=active_jobs_.end())api_finished=physical_execution_seen_.count(owner->second->node_instances.at(flight.node_id).trace.request_id)>0;
+            }
+        }
+        if (now > flight.end && !api_finished) formal_->suspend_soft("in-flight device exceeded conservative occupancy");
         const auto& task = formal_->contract().tasks.at(flight.ref.task);
         const auto batch = formal_batches_.find(flight.resource);
         const auto end = batch == formal_batches_.end() ? flight.end : std::max(flight.end,batch->second.end);
@@ -167,6 +177,7 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
             fail_job_submission(node,SubmitStatus::DRIVER_REJECTED); return false;
         }
         if (action) formal_commit_action(*action,"config-"+std::to_string(identity));
+        node->trace.configuration_submit_us = start_time_us_+now_us();
         formal_budgeted_.insert(ref);
         formal_configurations_[identity] = {node->job_id,node->node_id};
         const auto now = formal_tick();
@@ -205,11 +216,14 @@ void RuntimeManager::formal_configured(const RuntimeEvent& event) {
     auto& node = job->second->node_instances.at(event.node_id);
     if (result.resource_id != node.tmpl->assigned_resource_id || result.rp_id != node.tmpl->assigned_region_id ||
         result.function_id != node.tmpl->function_id || result.bitstream_id != node.tmpl->configuration_id) return;
+    if (hold_configuration_result(event,node)) return;
+    physical_configuration_seen_.erase(result.configuration_request_id);
     formal_configurations_.erase(pending);
-    const bool success = result.status == ReconfigurationStatus::SUCCEEDED;
+    const bool success = result.status == ReconfigurationStatus::SUCCEEDED && !event.logical_cancelled;
     node.trace.actual_configuration_us = result.actual_config_us;
     node.trace.planned_configuration_us = node.tmpl->conservative_reconfiguration_us;
-    RuntimeTraceRecord record{success ? "CONFIG_COMPLETE" : "CONFIG_FAIL",job->second->task_id,event.job_id,event.node_id,
+    RuntimeTraceRecord record{event.logical_release ? (success ? "CONFIG_BUDGET_RELEASE" : "CONFIG_BUDGET_CANCELLED") :
+        success ? "CONFIG_COMPLETE" : "CONFIG_FAIL",job->second->task_id,event.job_id,event.node_id,
                   result.configuration_request_id,result.resource_id,result.end_time_us,0,result.actual_config_us,-1,result.error_code,
                   "configuration only; never advances DAG"};
     record.start_monotonic_us = result.start_time_us;
@@ -217,6 +231,8 @@ void RuntimeManager::formal_configured(const RuntimeEvent& event) {
     record.tags = {{"function_id",std::to_string(result.function_id)}, {"rp_id",std::to_string(result.rp_id)},
         {"bitstream_id",std::to_string(result.bitstream_id)},
         {"logical_feedback_tick",std::to_string(formal_tick())},
+        {"logical_start_us",std::to_string(node.trace.configuration_submit_us-start_time_us_)},
+        {"logical_release_us",std::to_string(start_time_us_+now_us()-start_time_us_)},
         {"planned_configuration_us",std::to_string(node.tmpl->conservative_reconfiguration_us)}};
     record_trace(std::move(record));
     if (!success) {
@@ -224,7 +240,7 @@ void RuntimeManager::formal_configured(const RuntimeEvent& event) {
         if (batch!=formal_batches_.end()) batch->second.failed=true;
         formal_devices_.erase(result.resource_id);
         formal_->suspend_soft("CONFIG failure");
-        fail_job_submission(&node,SubmitStatus::RP_ERROR);
+        fail_job_submission(&node,event.logical_cancelled ? SubmitStatus::SHUTTING_DOWN : SubmitStatus::RP_ERROR);
     } else if (job->second->state.load() == JobState::ACTIVE) {
         auto& flight = formal_devices_.at(result.resource_id);
         flight.configuring = false; flight.rec_end = 0;
@@ -243,12 +259,22 @@ void RuntimeManager::formal_progress(const RuntimeEvent& event) {
     if (flight == in_flight_executions_.end() || flight->second.job_id != progress.job_id || flight->second.node_id != progress.node_id) return;
     auto& node = active_jobs_.at(event.job_id)->node_instances.at(event.node_id);
     if (node.tmpl->node_type != NodeType::CPU || progress.resource_id != node.execution_resource()) return;
+    const bool logical = progress.logical_service_us >= 0;
+    if (logical && !uses_logical_budgets()) return;
+    if (logical) node.trace.logical_service_us = std::max(node.trace.logical_service_us,progress.logical_service_us);
     const auto name = progress.kind == ExecutionProgressKind::START ? "NODE_START" :
         progress.kind == ExecutionProgressKind::PREEMPT ? "PREEMPT" :
-        progress.kind == ExecutionProgressKind::RESUME ? "RESUME" : "CPU_SERVICE";
+        progress.kind == ExecutionProgressKind::RESUME ? "RESUME" :
+        progress.kind == ExecutionProgressKind::LOGICAL_BEGIN ? "CPU_LOGICAL_BEGIN" :
+        progress.kind == ExecutionProgressKind::LOGICAL_PREEMPT ? "CPU_LOGICAL_PREEMPT" :
+        progress.kind == ExecutionProgressKind::LOGICAL_RESUME ? "CPU_LOGICAL_RESUME" :
+        progress.kind == ExecutionProgressKind::LOGICAL_COMPLETE ? "CPU_LOGICAL_COMPLETE" :
+        progress.kind == ExecutionProgressKind::LOGICAL_CANCELLED ? "CPU_LOGICAL_CANCELLED" :
+        logical ? "CPU_LOGICAL_SERVICE" : "CPU_SERVICE";
     RuntimeTraceRecord report{name,node.tmpl->task_id,node.job_id,node.node_id,progress.request_id,progress.resource_id,
                              progress.monotonic_us,node.tmpl->wcet_us,0,progress.processor_service_us};
     report.tags["remaining_cpu_service_us"] = std::to_string(std::max<int64_t>(0,node.tmpl->wcet_us-progress.processor_service_us));
+    if (logical) report.tags["logical_service_us"] = std::to_string(progress.logical_service_us);
     record_trace(std::move(report));
     if (!formal_) return;
     const auto ref = *formal_ref(node);
@@ -258,7 +284,21 @@ void RuntimeManager::formal_progress(const RuntimeEvent& event) {
         const auto unit = formal_->contract().tick_ns/1000;
         formal_->record_overrun(ref,(progress.processor_service_us+unit-1)/unit,budget);
         auto& service = formal_jobs_.at({ref.task,ref.job}).cpu_service[ref.node];
-        service = std::max(service,std::min(budget,progress.processor_service_us/unit));
+        const auto received = logical ? progress.logical_service_us : progress.processor_service_us;
+        const auto limit = logical && progress.kind != ExecutionProgressKind::LOGICAL_COMPLETE ? std::max<chapter4::Tick>(0,budget-1) : budget;
+        service = std::max(service,std::min(limit,received/unit));
+    }
+    if (progress.kind == ExecutionProgressKind::LOGICAL_COMPLETE || progress.kind == ExecutionProgressKind::LOGICAL_CANCELLED) {
+        cpu_budget_ready_[progress.request_id] = progress.kind == ExecutionProgressKind::LOGICAL_CANCELLED;
+        const auto pending = physical_completions_.find(progress.request_id);
+        if (pending != physical_completions_.end()) {
+            auto released = std::move(pending->second);
+            physical_completions_.erase(pending);
+            released.logical_release = true;
+            released.logical_cancelled = cpu_budget_ready_.at(progress.request_id);
+            released.timestamp_us = progress.monotonic_us;
+            handle_node_complete(released);
+        }
     }
 }
 
@@ -290,12 +330,13 @@ void RuntimeManager::formal_completed(NodeInstance& node, bool success) {
         record_trace({"SAVING_CANDIDATE_ONLY",task.name,node.job_id,node.node_id,node.trace.request_id,
                       node.tmpl->assigned_resource_id,node.trace.t_finish_us,node.tmpl->wcet_us,actual,-1,0,
                       "no safety certificate; never credited to admission"});
-        if (demand.minimum_execution && actual >= 0 && actual < *demand.minimum_execution*unit)
+        if (!uses_logical_budgets() && demand.minimum_execution && actual >= 0 && actual < *demand.minimum_execution*unit)
             formal_->suspend_soft("actual execution below imported minimum; no variable-duration certificate");
     }
 }
 
 void RuntimeManager::formal_dispatch() {
+    if(uses_logical_budgets())drain_budget_boundaries();
     formal_continue_batches();
     std::vector<std::pair<std::string,std::string>> configured;
     for (const auto& entry : formal_devices_)

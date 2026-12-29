@@ -11,6 +11,7 @@
 extern "C" void hc_cpu_checkpoint();
 
 class RuntimeManager;
+enum class ExecutionProgressKind;
 
 class CpuWorker {
 public:
@@ -27,6 +28,8 @@ public:
     static void checkpoint();
     static int64_t processor_service_us();
     static void set_service_observer(std::function<void(int64_t)> observer);
+    static void reserve_logical_budget(int64_t budget_us, int64_t actual_service_us,
+        std::function<void(ExecutionProgressKind,int64_t)> observer);
     static int context_error();
     int get_core() const { return cpu_core_; }
     int get_actual_core() const { return actual_core_.load(); }
@@ -43,6 +46,9 @@ private:
         std::function<void(bool,int64_t)> suspended;
         std::function<void(int64_t)> service_observer;
         int64_t next_service_report_us{0};
+        int64_t logical_budget_us{0}, budget_remaining_us{0};
+        bool budget_reserved{false}, holding_budget{false}, hold_started{false};
+        std::function<void(ExecutionProgressKind,int64_t)> budget_observer;
         std::shared_ptr<Fiber> fiber;
         bool cooperative{false};
     };
@@ -56,6 +62,7 @@ private:
                    std::function<void(bool,int64_t)> suspended, bool cooperative);
     static void fiber_entry();
     void worker_loop();
+    void run_budget_hold();
     int cpu_core_;
     RuntimeManager* mgr_;
     NodeExecutor executor_;

@@ -202,6 +202,16 @@
         }
       ]
     },
+    "eo-soft": {
+      "description": "Original 640x352 80-class model, AArch64 deserialization plugins and JPEG input; no reference inference outputs. Localized from DAGTest/board/rtcal/data/soft_eo/rp-root, Icraft 3.6.2; owner-managed assets, redistribution license not established.",
+      "files": [
+        {"path": "data/eo/soft/assets/YoloV5_s_352x640_8_BY.json", "bytes": 164144, "sha256": "5c4f740b76a282c0a9cacaa052a08e40f355fce7e0638396d0fd2cdb74cf7a7e"},
+        {"path": "data/eo/soft/assets/YoloV5_s_352x640_8_BY.raw", "bytes": 8032616, "sha256": "b93916f36b4d1c959de2d29a6cb709dcc00b613abfffabbc8cb93eabdb153ef9"},
+        {"path": "data/eo/soft/b1/lib/libcustomop.ImageMake.so", "bytes": 591144, "sha256": "1f0fdf396656fba5e6eebc4a43c508ccaa36d3977517d90f15f4f1c3c37e0880"},
+        {"path": "data/eo/soft/b1/lib/libcustomop.DetPost.so", "bytes": 600504, "sha256": "0e46291b76b14bdd9e01a3695bfad52668f6106c5d6ceeb20ed55805c0020ce7"},
+        {"path": "data/eo/soft/input.jpg", "bytes": 552730, "sha256": "6dc4eeb1adddcf07f68a5c7014e00e55dc14476926c0a81b0f7d51e35c2cf90c"}
+      ]
+    },
     "eo-sdk": {
       "description": "Localized AArch64 Icraft shared libraries and OpenCV static archives",
       "files": [
