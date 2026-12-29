@@ -158,8 +158,11 @@ int dag_shared_m2_route(void){
  return 0;
 }
 static int shared_m2_packet(const unsigned char *input,unsigned char *output,unsigned bytes){
- Hardware *hardware=&w3_current->b.hw;Protocol *protocol=&hardware->p;
- if(!input||!bytes||bytes>16384||bytes%4||dag_shared_ready())return -1;
+ if(!input||!bytes||bytes>16384||bytes%4||live())return -1;
+ W3Context *context=w3_current;Hardware *hardware=&context->b.hw;Protocol *protocol=&hardware->p;
+ if(context->b.npu_pending||context->command.active||context->command.error||hardware->cache_device||
+    !hardware->clean||!hardware->input_drained||hardware->active||hardware->tainted||protocol->fault||dma_quiet(protocol))
+  return errorf("M2 packet transport ownership/drain precheck failed");
  Buffer source=fft_source,destination=fft_destination;
  source.bytes=source.rounded=destination.bytes=destination.rounded=bytes;
  if(buffer_upload(hardware,&source,input,0x51)||(output&&buffer_upload(hardware,&destination,NULL,0x96))||

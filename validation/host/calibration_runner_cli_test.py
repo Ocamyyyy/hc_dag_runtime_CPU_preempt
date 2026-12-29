@@ -45,4 +45,19 @@ with tempfile.TemporaryDirectory(prefix="hc-calibration-resume-") as temporary:
     metadata["identity"] = dict(inspection["identity"], binary_sha256="wrong")
     (previous / "provenance.json").write_text(json.dumps(metadata))
     assert subprocess.run(command, capture_output=True, timeout=60).returncode != 0
+    assert subprocess.run(command + ["--resume-r2-m2-fix"], capture_output=True, timeout=60).returncode != 0
+    metadata["identity"] = dict(inspection["identity"], binary_sha256="188626250dafa7616b1f69a869ca8691e8b130dbd5d1eb354bd6bc928195f2af")
+    metadata["boot_id"] = "old-board-boot"
+    (previous / "provenance.json").write_text(json.dumps(metadata))
+    for row in samples[:4]:
+        row.update(completed_frames=750, batch_begin=0, batch_end=750, samples_per_frame=2048,
+                   resource_id=0, function_id=100, actual_core=0)
+    journal.write_text("".join(json.dumps(row) + "\n" for row in samples))
+    assert subprocess.run(command, capture_output=True, timeout=60).returncode != 0
+    resumed = subprocess.run(command + ["--resume-r2-m2-fix"], capture_output=True, text=True, timeout=60)
+    assert resumed.returncode == 0, resumed.stderr
+    assert json.loads(resumed.stdout)["resume_complete_cases"] == ["SAR:S2_0:r0"]
+    metadata["identity"]["hardware_sha256"] = "wrong-shell"
+    (previous / "provenance.json").write_text(json.dumps(metadata))
+    assert subprocess.run(command + ["--resume-r2-m2-fix"], capture_output=True, timeout=60).returncode != 0
 print("CALIBRATION_RUNNER_INSPECTION_PASS: 79 identities, six explicit RMs, filters and invalid input rejection; no board operations")

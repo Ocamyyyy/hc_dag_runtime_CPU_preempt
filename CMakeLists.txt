@@ -341,6 +341,11 @@ if(HC_BUILD_HOST_TESTS)
     add_executable(calibration_backend_test validation/host/calibration_backend_test.cpp)
     target_link_libraries(calibration_backend_test PRIVATE satellite_applications)
     add_test(NAME calibration_backend COMMAND calibration_backend_test)
+    add_executable(shared_m2_protocol_test validation/host/shared_m2_protocol_test.c)
+    target_include_directories(shared_m2_protocol_test PRIVATE vendor/dagtest/hw vendor/dagtest/dag)
+    target_compile_options(shared_m2_protocol_test PRIVATE -ffunction-sections -fdata-sections)
+    target_link_options(shared_m2_protocol_test PRIVATE -Wl,--gc-sections)
+    add_test(NAME shared_m2_protocol COMMAND shared_m2_protocol_test)
     add_test(NAME pilot_cli COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/pilot_cli_test.py $<TARGET_FILE:formal_joint_board_test>
         ${CMAKE_CURRENT_SOURCE_DIR} $<TARGET_FILE:chapter4_runtime_inspect>)

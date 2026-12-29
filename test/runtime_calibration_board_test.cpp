@@ -43,6 +43,7 @@ struct Options {
     fs::path root{"."},plan{"config/calibration/try9_runtime.json"},output{"runs/calibration"},resume;
     std::string family{"all"},case_id,firmware{"/lib/firmware"};
     bool run{false},inspect{false},verify{false},experimental{false},acknowledge{false},recovered{false};
+    bool resume_r2_m2_fix{false};
 };
 Options parse(int argc,char** argv){
     Options result;
@@ -53,6 +54,7 @@ Options parse(int argc,char** argv){
         else if(option=="--experimental-npu-dpr")result.experimental=true;
         else if(option=="--acknowledge-unverified-dpr")result.acknowledge=true;
         else if(option=="--acknowledge-device-ready")result.recovered=true;
+        else if(option=="--resume-r2-m2-fix")result.resume_r2_m2_fix=true;
         else {require(++index<argc,"missing option value");const std::string value=argv[index];
             if(option=="--root")result.root=value;
             else if(option=="--plan")result.plan=value;
@@ -67,6 +69,7 @@ Options parse(int argc,char** argv){
     require(!(result.run&&result.inspect),"--run and --inspect-only are exclusive");
     require(result.family=="all"||result.family=="SAR"||result.family=="HardEO"||result.family=="SoftEO"||result.family=="CONFIG"||result.family=="MODEL","unknown family");
     require(result.resume.empty()||result.recovered,"resume requires --acknowledge-device-ready; no lease deletion or automatic recovery");
+    require(!result.resume_r2_m2_fix||!result.resume.empty(),"--resume-r2-m2-fix requires --resume-from");
     result.root=fs::canonical(result.root);result.output=fs::absolute(result.output);
     if(!result.resume.empty())result.resume=fs::canonical(result.resume);
     return result;
@@ -112,7 +115,8 @@ struct Samples {
     const std::vector<std::string> fields{"case_id","phase","sample_id","status","request_id","node_id","resource_id","function_id","worker","target_core","actual_core",
         "submitted_us","start_us","end_us","callback_us","processor_service_us","worker_queue_wait_us","shared_resource_wait_us","device_api_us","reuse_check_us",
         "configuration_prepare_us","configuration_load_call_us","configuration_restore_us","model_select_us","model_initialization_us",
-        "batch_begin","batch_end","stage","samples_per_frame","reference_manifest_sha256","error_code","error_message","completed_frames","buffers_quarantined"};
+        "batch_begin","batch_end","stage","samples_per_frame","reference_manifest_sha256","origin_binary_sha256","origin_boot_id","inherited_sample",
+        "error_code","error_message","completed_frames","buffers_quarantined"};
     explicit Samples(const fs::path& output):csv(output/"samples.csv"){
         descriptor=open((output/"samples.jsonl").c_str(),O_WRONLY|O_CREAT|O_EXCL|O_CLOEXEC,0644);
         require(descriptor>=0&&bool(csv),"cannot create sample journal");
@@ -248,10 +252,18 @@ std::shared_ptr<BufferStorage> load_image(const fs::path& path){
     auto result=std::make_shared<BufferStorage>(fs::file_size(path));stream.read(reinterpret_cast<char*>(result->bytes.data()),result->bytes.size());
     require(bool(stream),"Soft image read failed");result->validity=BufferValidity::VALID;return result;
 }
-std::map<std::string,std::vector<Json>> resume_cases(const fs::path& directory,const Json& identity,const Json& plan){
+std::map<std::string,std::vector<Json>> resume_cases(const fs::path& directory,const Json& identity,const Json& plan,bool allow_r2_m2_fix=false){
     std::map<std::string,std::vector<Json>> result;
     if(directory.empty())return result;
-    require(read_json(directory/"provenance.json").at("identity")==identity,"resume provenance differs (binary/plan/hardware/assets)");
+    const auto previous=read_json(directory/"provenance.json");auto previous_identity=previous.at("identity");
+    const bool changed_binary=previous_identity.at("binary_sha256")!=identity.at("binary_sha256");
+    if(changed_binary){
+        require(allow_r2_m2_fix&&previous_identity.at("binary_sha256")=="188626250dafa7616b1f69a869ca8691e8b130dbd5d1eb354bd6bc928195f2af",
+            "different binary requires audited --resume-r2-m2-fix for the original r2 binary only");
+        previous_identity["binary_sha256"]=identity.at("binary_sha256");
+    }
+    require(previous_identity==identity,"resume provenance differs (plan/hardware/assets)");
+    const std::set<std::string> unchanged_r2_cases{"SAR:S2_0:r0","SAR:S2_0:r1","SAR:S2_0:r10","SAR:S3_0:r0","SAR:S3_0:r1"};
     require(fs::file_size(directory/"samples.jsonl")<=8388608,"resume journal exceeds bounded 79-case capacity");
     std::map<std::string,Case> expected;for(const auto& entry:enumerate(plan))expected.emplace(entry.id,entry);
     std::ifstream journal(directory/"samples.jsonl");require(bool(journal),"missing previous journal");
@@ -272,7 +284,18 @@ std::map<std::string,std::vector<Json>> resume_cases(const fs::path& directory,c
             require(value.contains(metric)&&value.at(metric).is_number_integer()&&value.at(metric).get<int64_t>()>=0,"invalid resume timing");
             if(value.at("phase")=="warmup")++warmups;else ++measurements;
         }
-        if(!failed&&warmups==1&&measurements==3)result.emplace(group);
+        if(!failed&&warmups==1&&measurements==3&&(!changed_binary||unchanged_r2_cases.count(group.first))){
+            auto inherited=group.second;
+            for(auto& value:inherited){
+                if(changed_binary)require(value.at("completed_frames")==750&&value.at("batch_begin")==0&&value.at("batch_end")==750&&
+                    value.at("samples_per_frame")==2048&&value.at("resource_id")==entry.resource&&value.at("function_id")==entry.function&&
+                    value.at("actual_core")==(entry.resource<2?entry.resource:2),"r2 preserved sample workload/Worker identity mismatch");
+                if(!value.contains("origin_binary_sha256"))value["origin_binary_sha256"]=previous.at("identity").at("binary_sha256");
+                if(!value.contains("origin_boot_id"))value["origin_boot_id"]=previous.value("boot_id",std::string("unknown"));
+                value["inherited_sample"]=true;
+            }
+            result.emplace(group.first,std::move(inherited));
+        }
     }
     return result;
 }
@@ -281,7 +304,7 @@ Json run(const Options& options,const Json& plan,const std::vector<Case>& cases,
     require(!fs::exists(options.output),"output must be new; preserve prior samples/leases");fs::create_directories(options.output);
     std::ofstream(options.output/"provenance.json")<<provenance.dump(2)<<'\n';
     std::signal(SIGINT,stop);std::signal(SIGTERM,stop);Samples samples(options.output);std::set<std::string> completed;
-    for(const auto& group:resume_cases(options.resume,provenance.at("identity"),plan)){
+    for(const auto& group:resume_cases(options.resume,provenance.at("identity"),plan,options.resume_r2_m2_fix)){
         completed.insert(group.first);for(const auto& value:group.second)samples.append(value);
     }
     fs::current_path(inside(options.root,"data/eo"));
@@ -348,6 +371,7 @@ Json run(const Options& options,const Json& plan,const std::vector<Case>& cases,
                         device.execute(entry.node,entry.function,entry.resource,payloads.at(entry.node),&sample);
                     }
                     sample.update({{"case_id",entry.id},{"phase",index?"measurement":"warmup"},{"sample_id",std::to_string(index)},
+                        {"origin_binary_sha256",provenance.at("identity").at("binary_sha256")},{"origin_boot_id",provenance.at("boot_id")},{"inherited_sample",false},
                         {"sar_mode",entry.family=="SAR"?"ReferenceReplay":"not_applicable"},{"source_of_inputs","verified_preloaded_SAR_or_actual_Backend_prerequisites"}});
                     samples.append(sample);
                     require(sample.at("status")=="SUCCEEDED","measured operation failed");
@@ -429,13 +453,15 @@ int main(int argc,char** argv){
         Json identity{{"binary_sha256",digest(fs::canonical("/proc/self/exe"))},{"plan_sha256",digest(plan_path)},
             {"hardware_sha256",digest(hardware_path)},{"assets",asset_identity}};
         report["identity"]=identity;report["resume_complete_cases"]=Json::array();
-        for(const auto& group:resume_cases(options.resume,identity,plan))report["resume_complete_cases"].push_back(group.first);
+        report["resume_r2_m2_fix"]=options.resume_r2_m2_fix;
+        for(const auto& group:resume_cases(options.resume,identity,plan,options.resume_r2_m2_fix))report["resume_complete_cases"].push_back(group.first);
         report["errors"]=errors;report["ready_for_run"]=errors.empty();std::cout<<report.dump(2)<<std::endl;
         if(!options.run)return 0;
         require(errors.empty(),"preflight failed; no hardware initialized");
         require(session->configure_shared_device(options.firmware),"shared hardware path preparation failed");
         Json provenance{{"identity",identity},{"boot_id",text("/proc/sys/kernel/random/boot_id")},
             {"start_monotonic_us",now_us()},{"resume_from",options.resume.string()},{"sar_mode","ReferenceReplay"},{"selected_family",options.family},
+            {"resume_r2_m2_fix",options.resume_r2_m2_fix},
             {"source_of_hardware_compatibility","USER_CONFIRMED_MATCHING_TRY9_SHELL_AND_SIX_HASHED_PARTIALS"}};
         const auto report_run=run(options,plan,selected,session,registry,mapping,firmware,provenance);
         std::cout<<report_run.dump(2)<<std::endl;return report_run.at("success")==true?0:1;
