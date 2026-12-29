@@ -105,6 +105,9 @@ struct ReconfigurationResult {
     int64_t actual_config_us{0};
     int error_code{0};
     std::string error_message;
+    bool experimental_npu_dpr{false};
+    bool npu_session_at_submit{false};
+    bool npu_call_active_at_submit{false};
 };
 
 struct FpgaEvent {

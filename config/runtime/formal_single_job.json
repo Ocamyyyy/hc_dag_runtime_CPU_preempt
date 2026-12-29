@@ -18,7 +18,7 @@
     {"resource_id": 11, "rm": "ImageMake", "rp_id": 1, "configuration_id": 201}
   ],
   "execution_blockers": [
-    "Controlled TRY9 dual-resident 352/640 ABA passed; runtime adapter port and post-Session DPR qualification remain pending",
+    "Controlled TRY9 dual-resident 352/640 ABA passed; real dual-model runtime adapter port remains pending; experimental DPR admission does not require concurrency certification",
     "Real combined dual-RP/NPU device provider and initial Bypass confirmation not wired",
     "Hard EO CPU operators and Soft JPEG/Decode/NMS safe-point qualification incomplete"
   ]

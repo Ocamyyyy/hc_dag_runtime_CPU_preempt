@@ -230,6 +230,10 @@ void RuntimeManager::formal_configured(const RuntimeEvent& event) {
     record.finish_monotonic_us = result.end_time_us;
     record.tags = {{"function_id",std::to_string(result.function_id)}, {"rp_id",std::to_string(result.rp_id)},
         {"bitstream_id",std::to_string(result.bitstream_id)},
+        {"experimental_npu_dpr",result.experimental_npu_dpr?"true":"false"},
+        {"npu_session_at_submit",result.npu_session_at_submit?"true":"false"},
+        {"npu_call_active_at_submit",result.npu_call_active_at_submit?"true":"false"},
+        {"physical_compute_configuration_overlap","NOT_ESTABLISHED"},
         {"logical_feedback_tick",std::to_string(formal_tick())},
         {"logical_start_us",std::to_string(node.trace.configuration_submit_us-start_time_us_)},
         {"logical_release_us",std::to_string(start_time_us_+now_us()-start_time_us_)},

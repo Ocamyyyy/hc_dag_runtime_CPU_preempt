@@ -114,6 +114,9 @@ target_include_directories(execution_backend
     PUBLIC include
     PRIVATE vendor/ffttest/include)
 target_link_libraries(execution_backend PUBLIC file_integrity Threads::Threads)
+if(HC_BUILD_EO_DEVICE)
+    target_link_libraries(eo_native_nodes PUBLIC execution_backend)
+endif()
 
 add_library(scheduling_layer src/scheduling/scheduler.cpp
     src/scheduling/formal_scheduler.cpp
@@ -215,6 +218,7 @@ install(DIRECTORY references/hardware/dual_model_aba DESTINATION references/hard
 install(PROGRAMS tools/export_runtime_trace.py tools/local_assets.py tools/prepare_runtime_firmware.py
     DESTINATION tools)
 install(FILES docs/stage10_single_job_runtime.md DESTINATION docs)
+install(FILES docs/experimental_npu_dpr.md DESTINATION docs)
 if(HC_BUILD_EO_DEVICE)
     set_target_properties(sar_eo_runtime_board_test PROPERTIES
         BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN/../lib")
@@ -287,6 +291,11 @@ if(HC_BUILD_HOST_TESTS)
     add_executable(fpga_preparation_test validation/host/fpga_preparation_test.cpp)
     target_link_libraries(fpga_preparation_test PRIVATE execution_backend)
     add_test(NAME fpga_preparation COMMAND fpga_preparation_test)
+    add_executable(experimental_dpr_test validation/host/experimental_dpr_test.cpp)
+    target_link_libraries(experimental_dpr_test PRIVATE execution_backend)
+    add_test(NAME experimental_dpr COMMAND experimental_dpr_test)
+    add_test(NAME experimental_dpr_timeout COMMAND experimental_dpr_test --timeout)
+    set_tests_properties(experimental_dpr experimental_dpr_timeout PROPERTIES TIMEOUT 10)
     add_test(NAME firmware_preparation COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/firmware_preparation_test.py ${CMAKE_CURRENT_SOURCE_DIR})
     add_test(NAME pilot_cli COMMAND ${Python3_EXECUTABLE}

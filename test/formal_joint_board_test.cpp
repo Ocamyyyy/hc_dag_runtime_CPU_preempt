@@ -18,6 +18,7 @@ struct Options {
     std::filesystem::path root{"."},configuration{"config/runtime/formal_single_job.json"},hardware;
     std::string sar_mode{"ReferenceReplay"},output{"runs/formal-single-job"};
     bool run{false},inspect{false},single{true},single_requested{false},periodic{false},verify_assets{false};
+    bool experimental_npu_dpr{false},acknowledge_unverified_dpr{false};
     int64_t timeout_ms{180000},window_ms{900001};
 };
 Options parse(int argc,char** argv) {
@@ -29,6 +30,8 @@ Options parse(int argc,char** argv) {
         else if(option=="--single-job"){result.single=true;result.single_requested=true;}
         else if(option=="--periodic"){result.periodic=true;result.single=false;}
         else if(option=="--verify-assets")result.verify_assets=true;
+        else if(option=="--experimental-npu-dpr")result.experimental_npu_dpr=true;
+        else if(option=="--acknowledge-unverified-dpr")result.acknowledge_unverified_dpr=true;
         else {
             if(++index>=argc)throw std::invalid_argument("missing argument for "+option);
             const std::string value=argv[index];
@@ -45,6 +48,8 @@ Options parse(int argc,char** argv) {
         }
     }
     if(result.run&&result.inspect)throw std::invalid_argument("--run and --inspect-only are exclusive");
+    if(result.experimental_npu_dpr!=result.acknowledge_unverified_dpr)
+        throw std::invalid_argument("experimental NPU/DPR requires both --experimental-npu-dpr and --acknowledge-unverified-dpr");
     if(result.single_requested&&result.periodic)throw std::invalid_argument("--single-job and --periodic are exclusive");
     if(result.sar_mode!="Normal"&&result.sar_mode!="ReferenceReplay")throw std::invalid_argument("unknown SAR input mode");
     if(result.periodic&&result.timeout_ms<=result.window_ms)throw std::invalid_argument("periodic mode requires timeout longer than its release window");
@@ -87,7 +92,7 @@ int main(int argc,char** argv) {
         const auto counts=formal_pilot_release_counts(deployment,options.single,options.window_ms);
         EoMapping mapping;mapping.cpu_cores=topology.compute_cores;mapping.image_resource=11;mapping.nms_resource=10;mapping.npu_resource=20;mapping.fpga_nms=true;
         auto registry=std::make_shared<ExecutionRegistry>();
-        auto session=std::make_shared<EoSession>(options.output);
+        auto session=std::make_shared<EoSession>(options.output,options.experimental_npu_dpr);
         if(!register_csa_cpu_functions(*registry,0,topology.compute_cores[0]) ||
            !register_csa_cpu_resource(*registry,1,topology.compute_cores[1]) || !register_csa_fpga_functions(*registry,10) ||
            !register_eo_functions(*registry,mapping,session) || !register_soft_eo_cpu_functions(*registry,mapping) || !registry->freeze())
@@ -99,6 +104,9 @@ int main(int argc,char** argv) {
             {"frozen_periods_changed",false},{"future_reservation_rules_changed",false},{"initial_bypass_confirmed",false},
             {"control_core",topology.control_core},{"compute_cores",topology.compute_cores},{"housekeeping_core",topology.housekeeping_core},
             {"backend_blockers",config.at("execution_blockers")},{"sdk_linked",eo_sdk_available()}};
+        report["dpr_admission_policy"]=options.experimental_npu_dpr?"EXPERIMENTAL_UNVERIFIED_NPU_DPR":"CONSERVATIVE";
+        report["dpr_safety_certified"]=false;
+        report["dpr_experimental_authorization"]=options.acknowledge_unverified_dpr;
         unsigned total=0;
         for(const auto& task:tasks) {
             total+=static_cast<unsigned>(task.second->nodes.size())*counts.at(task.first);
@@ -150,7 +158,7 @@ int main(int argc,char** argv) {
         if(!options.hardware.empty())report["selected_hardware_inventory"]=read_json(local(options.root,options.hardware));
         else report["selected_hardware_inventory"]=nullptr;
         std::cout<<report.dump(2)<<'\n';
-        if(options.run){std::cerr<<"BLOCKED: dual-model runtime port, qualified DPR provider and CPU safe points pending; no initialization, firmware or compute was started\n";return 2;}
+        if(options.run){std::cerr<<"BLOCKED: combined real-device provider, dual-model runtime port and CPU bindings still pending; experimental DPR authorization does not create missing adapters; no hardware started\n";return 2;}
         return 0;
     }catch(const std::exception& error){std::cerr<<"formal joint inspection failed: "<<error.what()<<'\n';return 1;}
 }

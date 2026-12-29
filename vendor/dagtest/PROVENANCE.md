@@ -70,3 +70,22 @@ No blanket project/SDK redistribution license was found in the provided
 snapshot. Preserve notices in the included headers; this localization is for
 the owner's thesis environment. Confirm SDK, OpenCV/codec and dataset rights
 before any external redistribution. SHA lists do not grant a license.
+
+## Explicit experimental NPU/DPR admission
+
+The local dag/runtime.cpp now has two narrowly scoped mainline-2 guard hooks:
+immediately before SDK forward, and after actual ready/layer checks but before
+output CDMA. The former opens an explicitly opted-in NPU API window; the latter
+waits at most ten monotonic seconds for an accepted CONFIG before reserving the
+output-transfer phase. Default resident-only ownership makes both hooks no-ops.
+The extra barrier timing is non-additive; it remains part of the full NPU API
+occupancy. MMIO, reset/clear, forward, completion checks, cache synchronization,
+data layouts and numerical algorithms retain their original order.
+
+SOURCE_SHA256SUMS remains the original imported source identity; SHA256SUMS
+records the modified local runtime.cpp. The original DAGTest and RPTest sources
+were not changed. This is not the RPTest dual-model port or its Native DPR loader:
+CONFIG still uses the existing mainline-2 FpgaBackend/LinuxFpgaManagerDriver.
+The resident_only.c internal loader remains closed, rather than inventing its
+missing isolation/rebind implementation. Experimental authorization is not a
+hardware safety certificate or evidence of actual PCAP/NPU compute overlap.

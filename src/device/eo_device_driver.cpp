@@ -50,7 +50,7 @@ public:
         for (const auto& entry : eo_resident_compatibility(mapping))
             if (target.node_type == NodeType::FPGA && target.resource_id == entry.resource_id &&
                 target.rp_id == entry.rp_id && target.function_id == entry.function_id &&
-                target.configuration_id == entry.bitstream_id) return session->healthy();
+                target.configuration_id == entry.bitstream_id) return session->fpga_residency_known();
         return false;
     }
     void loop() {

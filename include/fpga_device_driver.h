@@ -15,6 +15,9 @@ struct FpgaDriverResult {
     bool buffers_quarantined{false};
     bool cancelled{false};
     int actual_cpu_core{-1};
+    bool experimental_npu_dpr{false};
+    bool npu_session_at_config_submit{false};
+    bool npu_call_active_at_config_submit{false};
 };
 
 class IFpgaDeviceDriver {

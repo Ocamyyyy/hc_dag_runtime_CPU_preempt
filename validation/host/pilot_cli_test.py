@@ -26,6 +26,14 @@ def main():
         assert not json.loads(refused.stdout)["hardware_executed"] and not output.exists()
         conflict = subprocess.run(base + ["--periodic"], capture_output=True, text=True)
         assert conflict.returncode != 0
+        for flag in ("--experimental-npu-dpr", "--acknowledge-unverified-dpr"):
+            assert subprocess.run(base + [flag], capture_output=True).returncode != 0
+        enabled = subprocess.run(base + ["--inspect-only", "--experimental-npu-dpr", "--acknowledge-unverified-dpr"],
+                                 capture_output=True, text=True, check=True)
+        policy = json.loads(enabled.stdout)
+        assert policy["dpr_admission_policy"] == "EXPERIMENTAL_UNVERIFIED_NPU_DPR"
+        assert policy["dpr_experimental_authorization"] and not policy["dpr_safety_certified"]
+        assert not policy["hardware_executed"] and not policy["ready_for_run"]
     print("PILOT_CLI_PASS read-only 4/51 plan, unchanged periods, explicit blocked run, no output directory or hardware initialization")
 
 

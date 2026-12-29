@@ -125,12 +125,14 @@ public:
         std::lock_guard<std::mutex> lock(mutex);
         if (!initialized || closing || closed) return false;
         const FpgaFirmwareMapping* mapping = find_mapping(request);
-        if (!mapping || identities.count(request.configuration_request_id) || ffttest_session_claim()) return false;
-        auto session_lease = std::shared_ptr<void>(this, [](void*) { ffttest_session_release(); });
+        int npu_context = 0;
+        if (!mapping || identities.count(request.configuration_request_id) ||
+            hc_fpga_configuration_claim(paths.experimental_npu_dpr,&npu_context)) return false;
+        auto session_lease = std::shared_ptr<void>(this, [](void*) { hc_fpga_configuration_release(); });
         identities.insert(request.configuration_request_id);
         pending.push_back(
             {std::move(request), mapping->firmware_basename,
-             std::move(callback), std::move(session_lease)});
+             std::move(callback), std::move(session_lease), npu_context});
         condition.notify_one();
         return true;
     }
@@ -165,10 +167,12 @@ private:
         std::string firmware_basename;
         CompletionCallback callback;
         std::shared_ptr<void> session_lease;
+        int npu_context{0};
     };
 
     bool validate_configuration() const {
-        if (firmware_mappings.empty() || paths.manager_root.empty() ||
+        if (paths.experimental_npu_dpr != paths.acknowledge_unverified_dpr ||
+            firmware_mappings.empty() || paths.manager_root.empty() ||
             paths.firmware_root.empty()) {
             return false;
         }
@@ -224,7 +228,10 @@ private:
             std::filesystem::path(paths.firmware_root) /
             operation.firmware_basename;
 
-        if (!std::filesystem::is_regular_file(firmware_path) ||
+        if (ffttest_session_is_quarantined()) {
+            result.error_code = static_cast<int>(LinuxFpgaManagerErrorCode::SESSION_QUARANTINED);
+            result.error_message = "device quarantined before CONFIG; no firmware write attempted";
+        } else if (!std::filesystem::is_regular_file(firmware_path) ||
             ::access(firmware_path.c_str(), R_OK) != 0) {
             result.error_code = static_cast<int>(
                 LinuxFpgaManagerErrorCode::FIRMWARE_NOT_FOUND);
@@ -265,9 +272,9 @@ private:
         if (paths.device_cpu_core >= 0) binding = bind_current_thread(paths.device_cpu_core);
         int preparation_error = 0;
         if (!binding.error && paths.prepare_flags_once) {
-            if (ffttest_session_claim()) preparation_error = static_cast<int>(LinuxFpgaManagerErrorCode::PREPARATION_RESOURCE_BUSY);
+            if (hc_fpga_configuration_claim(0,nullptr)) preparation_error = static_cast<int>(LinuxFpgaManagerErrorCode::PREPARATION_RESOURCE_BUSY);
             else {
-                auto reservation=std::shared_ptr<void>(this,[](void*){ffttest_session_release();});
+                auto reservation=std::shared_ptr<void>(this,[](void*){hc_fpga_configuration_release();});
                 const auto flags = std::filesystem::path(paths.manager_root)/"flags";
                 if (!write_attribute(flags,"1")) preparation_error = static_cast<int>(LinuxFpgaManagerErrorCode::FLAGS_WRITE_FAILED);
                 else if (read_attribute(flags) != std::optional<std::string>("1")) preparation_error = static_cast<int>(LinuxFpgaManagerErrorCode::FLAGS_STATE_CHANGED);
@@ -283,6 +290,8 @@ private:
         if (paths.device_cpu_core >= 0)
             std::cout << "[FpgaManager] target_core=" << binding.target << " actual_core=" << binding.actual
                       << " affinity_error=" << binding.error << '\n';
+        if (paths.experimental_npu_dpr)
+            std::cerr << "[FpgaManager] EXPERIMENTAL_UNVERIFIED_NPU_DPR enabled; API-window admission only, no compute/PCAP overlap or numerical safety guarantee\n";
         if (binding.error || preparation_error) {
             if (preparation_error) std::cerr << "[FpgaManager] flags preparation failed error=" << preparation_error << '\n';
             current_configuration_driver = nullptr; return;
@@ -315,8 +324,17 @@ private:
                 result.start_time_us = started;
                 result.end_time_us = monotonic_time_us();
             }
-            if (!result.success && result.error_code != static_cast<int>(LinuxFpgaManagerErrorCode::FIRMWARE_NOT_FOUND))
+            if (result.success && hc_fpga_configuration_completed()) {
+                result.success = false;
+                result.error_code = static_cast<int>(LinuxFpgaManagerErrorCode::SESSION_QUARANTINED);
+                result.error_message = "shared device failure observed at CONFIG completion; identity not reusable";
+            }
+            if (!result.success && (paths.experimental_npu_dpr ||
+                result.error_code != static_cast<int>(LinuxFpgaManagerErrorCode::FIRMWARE_NOT_FOUND)))
                 ffttest_session_quarantine();
+            result.experimental_npu_dpr = paths.experimental_npu_dpr;
+            result.npu_session_at_config_submit = (operation.npu_context & 1) != 0;
+            result.npu_call_active_at_config_submit = (operation.npu_context & 2) != 0;
             operation.session_lease.reset();
             try {
                 operation.callback(std::move(result));

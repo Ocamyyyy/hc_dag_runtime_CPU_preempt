@@ -39,13 +39,13 @@ ExecutionResult failure(const std::string& message, bool quarantine = false) {
 
 class EoSession::Impl {
 public:
-    explicit Impl(std::string path) : output(std::move(path)) {}
+    Impl(std::string path, bool experimental) : output(std::move(path)), experimental_dpr(experimental) {}
     bool initialize() {
         std::lock_guard<std::mutex> lock(mutex);
         if (closed || poisoned) return false;
         if (ready) return true;
 #ifdef HC_HAS_EO_SDK
-        if (ffttest_session_claim()) return false;
+        if (experimental_dpr ? hc_experimental_eo_session_claim() : ffttest_session_claim()) return false;
         owns_hardware = true;
         char error[512]{};
         const DagConfig config{output.c_str(), 1, 1};
@@ -58,6 +58,12 @@ public:
             owns_hardware = false;
             return false;
         }
+        initial_configuration_generation=hc_fpga_configuration_generation();
+        if (experimental_dpr && hc_experimental_eo_session_ready()) {
+            poisoned = true;
+            ffttest_session_quarantine();
+            return false;
+        }
         ready = true;
 #endif
         return ready;
@@ -67,7 +73,7 @@ public:
         if (closed) return;
 #ifdef HC_HAS_EO_SDK
         if (native) {
-            if (!poisoned) dag_destroy(native);
+            if (!poisoned && !experimental_dpr) dag_destroy(native);
             else std::cerr << "[EO] quarantined native Session/context retained until process exit; no physical reuse\n";
             native = nullptr;
         }
@@ -84,9 +90,27 @@ public:
         std::lock_guard<std::mutex> lock(mutex);
         if (!ready || closed || poisoned) return failure("EO SDK/session unavailable or quarantined", poisoned);
 #ifdef HC_HAS_EO_SDK
+        if (ffttest_session_is_quarantined()) {
+            poisoned = true;
+            return failure("shared device quarantined; no further EO work admitted",true);
+        }
         const auto payload = std::dynamic_pointer_cast<const InvocationPayload>(request.payload);
         if (!payload || payload->begin != 0 || payload->end != 1)
             return failure("EO nodes represent one image, not CSA Batch ranges");
+        std::shared_ptr<void> transaction;
+        if (experimental_dpr) {
+            const bool npu_call=request.target.node_type==NodeType::NPU && request.target.function_id==330;
+            const auto function=request.target.function_id;
+            const bool pure_cpu=request.target.node_type==NodeType::CPU &&
+                (function==300 || function==310 || function==321 || function==340 || function==350);
+            const int operation=npu_call?HC_EO_NPU_INVOCATION:pure_cpu?HC_EO_CPU_COMPUTATION:HC_EO_DEVICE_PREPARATION;
+            if (hc_experimental_eo_operation_begin(operation))
+                return failure("experimental EO transaction conflicts with CONFIG or device state");
+            transaction=std::shared_ptr<void>(this,[](void*){hc_experimental_eo_operation_end();});
+            if (request.target.node_type==NodeType::FPGA &&
+                initial_configuration_generation!=hc_fpga_configuration_generation())
+                return failure("resident-only EO FPGA binding invalidated by CONFIG; dynamic RP adapter required");
+        }
         const auto read = [&](std::size_t index) {
             const auto& view = payload->inputs.at(index);
             std::vector<uint8_t> data(view.length);
@@ -191,10 +215,16 @@ public:
             }
         } catch (const std::exception& error) {
             poisoned = true;
+            ffttest_session_quarantine();
             return failure(error.what(), true);
         } catch (...) {
             poisoned = true;
+            ffttest_session_quarantine();
             return failure("unexpected native EO operation failure; Session quarantined", true);
+        }
+        if (ffttest_session_is_quarantined()) {
+            poisoned = true;
+            return failure("concurrent device failure observed; outputs quarantined",true);
         }
         ExecutionResult result;
         result.status = ExecutionStatus::SUCCEEDED;
@@ -222,15 +252,27 @@ public:
     uint64_t epoch{0};
     mutable std::mutex mutex;
     bool ready{false}, closed{false}, poisoned{false}, owns_hardware{false}, finished{true};
+    bool experimental_dpr{false};
+    unsigned long long initial_configuration_generation{0};
 };
 
-EoSession::EoSession(std::string output) : impl_(std::make_unique<Impl>(std::move(output))) {}
+EoSession::EoSession(std::string output, bool experimental_npu_dpr)
+    : impl_(std::make_unique<Impl>(std::move(output),experimental_npu_dpr)) {}
 EoSession::~EoSession() { shutdown(); }
 bool EoSession::initialize() { return impl_->initialize(); }
 void EoSession::shutdown() { impl_->shutdown(); }
 bool EoSession::healthy() const {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     return impl_->ready && !impl_->poisoned && !impl_->closed;
+}
+bool EoSession::fpga_residency_known() const {
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+#ifdef HC_HAS_EO_SDK
+    return impl_->ready && !impl_->poisoned && !impl_->closed && !ffttest_session_is_quarantined() &&
+        (!impl_->experimental_dpr || impl_->initial_configuration_generation==hc_fpga_configuration_generation());
+#else
+    return false;
+#endif
 }
 ExecutionResult EoSession::execute(const ExecutionRequest& request) { return impl_->execute(request); }
 bool eo_sdk_available() {

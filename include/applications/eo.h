@@ -17,11 +17,12 @@ struct EoMapping {
 
 class EoSession {
 public:
-    explicit EoSession(std::string new_output_directory);
+    explicit EoSession(std::string new_output_directory, bool experimental_npu_dpr = false);
     ~EoSession();
     bool initialize();
     void shutdown();
     bool healthy() const;
+    bool fpga_residency_known() const;
     ExecutionResult execute(const ExecutionRequest& request);
 private:
     class Impl;

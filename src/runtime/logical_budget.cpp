@@ -75,7 +75,11 @@ bool RuntimeManager::hold_configuration_result(const RuntimeEvent& event, NodeIn
     physical.start_monotonic_us = result.start_time_us;
     physical.finish_monotonic_us = result.end_time_us;
     physical.tags = {{"rp_id",std::to_string(result.rp_id)}, {"function_id",std::to_string(result.function_id)},
-        {"bitstream_id",std::to_string(result.bitstream_id)}, {"dag_advance_allowed","false"}};
+        {"bitstream_id",std::to_string(result.bitstream_id)}, {"dag_advance_allowed","false"},
+        {"experimental_npu_dpr",result.experimental_npu_dpr?"true":"false"},
+        {"npu_session_at_submit",result.npu_session_at_submit?"true":"false"},
+        {"npu_call_active_at_submit",result.npu_call_active_at_submit?"true":"false"},
+        {"physical_compute_configuration_overlap","NOT_ESTABLISHED"}};
     const auto ref = *formal_ref(node);
     const auto& demand = formal_->contract().tasks.at(ref.task).nodes.at(ref.node);
     const auto unit = formal_->contract().tick_ns/1000;

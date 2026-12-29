@@ -19,6 +19,8 @@ struct LinuxFpgaManagerPaths {
     std::string firmware_root{"/lib/firmware"};
     int device_cpu_core{-1};
     bool prepare_flags_once{false};
+    bool experimental_npu_dpr{false};
+    bool acknowledge_unverified_dpr{false};
 };
 
 enum class LinuxFpgaManagerErrorCode {
@@ -30,7 +32,8 @@ enum class LinuxFpgaManagerErrorCode {
     STATE_NOT_OPERATING = 1204,
     IO_EXCEPTION = 1205,
     FLAGS_STATE_CHANGED = 1206,
-    PREPARATION_RESOURCE_BUSY = 1207
+    PREPARATION_RESOURCE_BUSY = 1207,
+    SESSION_QUARANTINED = 1208
 };
 
 class LinuxFpgaManagerDriver final : public IFpgaDeviceDriver {

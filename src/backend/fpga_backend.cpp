@@ -361,6 +361,9 @@ public:
                         : driver_result.error_code;
                 result.error_message = driver_result.error_message;
 
+                result.experimental_npu_dpr = driver_result.experimental_npu_dpr;
+                result.npu_session_at_submit = driver_result.npu_session_at_config_submit;
+                result.npu_call_active_at_submit = driver_result.npu_call_active_at_config_submit;
                 emit({driver_result.success ? FpgaEventType::COMPLETE
                                             : FpgaEventType::FAIL,
                       FpgaOperationDomain::CONFIGURATION,

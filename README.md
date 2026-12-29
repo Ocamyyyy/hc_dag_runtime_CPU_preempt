@@ -1,5 +1,9 @@
 # HC DAG Runtime CPU/FPGA Middleware
 
+显式授权的 NPU/DPR 实验通路见 `docs/experimental_npu_dpr.md`：默认保守，双重授权后
+允许 Session 驻留/forward API 窗口中的合法 CONFIG，保留 Rec、DMA/Buffer 和失败隔离。
+这不是重叠/数值安全认证；真实组合 provider 与51节点联合入口仍未接完。
+
 最新增量见`docs/stage10_single_job_runtime.md`：四任务单 Job 控制器、保守逻辑资源预算、
 实际结果与逻辑释放分离、CPU预约抢占恢复、51节点主机协议回归及只读联合检查入口已增加。
 用户提供的 RPTest 双模型 A→B→A 板测证据已按 SHA 归档：**双驻留串行切换通过，但本运行时

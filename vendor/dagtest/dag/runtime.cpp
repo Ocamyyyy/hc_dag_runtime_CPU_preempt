@@ -5,6 +5,8 @@
 #include "io.h"
 #include <mutex>
 #include <bitset>
+extern "C" int hc_experimental_eo_npu_window_begin(void);
+extern "C" int hc_experimental_eo_output_begin(long long);
 
 struct DagTask {
  DagTicket ticket=0;uint64_t job=0,generation=0;unsigned node=0;int backend=0,state=0;
@@ -109,11 +111,16 @@ struct DagRuntime {
   record("NPU",DAG_FPGA,"prepare_clear",begin);
   begin=w3_ns();
   model.ctx.deadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);model.ctx.forward_active=true;
+  require(!hc_experimental_eo_npu_window_begin(),"experimental NPU/DPR API window admission failed");
   auto result=model.session.forward({model.input});require(result.size()==3,"missing NPU heads");
   for(auto& t:result)require(t.waitForReady(std::chrono::milliseconds(10000),std::chrono::milliseconds(1)),"NPU head timeout");
   require(p.submitted&&model.device.layerCount()==layers,"NPU RUN/layer count");model.ctx.forward_active=false;
   record("NPU",DAG_FPGA,"forward_ready",begin);
   model.ctx.trace("NPU_OUTPUTS_READY",{{"layers",layers}});
+  auto reservation_begin=w3_ns();
+  auto reservation_status=hc_experimental_eo_output_begin(10000000);
+  record("NPU",DAG_CPU,"experimental_config_output_barrier",reservation_begin,0);
+  require(!reservation_status,"experimental CONFIG wait/output ownership failed; no output CDMA attempted");
   begin=w3_ns();
   for(unsigned i=0;i<3;i++){
    require(result[i].dtype().bytes()==frame.heads[i].size()
