@@ -30,11 +30,15 @@ def check(directory):
     configurations = []
     cold_resets = 0
     device_log_complete = False
-    for path in sorted((directory / "device").rglob("*.jsonl")):
+    native_logs = sorted((directory / "device").rglob("*.jsonl"))
+    canonical_model_logs = [path for path in native_logs if path.name == "formal_device.jsonl"]
+    if len(canonical_model_logs) > 1:
+        failures.append("multiple canonical shared-device logs")
+    for path in native_logs:
         with path.open() as stream:
             for line in stream:
                 row = json.loads(line)
-                if row.get("event") == "MODEL_SELECTED":
+                if row.get("event") == "MODEL_SELECTED" and (not canonical_model_logs or path in canonical_model_logs):
                     detail = row.get("detail", {})
                     selected.append(json.loads(detail) if isinstance(detail, str) else detail)
                 if row.get("event") == "FORMAL_CONFIG_RESTORED":
@@ -55,18 +59,46 @@ def check(directory):
         failures.append("expected retained independent Hard/Soft Sessions")
     loaded = {(row.get("rp"), row.get("rm")) for row in configurations}
     required = {(0, "bypass"), (1, "bypass"), (0, "fft"), (0, "nms"), (1, "imagemake")}
+    initialization_path = directory / "initialization.json"
+    initialization = json.loads(initialization_path.read_text()) if initialization_path.exists() else {}
+    four_rm = initialization.get("manifest_sha256") == "bc67ea6e49a98587a75ade3d1d1fc095307e161816985daf4e8c89ae36e81480"
+    if four_rm:
+        required.add((1, "m2"))
     if not required.issubset(loaded):
-        failures.append("actual restored Bypass/FFT/NMS/ImageMake CONFIG records missing")
+        failures.append("actual restored required RM CONFIG records missing")
     if not device_log_complete:
         failures.append("native device operation log did not close completely")
-    with (directory / "fpga_events.jsonl").open() as stream:
-        device_rows = [json.loads(line) for line in stream]
-    if not device_rows or not device_rows[-1].get("recording_complete"):
+    legacy_events = directory / "fpga_events.jsonl"
+    sidecar_events = Path(str(directory) + ".fpga_events.jsonl")
+    event_path = sidecar_events if sidecar_events.exists() else legacy_events
+    event_count = 0
+    last_row = {}
+    executed = {"FFT": 0, "NMS": 0, "ImageMake": 0, "M2": 0}
+    functions = {"FFT": (10, {100, 120, 140, 160, 2048}), "NMS": (10, {350, 441}),
+                 "ImageMake": (11, {310, 410}), "M2": (11, {110, 130, 150})}
+    with event_path.open() as stream:
+        for line in stream:
+            last_row = json.loads(line)
+            event_count += 1
+            if last_row.get("domain") == 1 and last_row.get("event") == 2 and last_row.get("error_code") == 0:
+                for rm, (resource, identifiers) in functions.items():
+                    if last_row.get("resource_id") == resource and last_row.get("function_id") in identifiers:
+                        executed[rm] += 1
+    device_receipt = Path(str(event_path) + ".status.json")
+    if device_receipt.exists():
+        status = json.loads(device_receipt.read_text())
+        if not status.get("complete") or status.get("failed") or status.get("lost") or (
+                status.get("accepted") != event_count or status.get("written") != event_count):
+            failures.append("FPGA event recording incomplete")
+    elif event_path != legacy_events or not event_count or not last_row.get("recording_complete"):
         failures.append("FPGA event recording incomplete")
+    if four_rm and any(not executed[rm] for rm in functions):
+        failures.append("four-RM execution COMPLETE evidence missing; CONFIG is not computation")
     result = dict(schema="formal-joint-results-check-v1", runtime_milestone_passed=not failures,
                   failures=failures, completed_nodes=summary.get("completed_nodes"),
                   observed_npu_model_calls=dict(hard640=len(hard), soft352=len(soft)),
                   actual_restored_configurations=len(configurations), cold_device_initializations=cold_resets,
+                  four_rm_contract=four_rm, actual_rm_execution_completions=executed,
                   numerical_acceptance="NOT_PERFORMED_REFERENCE_REPLAY_IS_NOT_SAR_NUMERICAL_ACCEPTANCE",
                   dpr_npu_overlap_proven=False, hardware_safety_certified=False)
     return result

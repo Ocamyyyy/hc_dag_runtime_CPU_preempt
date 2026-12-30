@@ -6,11 +6,13 @@
 - 新冻结合同的manifest身份、82项清单、51节点、四RM、释放计划和标定预算匹配。
   独立Python3.11.18、numpy2.4.6、scipy1.17.1原样执行上游`--steps 0 --check-rta`
   返回`MODEL_INTEGRATION_CHECK_OK`；没有运行QHA或实机。
-- 主机完整CTest **31/31**。`runtime_feedback`和`fft_npu_probe_protocol`各重复
+- 主机完整CTest **32/32**。`runtime_feedback`和`fft_npu_probe_protocol`各重复
   **20/20**；`formal_device_runtime`在下述测试夹具修正后重复**20/20**。
 - `build/aarch64/soft_overrun_m1`使用GNU9、Release、真实本地EO SDK完整构建至100%，
   包括独立探针、正式联合入口、已有FFT/FPGA Manager与标定入口。
 - ELF为AArch64，设备程序RPATH为`$ORIGIN/../lib`；没有执行板端程序。
+- 结果检查回归覆盖FPGA旁路归档及receipt、重复native模型日志的单一来源计数，
+  并拒绝M2只有CONFIG没有EXECUTION COMPLETE的伪完成记录。部署导出命令同步包含旁路文件。
 
 ## 回归中发现并修正的测试条件
 

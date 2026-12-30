@@ -1,6 +1,6 @@
 # 4.5.3：四RM单Job与独立FFT/NPU验证
 
-本次包名：`formal_joint_try9-four-rm-probe-r6.tar.gz`，同目录提供`.sha256`。
+本次包名：`formal_joint_try9-four-rm-probe-r7.tar.gz`，同目录提供`.sha256`。
 共享目录固定为`/mnt/hgfs/ubuntu_share/experiment4.5.3/`，板端固定为
 `/home/fmsh/experiment`。包包含程序、SDK、模型、SAR/EO数据及完整冻结合同；
 不含BIN，用户提前准备`/lib/firmware/`六份TRY9 BIN和`flags=1`。
@@ -42,8 +42,8 @@ cmake --build build/aarch64/release -j1
 python3 tools/prepare_formal_joint_package.py \
   --build build/aarch64/release --output build/formal_joint_board_package \
   --hardware-manifest config/hardware/formal_joint_try9.json --firmware-mode external
-tar -czf build/formal_joint_try9-four-rm-probe-r6.tar.gz -C build formal_joint_board_package
-(cd build && sha256sum formal_joint_try9-four-rm-probe-r6.tar.gz > formal_joint_try9-four-rm-probe-r6.tar.gz.sha256)
+tar -czf build/formal_joint_try9-four-rm-probe-r7.tar.gz -C build formal_joint_board_package
+(cd build && sha256sum formal_joint_try9-four-rm-probe-r7.tar.gz > formal_joint_try9-four-rm-probe-r7.tar.gz.sha256)
 ```
 
 组包输出目录必须不存在。源码、冻结证据及运行资产只从本仓库读取，不跨仓库链接。
@@ -56,10 +56,10 @@ tar -czf build/formal_joint_try9-four-rm-probe-r6.tar.gz -C build formal_joint_b
 ```bash
 cd /home/fmsh/experiment
 mkdir -p runs
-PKG=formal_joint_try9-four-rm-probe-r6.tar.gz
+PKG=formal_joint_try9-four-rm-probe-r7.tar.gz
 sha256sum -c "$PKG.sha256" &&
 tar -xzf "$PKG" --strip-components=1 -C /home/fmsh/experiment &&
-sha256sum -c SHA256SUMS > runs/four-rm-probe-r6-install-check.log 2>&1
+sha256sum -c SHA256SUMS > runs/four-rm-probe-r7-install-check.log 2>&1
 ```
 
 如果包还在用户已挂载的`/mnt`，校验前仅需`cp /mnt/$PKG /mnt/$PKG.sha256 .`。
@@ -134,10 +134,17 @@ python3 tools/check_formal_joint_results.py "$RUN"
 ```bash
 cd /home/fmsh/experiment
 OUT="${RUN}.results.tar.gz"
-tar -czf "$OUT" "$RUN" "$RUN.console.log" PACKAGE_STATUS.json FEATURE_STATUS.json
+EXTRA=()
+for FILE in "$RUN".fpga_events.jsonl "$RUN".fpga_events.jsonl.status.json; do
+  test ! -f "$FILE" || EXTRA+=("$FILE")
+done
+tar -czf "$OUT" "$RUN" "$RUN.console.log" "${EXTRA[@]}" PACKAGE_STATUS.json FEATURE_STATUS.json
 sha256sum "$OUT" > "$OUT.sha256"
 echo "已导出：$OUT"
 ```
 
+FPGA异步归档是`$RUN.fpga_events.jsonl`及其status旁路文件，必须和RUN目录一同回传。
+检查器支持该有界归档格式，对四RM合同要求四类真正EXECUTION COMPLETE，不把CONFIG
+当计算；NPU模型事件只从canonical日志计数，避免两份native日志重复。
 复制这两个结果文件回共享目录的`board/`即可。不因超时、设备失败或数值错误自动重试，
 保留完整现场。不要在进程仍运行时打包不完整Trace并称其验收通过。

@@ -374,6 +374,8 @@ if(HC_BUILD_HOST_TESTS)
     add_test(NAME fft_npu_probe_cli COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/fft_npu_probe_cli_test.py
         $<TARGET_FILE:fft_npu_overlap_board_test> ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME formal_results COMMAND ${Python3_EXECUTABLE} -B
+        ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/formal_results_test.py ${CMAKE_CURRENT_SOURCE_DIR})
     add_executable(fpga_manager_spawn_test validation/host/fpga_manager_spawn_test.c)
     target_include_directories(fpga_manager_spawn_test PRIVATE vendor/dagtest/hw)
     target_compile_options(fpga_manager_spawn_test PRIVATE -ffunction-sections -fdata-sections)
