@@ -4,17 +4,21 @@
 
 enum class CsaMapping { M1, M2, M3 };
 enum class SarDataMode { Normal, ReferenceReplay };
+enum class SarReferenceStorage { VERIFIED_FILE, SEALED_MEMORY };
 
 class SarReferenceData {
 public:
     static std::shared_ptr<SarReferenceData> load(const std::string& manifest,
-                                                 const std::string& data_root);
+                                                 const std::string& data_root,
+                                                 SarReferenceStorage storage = SarReferenceStorage::VERIFIED_FILE);
     std::shared_ptr<BufferStorage> job_view(const std::string& asset) const;
     int64_t preload_us{0};
     uint64_t loaded_bytes{0};
+    uint64_t resident_copy_bytes{0};
     std::string manifest_sha256;
 private:
     std::map<std::string,std::shared_ptr<BufferStorage>> inputs_;
+    SarReferenceStorage storage_{SarReferenceStorage::VERIFIED_FILE};
 };
 
 TaskTemplate build_sar_task(CsaMapping mapping, int cpu_resource, int cpu_core,

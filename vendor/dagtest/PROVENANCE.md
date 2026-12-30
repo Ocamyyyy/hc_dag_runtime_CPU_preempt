@@ -243,3 +243,16 @@ ABA acceptance or the completed dual-RP four-task integration. The old
 resident-only FPGA adapter and independent static CSA driver still cannot be
 composed by merely enabling the DPR flag; a single physical resource owner and
 real RM restart/rebind path must connect their execution operations first.
+
+## r10 mainline-2 diagnostic/probe delta (base b08ae696)
+
+Only the localized copy is changed. `dag/runtime.cpp` records independent memory
+checkpoints before/after the Hard640/Soft352 Network and Session construction;
+no SDK allocation, MMU restore, model identity or algorithm is substituted.
+`dag/shared_device.c::dag_shared_probe_arm` prepares the existing FFT route/mode
+before the real NPU RUN; `dag_shared_probe_after_run` then performs the unchanged
+DMA frame transaction. The layer-register/MM2S/S2MM evidence checks and all
+ordinary W3/NPU guards remain. This is the explicitly authorized isolated probe,
+not a general Runtime parallelism or DPR safety qualification. Original snapshot
+SHA manifests remain provenance of the upstream bytes, not hashes of these
+intentional local edits. See `docs/r10_memory_and_startup_review.md` for boundaries.

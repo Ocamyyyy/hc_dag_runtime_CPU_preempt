@@ -7,6 +7,8 @@
 #include <filesystem>
 #include <iostream>
 #include <set>
+#include <fstream>
+#include "icraft-xir/utils/json.hpp"
 #include <stdexcept>
 #include <unistd.h>
 
@@ -34,8 +36,16 @@ int main(int argc,char** argv) {
     const auto scratch=std::filesystem::path(directory?directory:"");
     try {
         check(directory!=nullptr,"exclusive fixture output parent");
-        check(argc==2,"source directory required");const auto source=std::filesystem::path(argv[1]);
-        auto deployment=chapter4::FrozenDeployment::load((source/"references/chapter4/formal_dual_soft_20261229_v2").string());
+        check(argc==2||argc==3,"source directory required");const auto source=std::filesystem::path(argv[1]);
+        const std::string mode=argc==3?argv[2]:"legacy";
+        const bool four_rm=mode!="legacy";
+        const bool initialize_only=mode=="--initialize";
+        const bool first_submit=mode=="--first-submit";
+        auto deployment=chapter4::FrozenDeployment::load((source/(four_rm?
+            "references/chapter4/calibrated_r4_four_rm_single_job_20261230":
+            "references/chapter4/formal_dual_soft_20261229_v2")).string());
+        if(four_rm)check(deployment.mapping_id=="2a7ede9ec8ea6e45"&&deployment.manifest_sha256==
+            "bc67ea6e49a98587a75ade3d1d1fc095307e161816985daf4e8c89ae36e81480","actual four-RM manifest identity");
         const auto cores=available_cpu_cores();check(cores.size()>=4,"two compute, control and housekeeping cores required");
         const RuntimeCpuTopology topology{cores[2],{{cores[0],cores[1]}},cores[2],cores[3]};
         const PilotRmBindings rm{{{10,"FFT"},{0,100}},{{10,"NMS"},{0,101}},{{11,"M2"},{1,200}},{{11,"ImageMake"},{1,201}}};
@@ -46,10 +56,18 @@ int main(int argc,char** argv) {
               "dual Soft identities and frozen offsets");
         const auto counts=formal_pilot_release_counts(deployment,true,deployment.window_end);
         for(const auto& entry:counts)check(entry.second==1,"single-job never repeats periodic release");
-        const auto periodic=formal_pilot_release_counts(deployment,false,deployment.window_end);
-        check(periodic.at(0)==60&&periodic.at(1)==10&&periodic.at(2)==60&&periodic.at(3)==60,"periodic parameters preserved, not shortened for single-job mode");
+        if(!four_rm) {
+            const auto periodic=formal_pilot_release_counts(deployment,false,deployment.window_end);
+            check(periodic.at(0)==60&&periodic.at(1)==10&&periodic.at(2)==60&&periodic.at(3)==60,"periodic parameters preserved, not shortened for single-job mode");
+        }
         deployment.contract.tick_ns=100000;
         const auto tasks=build_formal_pilot_tasks(deployment,topology,rm);
+        if(four_rm) {
+            std::set<std::pair<int,int>> configured;
+            for(const auto& task:tasks)for(const auto& node:task.second->nodes)
+                if(node.node_type==NodeType::FPGA)configured.insert({node.assigned_resource_id,node.configuration_id});
+            check(configured==std::set<std::pair<int,int>>{{10,100},{10,101},{11,200},{11,201}},"all four real mapping RM identities covered by protocol fixture");
+        }
         auto registry=std::make_shared<ExecutionRegistry>();
         std::set<int> definitions;std::set<std::pair<int,NodeType>> implementations;
         std::set<std::tuple<int,int,int,int>> capabilities;std::set<std::tuple<int,int,int,int>> compatibility;
@@ -97,15 +115,33 @@ int main(int argc,char** argv) {
             return event;
         };
         ExperimentOptions options;options.single_job=true;options.window_end=deployment.window_end;options.timeout_ms=20000;
+        options.initialize_only=initialize_only;options.first_submission_only=first_submit;
         options.scope=ExperimentScope::HOST_PROTOCOL_VALIDATION;options.output_directory=(scratch/"run").string();
         const int result=run_formal_experiment(deployment,tasks,topology,devices,options);
         if(result)std::cerr<<"fixture trace retained at "<<scratch<<'\n';
         check(result==0,"51-node generic Runtime protocol completion; not real SAR/EO devices");
-        check(preparations==1&&factories.size()==4&&storage.size()==51&&actual_cpu_computations>0,"one initialization, four preloads, real CPU fixture arithmetic");
+        check(preparations==1&&factories.size()==4&&storage.size()==51,"one initialization, four preloads, 51 independent contexts");
+        if(!initialize_only&&!first_submit)check(actual_cpu_computations>0,"real CPU fixture arithmetic");
+        if(initialize_only||first_submit) {
+            std::ifstream summary(scratch/"run/summary.json");nlohmann::json stage;summary>>stage;
+            check(stage.at("stage_passed").get<bool>()&&!stage.at("passed").get<bool>(),"diagnostic stage must not claim 51-node completion");
+            if(initialize_only)check(stage.at("released_jobs")==0&&actual_cpu_computations==0,"initialize stage never releases work");
+            else check(stage.at("first_submission_seen").get<bool>(),"actual accepted submission required");
+        }
         for(const auto& item:storage)check(item.expired(),"all per-job buffers released after accepted work settles");
+        std::ifstream diagnostic(scratch/"run.diagnostics.jsonl");std::string line;std::set<std::string> checkpoints;
+        while(std::getline(diagnostic,line)) {
+            const auto row=nlohmann::json::parse(line);check(row.contains("meminfo")&&row.contains("process_status"),"independent memory evidence");
+            checkpoints.insert(row.at("stage").get<std::string>());
+        }
+        for(const char* stage:{"PROCESS_BEGIN","PAYLOAD_CREATE_END"})check(checkpoints.count(stage),stage);
+        if(!initialize_only)for(const char* stage:{"RELEASE_ENQUEUE_BEGIN","HANDLE_JOB_RELEASE_BEGIN",
+            "FORMAL_RELEASE_BEGIN","PATH_SLACK_MATERIALIZED","HARD_PREDICTION_END","NODE_SUBMIT_RETURNED","EVENT_THREAD_JOIN_END"})
+                check(checkpoints.count(stage),stage);
         check(available_cpu_cores().size()==cores.size(),"caller affinity restored after experiment");
         std::filesystem::remove_all(scratch);
-        std::cout<<"FORMAL_PILOT_PASS four templates, 51-node HOST PROTOCOL ONLY, scaled clock, one release each, future periods unchanged; no FPGA/NPU hardware\n";
+        std::cout<<(initialize_only||first_submit?"FORMAL_PILOT_DIAGNOSTIC_STAGE_PASS":"FORMAL_PILOT_51_NODES_PASS")
+            <<" HOST PROTOCOL ONLY, scaled clock, frozen task identities; no FPGA/NPU hardware\n";
         return 0;
     }catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}
 }

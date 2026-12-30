@@ -1,4 +1,5 @@
 #include "applications/csa.h"
+#include "runtime/runtime_diagnostics.h"
 extern "C" {
 #include "csa_cpu_fft.h"
 #include "csa_cpu_gain.h"
@@ -40,11 +41,15 @@ ExecutionResult fail(const char* message) {
     return result;
 }
 
-bool read_frame(const BufferView& view, uint64_t local_index, void* data, std::size_t bytes) {
+bool read_frame(const BufferView& view, uint64_t local_index, void* data, std::size_t bytes, int64_t& reference_ns) {
     if (local_index > UINT64_MAX / bytes) return false;
     const auto relative = local_index * bytes;
-    return relative <= view.length && bytes <= view.length - relative &&
+    const auto start=std::chrono::steady_clock::now();
+    const bool result=relative <= view.length && bytes <= view.length - relative &&
            view.storage->read(view.offset + relative, data, bytes);
+    if(view.storage->read_only())reference_ns+=std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::steady_clock::now()-start).count();
+    return result;
 }
 
 bool write_frame(const BufferView& view, uint64_t local_index, const void* data, std::size_t bytes) {
@@ -66,6 +71,7 @@ ExecutionResult cpu_execute(const ExecutionRequest& request) {
         if (input.offset || output.offset || input.storage == output.storage ||
             input.storage->file_descriptor() < 0 || output.storage->file_descriptor() < 0)
             return fail("S4/S8 require distinct full-extent owned files");
+        if (!input.storage->backing_unchanged()) return fail("layout reference changed before execution");
         struct stat input_info{}, output_info{};
         if (fstat(input.storage->file_descriptor(), &input_info) ||
             fstat(output.storage->file_descriptor(), &output_info) ||
@@ -78,6 +84,7 @@ ExecutionResult cpu_execute(const ExecutionRequest& request) {
             return fail("S4/S8 frozen geometry mismatch");
         if (csa_layout_transform_fds(input.storage->file_descriptor(), output.storage->file_descriptor(),
                                      &geometry, function == 210)) return fail("S4/S8 file layout failed");
+        if (!input.storage->backing_unchanged()) return fail("layout reference changed during execution");
         ExecutionResult result;
         result.status = ExecutionStatus::SUCCEEDED;
         result.completed_frames = 1;
@@ -96,22 +103,24 @@ ExecutionResult cpu_execute(const ExecutionRequest& request) {
         return fail("CSA Batch extent does not match its frame count");
     std::vector<uint32_t> input(samples), prepared(samples), coefficient(samples), output(samples);
     ExecutionResult result;
+    int64_t reference_ns=0;
     const auto batch_failure = [&](const char* message) {
         auto failure = fail(message);
         failure.completed_frames = result.completed_frames;
+        failure.timing.reference_read_us=reference_ns/1000;
         return failure;
     };
     for (uint64_t local = 0; local < frames; ++local) {
         CpuWorker::checkpoint();
         if (request.deadline_monotonic_us && now_us() >= request.deadline_monotonic_us)
             return batch_failure("CSA deadline reached between frames; output incomplete");
-        if (!read_frame(payload->inputs[0], local, input.data(), bytes)) return batch_failure("CSA input read failed");
+        if (!read_frame(payload->inputs[0], local, input.data(), bytes,reference_ns)) return batch_failure("CSA input read failed");
         unsigned gain = function == 110 ? 24 : function == 140 ? 32 : 0;
         uint8_t gain_bytes[4]{};
-        if (multiply && !read_frame(payload->inputs[1], local, coefficient.data(), bytes))
+        if (multiply && !read_frame(payload->inputs[1], local, coefficient.data(), bytes,reference_ns))
             return batch_failure("CSA coefficient read failed");
         if (s10) {
-            if (!read_frame(payload->inputs[1], local, gain_bytes, 4)) return batch_failure("CSA gain read failed");
+            if (!read_frame(payload->inputs[1], local, gain_bytes, 4,reference_ns)) return batch_failure("CSA gain read failed");
             gain = static_cast<unsigned>(gain_bytes[0]) | (static_cast<unsigned>(gain_bytes[1]) << 8) |
                    (static_cast<unsigned>(gain_bytes[2]) << 16) | (static_cast<unsigned>(gain_bytes[3]) << 24);
             if (gain < 32 || gain > 8192) return batch_failure("CSA frozen gain outside range");
@@ -151,6 +160,7 @@ ExecutionResult cpu_execute(const ExecutionRequest& request) {
         ++result.completed_frames;
     }
     result.status = ExecutionStatus::SUCCEEDED;
+    result.timing.reference_read_us=reference_ns/1000;
     return result;
 }
 }
@@ -357,7 +367,9 @@ TaskTemplate build_sar_task(CsaMapping mapping, int resource, int core, int fpga
     return task;
 }
 
-std::shared_ptr<SarReferenceData> SarReferenceData::load(const std::string& manifest, const std::string& root) {
+std::shared_ptr<SarReferenceData> SarReferenceData::load(const std::string& manifest, const std::string& root,
+                                                      SarReferenceStorage storage) {
+    hc_runtime_diagnostic("SAR_REFERENCE_LOAD_BEGIN",storage==SarReferenceStorage::VERIFIED_FILE?"verified file-backed; no memfd copy":"sealed memfd copy");
     const auto start = now_us();
     std::ifstream stream(manifest);
     const auto document = nlohmann::json::parse(stream);
@@ -365,6 +377,7 @@ std::shared_ptr<SarReferenceData> SarReferenceData::load(const std::string& mani
         document.at("graph_sha256") != "7bbedb1795c2f74f01707f96f058bd6cd852a473f35a557e6e716b1f56a93aa3")
         throw std::runtime_error("SAR references do not match frozen 31/36 graph");
     auto result = std::make_shared<SarReferenceData>();
+    result->storage_ = storage;
     const auto directory = std::filesystem::canonical(root);
     struct Descriptor {
         int value;
@@ -393,6 +406,18 @@ std::shared_ptr<SarReferenceData> SarReferenceData::load(const std::string& mani
         if (input.value < 0 || fstat(input.value,&info) || !S_ISREG(info.st_mode) ||
             static_cast<uint64_t>(info.st_size) != asset.second || sha256_fd(input.value,hash) || expected != hash)
             throw std::runtime_error("SAR reference SHA/size verification failed: " + asset.first);
+        if (storage == SarReferenceStorage::VERIFIED_FILE) {
+            auto buffer = BufferStorage::from_read_only_file(input.value);
+            struct stat after{};
+            if (!buffer || fstat(input.value,&after) || after.st_size!=info.st_size ||
+                after.st_mtim.tv_sec!=info.st_mtim.tv_sec || after.st_mtim.tv_nsec!=info.st_mtim.tv_nsec ||
+                after.st_ctim.tv_sec!=info.st_ctim.tv_sec || after.st_ctim.tv_nsec!=info.st_ctim.tv_nsec)
+                throw std::runtime_error("cannot retain unchanged verified read-only reference");
+            buffer->validity = BufferValidity::VALID;
+            result->inputs_[asset.first] = std::move(buffer);
+            result->loaded_bytes += asset.second;
+            continue;
+        }
         Descriptor memory{static_cast<int>(syscall(SYS_memfd_create,"sar-reference",MFD_CLOEXEC|MFD_ALLOW_SEALING))};
         if (memory.value < 0 || ftruncate(memory.value,static_cast<off_t>(asset.second)))
             throw std::runtime_error("cannot allocate in-memory reference");
@@ -411,13 +436,19 @@ std::shared_ptr<SarReferenceData> SarReferenceData::load(const std::string& mani
         buffer->validity = BufferValidity::VALID;
         result->inputs_[asset.first] = std::move(buffer);
         result->loaded_bytes += asset.second;
+        result->resident_copy_bytes += asset.second;
     }
     result->preload_us = now_us()-start;
+    hc_runtime_diagnostic("SAR_REFERENCE_LOAD_END",storage==SarReferenceStorage::VERIFIED_FILE?"364392160 logical bytes; 0 memfd copy bytes; file IO remains in actual API":"sealed memfd resident copy retained");
     return result;
 }
 
 std::shared_ptr<BufferStorage> SarReferenceData::job_view(const std::string& asset) const {
-    auto result = BufferStorage::from_sealed_file(inputs_.at(asset)->file_descriptor());
+    const auto& source = inputs_.at(asset);
+    if (!source->backing_unchanged()) throw std::runtime_error("verified reference was modified");
+    auto result = storage_ == SarReferenceStorage::VERIFIED_FILE
+        ? BufferStorage::from_read_only_file(source->file_descriptor())
+        : BufferStorage::from_sealed_file(source->file_descriptor());
     if (!result) throw std::runtime_error("cannot retain immutable Job reference");
     result->validity = BufferValidity::VALID;
     return result;
@@ -459,7 +490,7 @@ std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>> bind_sar
                 if (!fixed) payload->lifetime_dependencies.push_back(view);
                 if (!job_references.count(asset)) job_references[asset] = references->job_view(asset);
                 view.storage = job_references.at(asset);
-                sources += asset + "@" + std::to_string(view.offset) + "+" + std::to_string(view.length) + ":immutable_reference;";
+                sources += asset + "@" + std::to_string(view.offset) + "+" + std::to_string(view.length) + ":read_only_verified_reference;";
             } else sources += view.buffer_id + "@" + std::to_string(view.offset) + "+" + std::to_string(view.length) +
                 (fixed ? ":frozen_input;" : ":actual_predecessor_output;");
         }
@@ -469,6 +500,10 @@ std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>> bind_sar
         payload->trace_tags["reference_manifest_sha256"] = references ? references->manifest_sha256 : "none";
         payload->trace_tags["binding_timing_scope"] = "whole_job_once_before_release_not_per_node";
         payload->trace_tags["output_source"] = "actual_backend_only";
+        payload->trace_tags["reference_io_scope"] = references&&references->resident_copy_bytes?
+            "sealed_memfd_read_in_API; copy_before_epoch":
+            "SHA_before_epoch; actual_reference_pread_in_backend_API; page_cache_reclaimable";
+        payload->trace_tags["reference_read_measurement"] = "frame_read_API_wall_time_includes_metadata; layout_mixed_read_compute_write_unavailable=-1; subset_of_API_not_additive";
         entry.second = std::move(payload);
     }
     const auto binding_us = now_us()-binding_start;

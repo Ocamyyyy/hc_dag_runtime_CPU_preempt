@@ -120,7 +120,8 @@ def main():
         target = local_path(output, manifest_name)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(manifest_path, target)
-        for name in ("chapter453_deployment_commands.md", "chapter453_board_review_20230302.md"):
+        for name in ("chapter453_deployment_commands.md", "chapter453_board_review_20230302.md",
+                     "r10_memory_and_startup_review.md", "r10_board_commands.md"):
             documentation = output / "docs" / name
             documentation.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(root / "docs" / name, documentation)
@@ -147,6 +148,8 @@ def main():
                       calibration_policy="SERIAL_REAL_BACKENDS_WORKERS_W3_PROTECTION_RETAINED",
                       source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(root), text=True).strip(),
                       source_tree_dirty=bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=str(root), text=True)),
+                      sar_reference_storage="SHA_VERIFIED_READ_ONLY_FILE", sar_reference_memfd_copy_bytes=0,
+                      independent_memory_diagnostics=True, diagnostic_stages=["initialize", "first-submit", "full"],
                       board_run_performed=False, hardware_safety_certified=False, initial_bypass_loaded=False)
         (output / "PACKAGE_STATUS.json").write_text(json.dumps(status, indent=2) + "\n")
         features = dict(schema="runtime-capabilities-v1", source_commit=status["source_commit"],
@@ -154,6 +157,8 @@ def main():
                         serial_real_backend_worker_execution=True, resume_supported=True,
                         w3_global_lock_retained=True, w3_parallelism_certified=False,
                         isolated_fft_npu_compute_probe=True, probe_requires_explicit_risk_acknowledgement=True,
+                        fft_route_prepared_before_npu_run=True, fft_probe_numerical_validation=False,
+                        independent_memory_diagnostics=True, reference_timing_review_required=True,
                         pure_fft_ip_busy_interval_available=False,
                         real_hardware_calibration_performed=False, empirical_parameters_frozen=False,
                         existing_runtime_feedback_preserved=True, baseline_scheduler_replaced=False,

@@ -147,6 +147,8 @@ public:
     std::map<std::string,SoftStreamStatistics> soft_statistics() const;
 
 private:
+    bool first_submission_diagnosed_{false};
+    bool first_prediction_diagnosed_{false};
     void event_loop();
     void handle_job_release(const RuntimeEvent&);
     void handle_node_complete(const RuntimeEvent&);

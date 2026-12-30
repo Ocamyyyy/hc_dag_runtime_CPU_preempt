@@ -1,11 +1,13 @@
 # 4.5.3：四RM单Job与独立FFT/NPU验证
 
-最新增量包：`formal_joint_try9-rp1-m2-binding-r9.tar.gz`，覆盖已安装的r7+r8。
-修复联合入口遗漏RP1 M2注册的问题；不改变冻结映射、调度安全检查或硬件执行时序。
+最新增量包：`formal_joint_try9-memory-diag-r10.tar.gz`，覆盖已安装的r7+r8+r9。
+包含只读文件参考Buffer、独立内存/首次释放诊断、分阶段入口和改进的独立并行探针。
+内存审计、失败定位边界及本轮阶段命令见`r10_memory_and_startup_review.md`和
+`r10_board_commands.md`。r9的RP1 M2注册继续保留；不改变冻结映射和调度安全检查。
 安装时仍使用`--strip-components=1`覆盖`/home/fmsh/experiment`，不覆盖`runs/`和lease。
 保留r8的FFT数值检查禁用策略；实际DMA完成及NPU数值检查仍保留。
 
-本次包名：`formal_joint_try9-four-rm-probe-r7.tar.gz`，同目录提供`.sha256`。
+原完整基础包：`formal_joint_try9-four-rm-probe-r7.tar.gz`，同目录提供`.sha256`。
 共享目录固定为`/mnt/hgfs/ubuntu_share/experiment4.5.3/`，板端固定为
 `/home/fmsh/experiment`。包包含程序、SDK、模型、SAR/EO数据及完整冻结合同；
 不含BIN，用户提前准备`/lib/firmware/`六份TRY9 BIN和`flags=1`。
@@ -45,10 +47,10 @@ cmake -S . -B build/aarch64/release \
   -DHC_BUILD_EO_DEVICE=ON -DHC_BUILD_HOST_TESTS=OFF
 cmake --build build/aarch64/release -j1
 python3 tools/prepare_formal_joint_package.py \
-  --build build/aarch64/release --output build/formal_joint_board_package \
+  --build build/aarch64/release --output build/formal_joint_board_package_r10 \
   --hardware-manifest config/hardware/formal_joint_try9.json --firmware-mode external
-tar -czf build/formal_joint_try9-four-rm-probe-r7.tar.gz -C build formal_joint_board_package
-(cd build && sha256sum formal_joint_try9-four-rm-probe-r7.tar.gz > formal_joint_try9-four-rm-probe-r7.tar.gz.sha256)
+tar -czf build/formal_joint_try9-memory-diag-r10-full.tar.gz -C build formal_joint_board_package_r10
+(cd build && sha256sum formal_joint_try9-memory-diag-r10-full.tar.gz > formal_joint_try9-memory-diag-r10-full.tar.gz.sha256)
 ```
 
 组包输出目录必须不存在。源码、冻结证据及运行资产只从本仓库读取，不跨仓库链接。

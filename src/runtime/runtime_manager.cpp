@@ -1,6 +1,7 @@
 #include "runtime/runtime_manager.h"
 #include "scheduling/scheduler.h"
 #include "runtime/dispatcher.h"
+#include "runtime/runtime_diagnostics.h"
 #include <algorithm>
 #include <chrono>
 #include <iostream>
@@ -45,6 +46,9 @@ std::optional<RuntimeJobOutcome> RuntimeManager::get_job_outcome(const std::stri
 }
 
 void RuntimeManager::post_event(RuntimeEvent event) {
+    const bool diagnostic_release=event.type==EventType::JOB_RELEASE;
+    std::string diagnostic_identity;
+    if(event.type==EventType::JOB_RELEASE)hc_runtime_diagnostic("RELEASE_ENQUEUE_BEGIN",event.job_id.c_str());
     if (event.type == EventType::JOB_RELEASE && event.timestamp_us == 0) event.timestamp_us = time_us();
     if (event.type == EventType::JOB_RELEASE && event.task_tmpl && !event.task_template) {
         event.task_template = std::make_shared<TaskTemplate>(*event.task_tmpl);
@@ -60,9 +64,11 @@ void RuntimeManager::post_event(RuntimeEvent event) {
         }
         if (event.type == EventType::JOB_RELEASE &&
             (event.job_id.empty() || !seen_release_ids_.insert(event.job_id).second)) return;
+        if(diagnostic_release)diagnostic_identity=event.job_id;
         eq_.push(std::move(event));
     }
     eq_cv_.notify_one();
+    if(diagnostic_release)hc_runtime_diagnostic("RELEASE_ENQUEUE_END",diagnostic_identity.c_str());
 }
 
 void RuntimeManager::start() {
@@ -71,7 +77,8 @@ void RuntimeManager::start() {
     startup_ready_ = false;
     start_time_us_ = time_us();
     thread_ = std::thread([this] { event_loop(); });
-    startup_cv_.wait(startup, [this] { return startup_ready_; });
+    while(!startup_cv_.wait_for(startup,std::chrono::seconds(10),[this] { return startup_ready_; }))
+        hc_runtime_diagnostic("RUNTIME_START_HANDSHAKE_WAIT_OVER_10S","still waiting; thread cannot safely be detached");
     if (control_binding_.error) {
         running_ = false;
         startup.unlock();
@@ -87,11 +94,15 @@ CpuBinding RuntimeManager::control_binding() const {
 
 void RuntimeManager::stop() {
     if (!running_.exchange(false)) return;
+    hc_runtime_diagnostic("RUNTIME_STOP_BEGIN","drain backends before joining event thread");
     if (dispatcher_) dispatcher_->shutdown();
+    hc_runtime_diagnostic("BACKENDS_SHUTDOWN_END","");
     RuntimeEvent event;
     event.type = EventType::SHUTDOWN;
     post_event(std::move(event));
+    hc_runtime_diagnostic("EVENT_THREAD_JOIN_BEGIN","");
     if (thread_.joinable()) thread_.join();
+    hc_runtime_diagnostic("EVENT_THREAD_JOIN_END","");
     if (in_flight_executions_.empty() && formal_configurations_.empty()) {
         formal_batches_.clear();
         formal_devices_.clear();
@@ -113,7 +124,9 @@ void RuntimeManager::stop() {
         {"retired_outcomes",std::to_string(usage_.retired_outcomes)},
         {"runtime_history_evictions",std::to_string(trace_history_evictions())}};
     record_trace(std::move(final));
+    hc_runtime_diagnostic("TRACE_CLOSE_BEGIN","");
     if (trace_archive_) trace_archive_->close();
+    hc_runtime_diagnostic("TRACE_CLOSE_END","");
 }
 
 RuntimeUsage RuntimeManager::usage_after_stop() const {
@@ -244,9 +257,14 @@ void RuntimeManager::enqueue_node(NodeInstance* node) {
 }
 
 void RuntimeManager::submit_node(NodeInstance* node) {
+    const bool diagnose=!first_submission_diagnosed_;
+    first_submission_diagnosed_=true;
+    if(diagnose)hc_runtime_diagnostic("NODE_SUBMIT_BEGIN",node->node_id.c_str());
     const auto submission_start = time_us();
     const auto submission = dispatcher_->submit_execution(node);
     const auto submission_us = time_us()-submission_start;
+    if(diagnose)hc_runtime_diagnostic("NODE_SUBMIT_RETURNED",
+        (node->node_id+" status="+std::to_string(static_cast<int>(submission.status))).c_str());
     if (submission.status == SubmitStatus::RESOURCE_BUSY) return;
     if (submission.status != SubmitStatus::ACCEPTED) {
         fail_job_submission(node, submission.status);
@@ -355,11 +373,13 @@ void RuntimeManager::trim_job_outcomes() {
 }
 
 void RuntimeManager::handle_job_release(const RuntimeEvent& event) {
+    hc_runtime_diagnostic("HANDLE_JOB_RELEASE_BEGIN",event.job_id.c_str());
     if ((!event.task_tmpl && !event.task_template) || (!scheduler_ && !formal_) || !dispatcher_) return;
     std::vector<NodeInstance*> ready;
     bool admitted = true;
     {
         std::lock_guard<std::mutex> lock(jobs_mutex_);
+        hc_runtime_diagnostic("JOB_LOCK_ACQUIRED",event.job_id.c_str());
         if (active_jobs_.count(event.job_id) || job_outcomes_.count(event.job_id)) return;
         std::shared_ptr<const TaskTemplate> prototype = event.task_template
             ? event.task_template : std::make_shared<TaskTemplate>(*event.task_tmpl);
@@ -406,6 +426,7 @@ void RuntimeManager::handle_job_release(const RuntimeEvent& event) {
         auto job = std::make_unique<JobInstance>(event.job_id, prototype.get(),
                                                 std::max<int64_t>(0,event.timestamp_us-start_time_us_),
                                                 prototype->deadline_us);
+        hc_runtime_diagnostic("JOB_CONTEXT_CREATED",event.job_id.c_str());
         ready = get_initial_ready_nodes(*job);
         for (auto& entry : job->node_instances) {
             auto payload = event.node_payloads.find(entry.first);
@@ -436,6 +457,7 @@ void RuntimeManager::handle_job_release(const RuntimeEvent& event) {
             record_trace(std::move(queue));
         }
         ++jobs_released_;
+        hc_runtime_diagnostic("JOB_RELEASE_COMMITTED",event.job_id.c_str());
         record_trace({"JOB_RELEASE", prototype->task_id, event.job_id, {}, 0, -1, event.timestamp_us});
         if (!admitted) record_trace({"CONTEXT_WAIT", prototype->task_id, event.job_id, {}, 0, -1, time_us()});
         if (!event.release_error.empty()) {
@@ -760,7 +782,8 @@ void ReleaseTimer::start() {
     std::unique_lock<std::mutex> lock(wait_mutex_);
     startup_ready_ = false;
     thread_ = std::thread([this] { run(); });
-    wait_condition_.wait(lock,[this] { return startup_ready_; });
+    while(!wait_condition_.wait_for(lock,std::chrono::seconds(10),[this] { return startup_ready_; }))
+        hc_runtime_diagnostic("RELEASE_START_HANDSHAKE_WAIT_OVER_10S",tmpl_->task_id.c_str());
     if (release_binding_.error) {
         running_ = false;
         lock.unlock();
@@ -798,6 +821,7 @@ void ReleaseTimer::run() {
             if (wait_condition_.wait_until(lock, release, [this] { return !running_; })) break;
         }
         RuntimeEvent event;
+        hc_runtime_diagnostic("RELEASE_PAYLOAD_BEGIN",tmpl_->task_id.c_str());
         if (payload_factory_) {
             try { event = payload_factory_(static_cast<uint64_t>(index + 1)); }
             catch (const std::exception& error) {
@@ -809,6 +833,7 @@ void ReleaseTimer::run() {
             }
         }
         event.type = EventType::JOB_RELEASE;
+        hc_runtime_diagnostic("RELEASE_PAYLOAD_END",tmpl_->task_id.c_str());
         event.job_id.clear();
         event.task_template = owned_template_;
         event.task_tmpl = nullptr;

@@ -10,6 +10,12 @@ import hashlib
 def main():
     executable, source, inspector = sys.argv[1:]
     with tempfile.TemporaryDirectory(prefix="hc-pilot-cli-") as scratch:
+        memory_log = Path(scratch) / "memory.jsonl"
+        subprocess.run([sys.executable, str(Path(source) / "tools/memory_diagnostics.py"),
+                        "--output", str(memory_log)], check=True, capture_output=True)
+        memory_summary = subprocess.run([sys.executable, str(Path(source) / "tools/memory_diagnostics.py"),
+                                        "--summarize", str(memory_log)], check=True, capture_output=True, text=True)
+        assert json.loads(memory_summary.stdout)["malformed_records"] == 0
         output = Path(scratch) / "must-not-exist"
         base = [executable, "--root", source, "--single-job", "--output", str(output)]
         inspected = subprocess.run(base + ["--inspect-only"], capture_output=True, text=True, check=True)
@@ -24,6 +30,13 @@ def main():
         assert report["deployment"]["mapping_id"] == "2a7ede9ec8ea6e45"
         assert report["single_job_only_contract"] and not report["serial_deadline_certified"]
         assert report["calibration_budget_match"]
+        assert report["sar_reference_storage"] == "file" and report["diagnostic_stage"] == "full"
+        assert report["w3_current_boot_admission"]["read_only_check"]
+        for stage in ("initialize", "first-submit"):
+            inspected_stage = subprocess.run(base + ["--inspect-only", "--diagnostic-stage", stage],
+                                             capture_output=True, text=True, check=True)
+            assert json.loads(inspected_stage.stdout)["diagnostic_stage"] == stage
+        assert subprocess.run(base + ["--inspect-only", "--diagnostic-stage", "invalid"], capture_output=True).returncode != 0
         sar = report["tasks"][1]["bindings"]
         mapping = json.loads((Path(source) / "references/chapter4/calibrated_r4_four_rm_single_job_20261230/candidate_identity.json").read_text())["complete_mapping"]
         for index, node in enumerate(sar):
@@ -107,6 +120,17 @@ def main():
         inspected = json.loads(inspected.stdout)
         assert all(asset["sha256_matches"] for asset in inspected["firmware_assets"])
         assert not inspected["firmware_copy_required"] and not inspected["flags_written"]
+        boot_id = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+        lease_directory = deployed / "data/eo/w3-state" / boot_id
+        lease_directory.mkdir(parents=True)
+        lease = lease_directory / "lease.json"
+        lease.write_text('{"fixture": "HOST_TEST_NOT_HARDWARE"}\n')
+        retained = subprocess.run(command, capture_output=True, text=True)
+        assert retained.returncode == 2
+        retained_report = json.loads(retained.stdout)
+        assert retained_report["w3_current_boot_admission"]["lease_present"]
+        assert any("current-boot lease" in error for error in retained_report["preflight_errors"])
+        assert lease.read_text() == '{"fixture": "HOST_TEST_NOT_HARDWARE"}\n'
         assert stamps == {path.name: path.stat().st_mtime_ns for path in external.iterdir()}
         (external / fixture["firmware"][0]["basename"]).write_bytes(b"corrupt")
         corrupted = subprocess.run(command, capture_output=True, text=True)

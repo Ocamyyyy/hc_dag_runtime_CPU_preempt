@@ -8,6 +8,7 @@ extern "C" {
 #include <sched.h>
 #include <stdexcept>
 #include <unistd.h>
+#include <fcntl.h>
 
 namespace {
 void check(bool success, const char* message) {
@@ -24,7 +25,7 @@ std::shared_ptr<BufferStorage> memory(std::size_t size) {
     result->validity = BufferValidity::VALID;
     return result;
 }
-void frame_test(int function,int stage,int samples,int amplitude,int expected,int actual_core) {
+void frame_test(int function,int stage,int samples,int amplitude,int expected,int actual_core,bool file_input=false) {
     auto table = std::make_shared<ExecutionRegistry>();
     check(register_csa_cpu_functions(*table,actual_core,actual_core),"register frozen CPU functions");
     check(table->freeze(),"freeze");
@@ -39,6 +40,14 @@ void frame_test(int function,int stage,int samples,int amplitude,int expected,in
     auto output = memory(bytes);
     input->bytes[0]=static_cast<uint8_t>(amplitude);
     input->bytes[1]=static_cast<uint8_t>(amplitude>>8);
+    if(file_input) {
+        char name[]="/tmp/hc-csa-reference-XXXXXX";
+        const int writer=mkstemp(name);
+        check(writer>=0&&write(writer,input->bytes.data(),bytes)==static_cast<ssize_t>(bytes),"file-backed reference contents");
+        close(writer);const int reader=open(name,O_RDONLY|O_CLOEXEC);unlink(name);
+        input=BufferStorage::from_read_only_file(reader);close(reader);
+        check(bool(input),"read-only file-backed reference");input->validity=BufferValidity::VALID;
+    }
     data->inputs.push_back({"input","le-iq16-natural",input,0,bytes,BufferAccess::READ});
     data->outputs.push_back({"output","le-iq16-natural",output,0,bytes,BufferAccess::WRITE});
     if (function==110 || function==130 || function==150) {
@@ -64,6 +73,7 @@ void frame_test(int function,int stage,int samples,int amplitude,int expected,in
     auto result=done.get_future().get();
     check(result.status==ExecutionStatus::SUCCEEDED,"operator success");
     check(result.completed_frames==1,"whole frame completed");
+    check(result.timing.reference_read_us>=0,"reference read API accounted separately without subtracting it from CPU time");
     const int actual=output->bytes[0]+(static_cast<int>(output->bytes[1])<<8);
     check(actual==expected,"real CPU numerical result");
     cpu.shutdown();
@@ -93,6 +103,7 @@ int main() {
     try {
         const auto cpu=core();
         frame_test(100,2,2048,8192,4,cpu);
+        frame_test(100,2,2048,8192,4,cpu,true);
         frame_test(2048,2,2048,8192,4,cpu);
         frame_test(120,5,4096,16384,4,cpu);
         frame_test(140,7,4096,512,8,cpu);

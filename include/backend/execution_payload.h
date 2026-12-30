@@ -4,6 +4,7 @@
 #include <map>
 #include <mutex>
 #include <vector>
+#include <sys/stat.h>
 
 enum class BufferValidity { EMPTY, VALID, INVALID, QUARANTINED };
 enum class BufferAccess { READ, WRITE };
@@ -13,6 +14,8 @@ struct BufferStorage {
     ~BufferStorage();
     static std::shared_ptr<BufferStorage> from_file(int descriptor);
     static std::shared_ptr<BufferStorage> from_sealed_file(int descriptor);
+    static std::shared_ptr<BufferStorage> from_read_only_file(int descriptor);
+    bool backing_unchanged() const;
     bool read_only() const { return read_only_; }
     uint64_t capacity() const;
     int file_descriptor() const { return descriptor_; }
@@ -27,6 +30,8 @@ private:
     int descriptor_{-1};
     uint64_t file_size_{0};
     bool read_only_{false};
+    bool verify_backing_{false};
+    struct stat backing_identity_{};
 };
 
 struct BufferView {

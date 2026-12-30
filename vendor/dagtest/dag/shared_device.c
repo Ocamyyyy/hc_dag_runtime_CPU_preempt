@@ -178,10 +178,12 @@ int dag_shared_probe_fft(DagFftNpuProbe *probe){
 int dag_shared_probe_arm(DagFftNpuProbe *probe){
  pthread_mutex_lock(&probe_mutex);
  int result=-1;
- if(probe_valid(probe)&&!armed_probe&&!active_probe&&!dag_shared_ready()){
+ if(probe_valid(probe)&&!armed_probe&&!active_probe&&!dag_shared_ready()&&
+    !dag_shared_fft_route(probe->mode,probe->samples)){
   probe->triggered=probe->completed=probe->missed_window=0;
   probe->layers_before=probe->layers_after=probe->expected_layers=0;
   probe->npu_run_ns=probe->layer_before_ns=probe->mm2s_begin_ns=probe->dma_complete_ns=probe->layer_after_ns=0;
+  fprintf(operation_log,"{\"event\":\"FFT_PROBE_ROUTE_READY_BEFORE_NPU_RUN\",\"ns\":%" PRIu64 ",\"samples\":%u,\"mode\":%u}\n",w3_ns(),probe->samples,probe->mode);
   armed_probe=probe;result=0;
  }
  pthread_mutex_unlock(&probe_mutex);return result;
@@ -216,8 +218,7 @@ int dag_shared_probe_after_run(void *opaque){
  probe->triggered=1;
  const int previous_clean=context->b.hw.clean;
  active_probe=probe;
- result=dag_shared_fft_route(probe->mode,probe->samples)||
-     dag_shared_fft_frame(probe->input,probe->output,probe->bytes);
+ result=dag_shared_fft_frame(probe->input,probe->output,probe->bytes);
  active_probe=NULL;
  context->b.hw.clean=previous_clean;
  probe->completed=!result;

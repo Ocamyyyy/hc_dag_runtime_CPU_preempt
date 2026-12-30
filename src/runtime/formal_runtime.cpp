@@ -1,5 +1,6 @@
 #include "runtime/runtime_manager.h"
 #include "runtime/dispatcher.h"
+#include "runtime/runtime_diagnostics.h"
 #include <algorithm>
 #include <stdexcept>
 
@@ -71,6 +72,7 @@ std::optional<chapter4::Ref> RuntimeManager::formal_ref(const NodeInstance& node
 }
 
 bool RuntimeManager::formal_release(JobInstance& job) {
+    hc_runtime_diagnostic("FORMAL_RELEASE_BEGIN",job.job_id.c_str());
     try {
         const chapter4::Task* task = nullptr;
         for (const auto& entry : formal_->contract().tasks)
@@ -106,12 +108,14 @@ bool RuntimeManager::formal_release(JobInstance& job) {
             formal_jobs_[{task->id,sequence}] = snapshot;
             usage_.peak_hard_predictions = std::max(usage_.peak_hard_predictions,formal_jobs_.size());
             formal_->materialize(task->id,release);
+            hc_runtime_diagnostic("PATH_SLACK_MATERIALIZED",job.job_id.c_str());
         }
         for (auto& entry : job.node_instances) {
             entry.second.trace.task_priority = task->hard ? task->id : 1000000+task->id;
             const auto ref = formal_ref(entry.second);
             formal_owners_[*ref] = {job.job_id,entry.first};
         }
+        hc_runtime_diagnostic("FORMAL_RELEASE_END",job.job_id.c_str());
         return true;
     } catch (const std::exception& error) {
         formal_->suspend_soft(error.what());
@@ -154,12 +158,16 @@ void RuntimeManager::formal_plan() {
     }
     for (const auto& entry : formal_batches_) if (!formal_devices_.count(entry.first))
         fixed.push_back({entry.first,std::max(now+1,entry.second.end),0,{}});
+    const bool diagnose=!first_prediction_diagnosed_;
+    first_prediction_diagnosed_=true;
+    if(diagnose)hc_runtime_diagnostic("HARD_PREDICTION_BEGIN","");
     try{formal_jobs_ = chapter4::predict_hard(formal_->contract(),formal_jobs_,now,fixed);formal_->clear_prediction_failure();}
     catch(const std::exception& error){
         formal_->suspend_soft("Hard prediction infeasible; remaining upper demand not certified");
         record_trace({"PREDICTION_INFEASIBLE",{},{},{},0,-1,start_time_us_+now_us(),0,0,-1,0,error.what()});
     }
     formal_->update(formal_jobs_,now);
+    if(diagnose)hc_runtime_diagnostic("HARD_PREDICTION_END","");
     if (formal_->actual_feedback()) {
         std::vector<chapter4::FixedOccupancy> soft;
         for (const auto& flight : fixed) if (!flight.hard_node) soft.push_back(flight);

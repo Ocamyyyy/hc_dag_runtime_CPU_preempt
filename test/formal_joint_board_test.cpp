@@ -31,6 +31,8 @@ struct Options {
     std::string firmware_root{"/lib/firmware"};
     std::string firmware_mode{"external"};
     std::string timing_mode{"ACTUAL_FEEDBACK"};
+    std::string diagnostic_stage{"full"};
+    std::string reference_storage{"file"};
     bool configuration_reuse{true};
     bool reuse_requested{false};
     unsigned soft_queue_capacity{3};
@@ -61,6 +63,8 @@ Options parse(int argc,char** argv) {
             else if(option=="--firmware-root")result.firmware_root=value;
             else if(option=="--firmware-mode")result.firmware_mode=value;
             else if(option=="--timing-mode")result.timing_mode=value;
+            else if(option=="--diagnostic-stage")result.diagnostic_stage=value;
+            else if(option=="--sar-reference-storage")result.reference_storage=value;
             else if(option=="--soft-queue-capacity") {
                 size_t consumed=0;const auto capacity=std::stoul(value,&consumed);
                 if(consumed!=value.size() || !capacity || capacity>3)throw std::invalid_argument("Soft capacity must be 1..3 within frozen capacity");
@@ -74,6 +78,10 @@ Options parse(int argc,char** argv) {
         }
     }
     if(result.run&&result.inspect)throw std::invalid_argument("--run and --inspect-only are exclusive");
+    if(result.diagnostic_stage!="initialize"&&result.diagnostic_stage!="first-submit"&&result.diagnostic_stage!="full")
+        throw std::invalid_argument("diagnostic-stage must be initialize, first-submit or full");
+    if(result.reference_storage!="file"&&result.reference_storage!="sealed-memory")
+        throw std::invalid_argument("sar-reference-storage must be file or sealed-memory");
     if(result.experimental_npu_dpr!=result.acknowledge_unverified_dpr)
         throw std::invalid_argument("experimental NPU/DPR requires both --experimental-npu-dpr and --acknowledge-unverified-dpr");
     if(result.single_requested&&result.periodic)throw std::invalid_argument("--single-job and --periodic are exclusive");
@@ -196,6 +204,8 @@ int main(int argc,char** argv) {
         const auto capabilities=registry->capabilities();
         Json report{{"schema","formal-joint-board-inspection-v1"},{"inspection_completed",true},{"hardware_executed",false},
             {"ready_for_run",false},{"single_job",options.single},{"sar_mode",options.sar_mode},{"timing_mode",options.timing_mode},
+            {"diagnostic_stage",options.diagnostic_stage},{"sar_reference_storage",options.reference_storage},
+            {"reference_storage_timing_review_required",options.reference_storage=="file"},
             {"configuration_reuse",options.configuration_reuse},{"soft_queue_capacity",options.soft_queue_capacity},
             {"timeout_ms",options.timeout_ms},{"release_horizon_ms",options.window_ms},{"output_directory",options.output},
             {"frozen_periods_changed",false},{"future_reservation_rules_changed",false},{"initial_bypass_confirmed",false},
@@ -271,6 +281,17 @@ int main(int argc,char** argv) {
         }
         report["fpga_manager"]=manager;
         std::vector<std::string> errors;
+        std::ifstream boot_stream("/proc/sys/kernel/random/boot_id");std::string boot_id;std::getline(boot_stream,boot_id);
+        if(boot_id.size()!=36||boot_id.find_first_not_of("0123456789abcdef-")!=std::string::npos)
+            errors.push_back("current boot identity unavailable; cannot check W3 admission lease");
+        else {
+            const auto state=local(options.root,std::filesystem::path("data/eo/w3-state")/boot_id);
+            const bool lease=std::filesystem::exists(state/"lease.json");
+            const bool recovery=std::filesystem::exists(state/"recovery-required.json");
+            report["w3_current_boot_admission"]={{"boot_id",boot_id},{"state_directory",state.string()},
+                {"lease_present",lease},{"recovery_required",recovery},{"read_only_check",true}};
+            if(lease||recovery)errors.push_back("W3 current-boot lease/recovery record retained; full cold recovery required, no retry/deletion");
+        }
         if(config.contains("calibration_parameters")){
             try{chapter4::validate_reserved_demands(deployment.contract,local(options.root,config_path.parent_path()/config.at("calibration_parameters").get<std::string>()).string(),
                 {{0,"hard_eo"},{1,"hard_sar"},{2,"soft_eo"},{3,"soft_eo"}});report["calibration_budget_match"]=true;}
@@ -364,7 +385,8 @@ int main(int argc,char** argv) {
                 Json initial_configurations=Json::array();
                 if(options.sar_mode=="ReferenceReplay")*references=SarReferenceData::load(
                     local(options.root,config_path.parent_path()/config.at("sar_reference_manifest").get<std::string>()).string(),
-                    local(options.root,"data").string());
+                    local(options.root,"data").string(),options.reference_storage=="file"?
+                        SarReferenceStorage::VERIFIED_FILE:SarReferenceStorage::SEALED_MEMORY);
                 for(int partition:{0,1}){
                     const auto promise=std::make_shared<std::promise<ReconfigurationResult>>();auto completed=promise->get_future();
                     const ReconfigurationRequest request{UINT64_MAX-static_cast<uint64_t>(partition),10+partition,partition,9000+partition,partition?209:109,0};
@@ -416,6 +438,8 @@ int main(int argc,char** argv) {
                 entry.at("resource_id"),entry.at("rp_id"),inventory.at("hardware_profile"),entry.at("rm"),entry.at("sha256"),entry.at("configuration_id")});
             resources.initialization_evidence="EXPLICIT_EXPERIMENTAL_AUTHORIZATION; VERIFIED_ASSET_SHA; ACTUAL_INITIAL_BYPASS_CHECK_BEFORE_EPOCH; NOT_A_HARDWARE_SAFETY_CERTIFICATE";
             ExperimentOptions experiment;experiment.single_job=options.single;experiment.timeout_ms=options.timeout_ms;experiment.window_end=options.window_ms;
+            experiment.initialize_only=options.diagnostic_stage=="initialize";
+            experiment.first_submission_only=options.diagnostic_stage=="first-submit";
             experiment.timing_mode=options.timing_mode=="ACTUAL_FEEDBACK"?RuntimeTimingMode::ACTUAL_FEEDBACK:RuntimeTimingMode::CONSERVATIVE_COMPATIBLE;
             experiment.configuration_reuse=options.configuration_reuse;experiment.soft_queue_capacity=options.soft_queue_capacity;
             experiment.output_directory=output.string();experiment.cancelled=[](){return stopped!=0;};

@@ -20,7 +20,7 @@ def export_trace(source, destination, rec_resource=99):
                   "actual_start_us", "actual_end_us", "estimated_execution_us", "actual_execution_us",
                   "actual_occupancy_us", "processor_service_us", "actual_cpu_core", "planned_configuration_us",
                   "worker_queue_wait_us", "shared_resource_wait_us", "device_api_us", "data_transfer_us",
-                  "hardware_active_us", "shared_resource_domain", "configuration_prepare_us",
+                  "hardware_active_us", "reference_read_us", "shared_resource_domain", "configuration_prepare_us",
                   "configuration_load_call_us", "configuration_restore_us",
                   "actual_configuration_us", "start_error_us", "end_error_us", "potential_execution_saving_us",
                   "potential_configuration_saving_us", "certified_saving_us", "status", "error_code"],

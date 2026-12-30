@@ -1,5 +1,7 @@
 #include "runtime/experiment.h"
 #include "runtime/dispatcher.h"
+#include "runtime/runtime_diagnostics.h"
+#include <algorithm>
 #include "icraft-xir/utils/json.hpp"
 #include <chrono>
 #include <filesystem>
@@ -8,6 +10,7 @@
 #include <limits>
 #include <stdexcept>
 #include <pthread.h>
+#include <cstdio>
 
 namespace {
 using Json=nlohmann::json;
@@ -17,6 +20,7 @@ struct AffinityRestore {
     AffinityRestore() {if(pthread_getaffinity_np(pthread_self(),sizeof(original),&original))throw std::runtime_error("cannot save caller affinity");}
     ~AffinityRestore() {const auto error=pthread_setaffinity_np(pthread_self(),sizeof(original),&original);if(error)std::cerr<<"caller affinity restore failed: "<<error<<'\n';}
 };
+struct DiagnosticClose { ~DiagnosticClose() { hc_diagnostics_close(); } };
 void write_json(const std::filesystem::path& path,const Json& value) {
     std::ofstream stream(path);stream<<value.dump(2)<<'\n';stream.close();
     if(!stream)throw std::runtime_error("experiment report write failed: "+path.string());
@@ -57,6 +61,9 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
     if(!expected_jobs)throw std::invalid_argument("experiment contains no releases");
     const auto output=std::filesystem::path(options.output_directory);
     if(!std::filesystem::create_directory(output))throw std::runtime_error("experiment output must be a new directory");
+    if(hc_diagnostics_open((output.string()+".diagnostics.jsonl").c_str(),topology.housekeeping_core))
+        throw std::runtime_error("cannot start independent runtime diagnostics");
+    DiagnosticClose diagnostic_close;
     AffinityRestore affinity_restore;
     const auto binding=bind_current_thread(topology.control_core);
     if(binding.error)throw std::runtime_error("experiment control affinity failed");
@@ -74,11 +81,23 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
     std::map<int,RuntimeEvent> first_payloads;
     try {
         const auto initialization_start=stamp_us();
-        for(const auto& backend:resources.backends)if(!backend.second->initialize())throw std::runtime_error("backend initialization failed");
+        hc_runtime_diagnostic("BACKENDS_INITIALIZE_BEGIN","");
+        for(const auto& backend:resources.backends) {
+            const auto identity=std::to_string(backend.first);
+            hc_runtime_diagnostic("BACKEND_INITIALIZE_BEGIN",identity.c_str());
+            if(!backend.second->initialize())throw std::runtime_error("backend initialization failed");
+            hc_runtime_diagnostic("BACKEND_INITIALIZE_END",identity.c_str());
+        }
         const auto backend_ready=stamp_us();
         if(!resources.prepare_before_epoch())throw std::runtime_error("hardware/data initialization or initial Bypass confirmation failed");
+        hc_runtime_diagnostic("INITIAL_DPR_AND_REFERENCE_PREPARATION_END","");
         const auto platform_ready=stamp_us();
-        for(const auto& entry:counts)if(entry.second)first_payloads[entry.first]=resources.payload_factory(entry.first,1);
+        for(const auto& entry:counts)if(entry.second) {
+            const auto identity=std::to_string(entry.first);
+            hc_runtime_diagnostic("PAYLOAD_CREATE_BEGIN",identity.c_str());
+            first_payloads[entry.first]=resources.payload_factory(entry.first,1);
+            hc_runtime_diagnostic("PAYLOAD_CREATE_END",identity.c_str());
+        }
         const auto payloads_ready=stamp_us();
         for(const auto& backend:resources.backends)dispatcher->register_execution_backend(backend.first,backend.second);
         manager.set_dispatcher(dispatcher);manager.set_timing_mode(options.timing_mode);manager.set_formal_scheduler(scheduler,weights);
@@ -111,7 +130,16 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
             {"timing_mode",options.timing_mode == RuntimeTimingMode::ACTUAL_FEEDBACK ? "ACTUAL_FEEDBACK" : "CONSERVATIVE_COMPATIBLE"},
             {"configuration_reuse",options.configuration_reuse},{"soft_queue_capacity",options.soft_queue_capacity},
             {"feedback_certificate",scheduler->actual_feedback() ? "PRIORITY_RESOURCE_OR_SERIAL_ENVELOPE_V2" : "NONE"}});
+        if(options.initialize_only) {
+            hc_runtime_diagnostic("INITIALIZATION_ONLY_COMPLETE","no Job released or computation submitted");
+            dispatcher->shutdown();archive->close();
+            write_json(output/"summary.json",{{"stage","initialize"},{"stage_passed",true},{"passed",false},
+                {"released_jobs",0},{"completed_nodes",0},{"numerical_acceptance","NOT_PERFORMED"}});
+            return 0;
+        }
+        hc_runtime_diagnostic("RUNTIME_START_BEGIN","");
         manager.start();
+        hc_runtime_diagnostic("RUNTIME_START_END","");
         write_json(output/"epoch.json",{{"experiment_epoch_monotonic_us",manager.release_epoch_us()},
             {"fpga_archive_timestamps","absolute steady clock microseconds; subtract experiment_epoch_monotonic_us"},
             {"runtime_archive_timestamps","relative microseconds"}});
@@ -124,7 +152,7 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
                 }));
             releases.back()->start();
         }
-        bool failed=false,timed_out=false,cancelled=false,trace_failed=false;
+        bool failed=false,timed_out=false,cancelled=false,trace_failed=false,first_submission_seen=false;
         while(true) {
             const auto totals=manager.totals();
             const auto terminal=totals.completed+totals.failed+totals.dropped;
@@ -133,11 +161,23 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
             timed_out=manager.now_us()/1000>=options.timeout_ms;
             const auto trace_state=archive->stats();
             trace_failed=trace_state.failed || trace_state.lost || (resources.archive_health && !resources.archive_health());
-            if(terminal==expected_jobs || failed || cancelled || timed_out || trace_failed)break;
+            if(options.first_submission_only) {
+                const auto rows=manager.trace_snapshot();
+                first_submission_seen=std::any_of(rows.begin(),rows.end(),[](const auto& row){return row.event=="SUBMIT";});
+            }
+            if(terminal==expected_jobs || failed || cancelled || timed_out || trace_failed || first_submission_seen)break;
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
         for(auto& release:releases)release->stop();
         manager.stop();
+        hc_runtime_diagnostic("RUNTIME_STOP_END","");
+        if(options.first_submission_only) {
+            const bool valid=first_submission_seen&&!failed&&!timed_out&&!cancelled&&!trace_failed&&archive->stats().complete();
+            write_json(output/"summary.json",{{"stage","first-submit"},{"stage_passed",valid},{"passed",false},
+                {"released_jobs",manager.totals().released},{"completed_nodes",manager.totals().completed_nodes},
+                {"first_submission_seen",first_submission_seen},{"numerical_acceptance","NOT_PERFORMED"}});
+            return valid?0:1;
+        }
         Json outcomes=Json::array();
         const auto totals=manager.totals();
         const auto completed_jobs=totals.completed,completed_nodes=totals.completed_nodes;
@@ -178,6 +218,15 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
                  <<" scope="<<(physical?"PHYSICAL_DEVICES":"HOST_PROTOCOL_VALIDATION")<<'\n';
         return passed?0:1;
     } catch(...) {
+        hc_runtime_diagnostic("EXPERIMENT_EXCEPTION_CLEANUP_BEGIN","exception not yet rethrown; waiting for accepted work may block");
+        try { throw; }
+        catch(const std::exception& error) {
+            std::fprintf(stderr,"EXPERIMENT_EXCEPTION_BEFORE_CLEANUP %s\n",error.what());
+            std::fflush(stderr);
+            hc_runtime_diagnostic("EXPERIMENT_EXCEPTION_REASON",error.what());
+        } catch(...) {
+            hc_runtime_diagnostic("EXPERIMENT_EXCEPTION_REASON","non-standard exception");
+        }
         for(auto& release:releases)release->stop();
         manager.stop();
         for(const auto& backend:resources.backends)try{backend.second->shutdown();}catch(...){}

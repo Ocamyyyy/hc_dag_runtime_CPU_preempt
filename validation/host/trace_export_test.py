@@ -25,6 +25,7 @@ def main():
         event("NODE_COMPLETE", 50, start_us=20, end_us=50, conservative_execution_us=40,
               actual_occupancy_us=30, processor_service_us=20, actual_cpu_core=0, error_code=0,
               tags=dict(device_type="CPU", initial_planned_start_us="10", initial_planned_end_us="80",
+                        reference_read_us="3",
                         formal_task_id="0", formal_job_id="1", formal_node_id="0",
                         initial_schedule_revision="1", submitted_planned_start_us="15",
                         submitted_planned_end_us="70", submitted_schedule_revision="2"))
@@ -55,6 +56,7 @@ def main():
             assert node["actual_execution_us"] == "20" and node["actual_occupancy_us"] == "30"
             assert node["start_error_us"] == "5" and node["end_error_us"] == "-20"
             assert node["potential_execution_saving_us"] == "20" and node["certified_saving_us"] == "7"
+            assert node["reference_read_us"] == "3"
         with (destination / "resources.csv").open() as stream:
             intervals = list(csv.DictReader(stream))
             assert len(intervals) == 4

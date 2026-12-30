@@ -16,6 +16,8 @@ struct ExperimentResources {
 
 struct ExperimentOptions {
     bool single_job{true};
+    bool initialize_only{false};
+    bool first_submission_only{false};
     chapter4::Tick window_end{900001};
     int64_t timeout_ms{180000};
     RuntimeTimingMode timing_mode{RuntimeTimingMode::ACTUAL_FEEDBACK};

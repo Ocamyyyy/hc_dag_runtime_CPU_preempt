@@ -1,4 +1,5 @@
 #include "applications/eo.h"
+#include "runtime/runtime_diagnostics.h"
 #include <cstring>
 #include <mutex>
 #include <stdexcept>
@@ -125,9 +126,10 @@ class EoSession::Impl {
 public:
     Impl(std::string path, bool experimental) : output(std::move(path)), experimental_dpr(experimental) {}
     bool initialize() {
+        hc_runtime_diagnostic("EO_SESSION_INITIALIZE_BEGIN","");
         std::lock_guard<std::mutex> lock(mutex);
         if (closed || poisoned) return false;
-        if (ready) return true;
+        if (ready) {hc_runtime_diagnostic("EO_SESSION_INITIALIZE_REUSE","already initialized; no new physical Device");return true;}
 #ifdef HC_HAS_EO_SDK
         if (experimental_dpr ? hc_experimental_eo_session_claim() : ffttest_session_claim()) return false;
         owns_hardware = true;
@@ -158,12 +160,14 @@ public:
             return false;
         }
         ready = true;
+        hc_runtime_diagnostic("EO_SESSION_INITIALIZE_END","");
 #endif
         return ready;
     }
     void shutdown() {
+        hc_runtime_diagnostic("EO_SESSION_SHUTDOWN_BEGIN","");
         std::lock_guard<std::mutex> lock(mutex);
-        if (closed) return;
+        if (closed) {hc_runtime_diagnostic("EO_SESSION_SHUTDOWN_END","already closed; no physical reuse");return;}
 #ifdef HC_HAS_EO_SDK
         if (native) {
             if(shared_mode&&dag_shared_flush(1)){poisoned=true;std::cerr<<"[EO] native experiment log incomplete\n";}
@@ -179,6 +183,7 @@ public:
 #endif
         ready = false;
         closed = true;
+        hc_runtime_diagnostic("EO_SESSION_SHUTDOWN_END","native lease/context intentionally retained until process exit");
     }
     ExecutionResult execute(const ExecutionRequest& request, ExecutionTiming& timing) {
         const auto waiting=execution_clock_us();
@@ -234,6 +239,14 @@ public:
                 auto node=*selected;node.begin=payload->begin;node.end=payload->end;node.frames=node.end-node.begin;
                 const size_t bytes=node.bytes_per_frame;const bool final=node.stage==CSA_STAGE_S10;
                 const bool m2=node.type==CSA_NODE_M2_BATCH;
+                int64_t reference_ns=0;timing.reference_read_us=0;
+                const auto reference_read=[&](const BufferView& view,uint64_t offset,void* data,size_t length){
+                    const auto started=std::chrono::steady_clock::now();
+                    const bool success=view.storage->read(offset,data,length);
+                    if(view.storage->read_only())reference_ns+=std::chrono::duration_cast<std::chrono::nanoseconds>(
+                        std::chrono::steady_clock::now()-started).count();
+                    timing.reference_read_us=reference_ns/1000;return success;
+                };
                 std::vector<uint32_t> input(bytes/4),output(bytes/4),coefficient(bytes/4);uint32_t gain=0;
                 csa_context.routed_stage=static_cast<csa_stage>(0);ExecutionResult result;
                 for(uint32_t frame=node.begin;frame<node.end;++frame){
@@ -241,10 +254,10 @@ public:
                        std::chrono::steady_clock::now().time_since_epoch()).count()>=request.deadline_monotonic_us)
                         throw std::runtime_error("CSA request deadline before next real DMA frame");
                     size_t local=frame-node.begin;const auto& source=payload->inputs.at(0);const auto& destination=payload->outputs.at(0);
-                    if(!source.storage->read(source.offset+local*bytes,input.data(),bytes))throw std::runtime_error("CSA input Buffer read");
-                    if(final){const auto& gains=payload->inputs.at(1);if(!gains.storage->read(gains.offset+4*local,&gain,4))throw std::runtime_error("CSA gain read");}
+                    if(!reference_read(source,source.offset+local*bytes,input.data(),bytes))throw std::runtime_error("CSA input Buffer read");
+                    if(final){const auto& gains=payload->inputs.at(1);if(!reference_read(gains,gains.offset+4*local,&gain,4))throw std::runtime_error("CSA gain read");}
                     if(m2){const auto& coefficients=payload->inputs.at(1);
-                        if(!coefficients.storage->read(coefficients.offset+local*bytes,coefficient.data(),bytes))throw std::runtime_error("CSA coefficient read");}
+                        if(!reference_read(coefficients,coefficients.offset+local*bytes,coefficient.data(),bytes))throw std::runtime_error("CSA coefficient read");}
                     csa_backend_buffer inputs[2]={{nullptr,input.data(),bytes,CSA_OWNER_CPU},{nullptr,&gain,4,CSA_OWNER_CPU}};
                     if(m2)inputs[1]={nullptr,coefficient.data(),bytes,CSA_OWNER_CPU};
                     csa_backend_buffer target{nullptr,output.data(),bytes,CSA_OWNER_CPU};csa_backend_result completion{};

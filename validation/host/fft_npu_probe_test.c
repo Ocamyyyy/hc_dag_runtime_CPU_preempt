@@ -8,7 +8,7 @@ static W3Context context;
 W3Context *w3_current=&context;
 static uint32_t mirrors[0x41084/4];
 static uint64_t ticks;
-static unsigned reads,submits,fail_dma,completed_before_probe;
+static unsigned reads,submits,fail_dma,completed_before_probe,fft_initializations;
 static void check(int valid,const char *message){if(!valid){fprintf(stderr,"FAIL %s\n",message);exit(1);}}
 int errorf(const char *format,...){(void)format;return -1;}
 int w3_valid_lease(void *owner){return owner==&context?0:-1;}
@@ -24,7 +24,7 @@ int control(Protocol *protocol,unsigned target,int reset,int run,int stream,int 
 int cfg(Protocol *protocol,unsigned offset,int write_value,uint32_t value,uint32_t *output){
  (void)protocol;(void)write_value;(void)value;*output=offset==0xc4?0xb:0;return 0;
 }
-int fft_init(Protocol *protocol,unsigned mode){(void)protocol;return mode? -1:0;}
+int fft_init(Protocol *protocol,unsigned mode){(void)protocol;++fft_initializations;check(!context.b.npu_pending,"FFT route/mode prepared before NPU RUN");return mode? -1:0;}
 int buffer_upload(Hardware *hardware,const Buffer *buffer,const unsigned char *input,int fill){
  (void)buffer;(void)input;(void)fill;return hardware->cache_device?-1:0;
 }
@@ -48,7 +48,7 @@ static void reset(void){
  context.b.hw.p.bus.read=read_bus;context.b.hw.p.bus.write=write_bus;
  context.b.hw.clean=context.b.hw.input_drained=1;context.command.completed=1;context.timeout=10;
  initialized=1;strcpy(resident[0],"fft");armed_probe=NULL;active_probe=NULL;
- reads=submits=fail_dma=completed_before_probe=0;ticks=0;interrupted=0;
+ reads=submits=fail_dma=completed_before_probe=fft_initializations=0;fft_samples=0;ticks=0;interrupted=0;
 }
 int main(void){
  unsigned char input[8192]={0},output[8192]={0};
@@ -60,6 +60,7 @@ int main(void){
  reset();context.b.npu_pending=1;context.b.hw.clean=0;
  check(dag_shared_fft_route(0,2048)!=0&&!submits,"ordinary path remains protected while NPU pending");
  reset();check(!dag_shared_probe_arm(&probe),"arm before NPU start");
+ check(fft_initializations==1,"prepare FFT mode once before RUN window");
  check(dag_shared_probe_arm(&probe)!=0,"only one held probe");
  check(dag_shared_probe_disarm(&alias)!=0,"wrong identity cannot retire another probe");
  check(dag_shared_probe_fft(&alias)!=0,"no serial transaction while a compute probe is armed");

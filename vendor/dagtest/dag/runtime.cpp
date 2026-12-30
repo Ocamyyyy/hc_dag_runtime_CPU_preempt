@@ -2,6 +2,7 @@
 #include "../imagemake/main.cpp"
 #include "adapter.hpp"
 #include "api.h"
+#include "runtime/runtime_diagnostics.h"
 #include "io.h"
 #include <mutex>
 #include <bitset>
@@ -259,12 +260,20 @@ static DagRuntime *create_runtime(const DagConfig *cfg,const char *soft_json,con
   r->source(0);r->init["source_oracle_load_ms"]=ms(begin);r->hardware=cfg->hardware||cfg->npu;r->has_npu=cfg->npu;
   begin=w3_ns();
   if(r->has_npu){
+   hc_runtime_diagnostic("HARD640_NETWORK_LOAD_BEGIN","");
    r->network=Network::CreateFromJsonFile("model.json");r->network.loadParamsFromFile("model.raw");
+   hc_runtime_diagnostic("HARD640_NETWORK_LOAD_END","");
    if(soft_json&&soft_raw){
+    hc_runtime_diagnostic("SOFT352_NETWORK_LOAD_BEGIN","");
     r->soft_network=Network::CreateFromJsonFile(soft_json);r->soft_network.loadParamsFromFile(soft_raw);
+    hc_runtime_diagnostic("SOFT352_NETWORK_LOAD_END","");
     r->soft_model=new Model;
+    hc_runtime_diagnostic("SOFT352_SESSION_APPLY_BEGIN","");
     r->soft_model->init(r->soft_network,r->output.c_str(),r->init,true);
+    hc_runtime_diagnostic("SOFT352_SESSION_APPLY_END","");
+    hc_runtime_diagnostic("HARD640_SESSION_APPLY_BEGIN","");
     r->model.attach(r->network.view(3,4),r->soft_model->device,r->soft_model->cold_policy,r->init,527,1638400);
+    hc_runtime_diagnostic("HARD640_SESSION_APPLY_END","");
     for(const auto &hard:r->model.backend->phy_segment_map)for(const auto &soft:r->soft_model->backend->phy_segment_map)
      require(dual_ranges_disjoint(hard.second->phy_addr,hard.second->byte_size,soft.second->phy_addr,soft.second->byte_size),"two resident models overlap in PLDDR");
     const size_t expected[]={1351680,337920,84480};

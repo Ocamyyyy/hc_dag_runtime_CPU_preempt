@@ -31,6 +31,20 @@ std::shared_ptr<BufferStorage> reference_value() {
     check(buffer && !buffer->write(0,&value,8) && pwrite(descriptor,&value,8,0)<0,"reference cannot be overwritten");
     close(descriptor); buffer->validity=BufferValidity::VALID; return buffer;
 }
+
+void file_reference() {
+    ExecutionTiming timing;timing.reference_read_us=43;
+    check(execution_timing_tags(timing).at("reference_read_us")=="43","reference read time exported without adding it to total API");
+    char path[]="/tmp/hc-read-only-reference-XXXXXX";
+    const auto writer=mkstemp(path);const uint64_t value=73;
+    check(writer>=0&&write(writer,&value,8)==8,"file reference fixture");
+    const auto reader=open(path,O_RDONLY|O_CLOEXEC);
+    auto buffer=BufferStorage::from_read_only_file(reader);close(reader);
+    check(buffer&&buffer->read_only()&&buffer->capacity()==8&&buffer->bytes.empty(),"no anonymous copy for file reference");
+    uint64_t actual=0;check(buffer->read(0,&actual,8)&&actual==value&&!buffer->write(0,&value,8),"read-only reference IO");
+    check(ftruncate(writer,4)==0&&!buffer->read(0,&actual,8)&&!buffer->backing_unchanged(),"changed reference rejected");
+    close(writer);unlink(path);
+}
 class GatedBackend final : public ExecutionBackend {
 public:
     bool initialize() override { return true; }
@@ -139,6 +153,7 @@ void flow(bool replay, bool succeed) {
 
 void assets(const std::string& root) {
     const auto refs=SarReferenceData::load(root+"/config/applications/csa/references/manifest.json",root+"/data");
+    check(refs->loaded_bytes==364392160&&refs->resident_copy_bytes==0,"all assets verified without a memfd copy");
     char temporary[]="/tmp/hc-sar-replay-XXXXXX";
     check(mkdtemp(temporary)!=nullptr,"temporary Job output root");
     const auto directory=std::filesystem::path(temporary);
@@ -161,6 +176,7 @@ void assets(const std::string& root) {
     check(backend.submit(request,[&](ExecutionResult result) { completed.set_value(std::move(result)); })==SubmitStatus::ACCEPTED,"real CPU Backend accepts S11");
     const auto result=completed.get_future().get(); backend.shutdown();
     check(result.status==ExecutionStatus::SUCCEEDED && result.completed_frames==1,"real existing zero-pad transpose kernel executes S11");
+    check(result.timing.reference_read_us==-1,"layout read/compute/write cannot be falsely split into disk-only time");
     char hash[65]{}; check(sha256_fd(merge->outputs[0].storage->file_descriptor(),hash)==0,"actual S11 output hash");
     std::ifstream stream(root+"/config/applications/csa/references/manifest.json");
     const auto catalog=nlohmann::json::parse(stream);
@@ -172,6 +188,7 @@ void assets(const std::string& root) {
 
 int main(int argc,char** argv) {
     try {
+        file_reference();
         auto immutable=reference_value();
         InvocationPayload illegal;
         illegal.outputs={{"cannot-write","u64",immutable,0,8,BufferAccess::WRITE}};

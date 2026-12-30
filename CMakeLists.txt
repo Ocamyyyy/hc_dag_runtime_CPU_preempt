@@ -15,6 +15,10 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 find_package(Threads REQUIRED)
+add_library(runtime_diagnostics STATIC src/runtime/runtime_diagnostics.cpp)
+target_include_directories(runtime_diagnostics PUBLIC include)
+target_include_directories(runtime_diagnostics SYSTEM PRIVATE vendor/dagtest/deps/include)
+target_link_libraries(runtime_diagnostics PUBLIC Threads::Threads)
 add_executable(fpga_manager_loader src/device/fpga_manager_loader.c)
 install(TARGETS fpga_manager_loader RUNTIME DESTINATION bin)
 option(HC_BUILD_EO_DEVICE "Build localized AArch64 EO/Icraft hardware adapter" OFF)
@@ -66,6 +70,7 @@ if(HC_BUILD_EO_DEVICE)
         ${EO_ROOT}/imagemake ${EO_ROOT}/generated)
     target_include_directories(eo_native_nodes SYSTEM PRIVATE ${EO_ROOT}/deps/include)
     target_link_libraries(eo_native_nodes PUBLIC
+        runtime_diagnostics
         ${EO_ROOT}/lib/libicraft_xir.so ${EO_ROOT}/lib/libicraft_xrt.so
         ${EO_ROOT}/lib/libicraft_buyibackend.so ${EO_ROOT}/lib/libicraft_utils.so
         ${EO_ROOT}/lib/libicraft_ir.so ${EO_ROOT}/lib/libicraft_hostbackend.so
@@ -115,6 +120,7 @@ add_library(execution_backend
     vendor/ffttest/src/batch_json.c
     src/backend/fpga_backend.cpp
 )
+target_link_libraries(execution_backend PUBLIC runtime_diagnostics)
 target_include_directories(execution_backend
     PUBLIC include
     PRIVATE vendor/ffttest/include)
@@ -217,6 +223,7 @@ target_compile_definitions(fft_npu_overlap_board_test PRIVATE HC_PROBE_EO_NATIVE
 target_include_directories(fft_npu_overlap_board_test SYSTEM PRIVATE vendor/dagtest/deps/include)
 target_link_libraries(fft_npu_overlap_board_test PRIVATE satellite_applications)
 install(TARGETS fft_npu_overlap_board_test RUNTIME DESTINATION bin)
+install(PROGRAMS tools/memory_diagnostics.py DESTINATION tools)
 install(DIRECTORY data/radarsat1 DESTINATION data)
 add_executable(sar_eo_runtime_board_test test/sar_eo_runtime_board_test.cpp)
 target_link_libraries(sar_eo_runtime_board_test PRIVATE runtime_layer satellite_applications)
@@ -328,6 +335,10 @@ if(HC_BUILD_HOST_TESTS)
     add_executable(formal_pilot_test validation/host/formal_pilot_test.cpp)
     target_link_libraries(formal_pilot_test PRIVATE runtime_layer satellite_applications)
     add_test(NAME formal_pilot COMMAND formal_pilot_test ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME formal_pilot_four_rm COMMAND formal_pilot_test ${CMAKE_CURRENT_SOURCE_DIR} --four-rm)
+    add_test(NAME formal_pilot_initialize COMMAND formal_pilot_test ${CMAKE_CURRENT_SOURCE_DIR} --initialize)
+    add_test(NAME formal_pilot_first_submit COMMAND formal_pilot_test ${CMAKE_CURRENT_SOURCE_DIR} --first-submit)
+    set_tests_properties(formal_pilot formal_pilot_four_rm formal_pilot_initialize formal_pilot_first_submit PROPERTIES TIMEOUT 40)
     add_executable(fpga_preparation_test validation/host/fpga_preparation_test.cpp)
     target_link_libraries(fpga_preparation_test PRIVATE execution_backend)
     add_test(NAME fpga_preparation COMMAND fpga_preparation_test)

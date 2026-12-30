@@ -4,6 +4,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <sys/file.h>
 #include <unistd.h>
 
 BufferStorage::~BufferStorage() { if (descriptor_ >= 0) ::close(descriptor_); }
@@ -28,9 +29,32 @@ std::shared_ptr<BufferStorage> BufferStorage::from_sealed_file(int descriptor) {
     return buffer;
 }
 
+std::shared_ptr<BufferStorage> BufferStorage::from_read_only_file(int descriptor) {
+    const auto flags = ::fcntl(descriptor,F_GETFL);
+    if (flags < 0 || (flags & O_ACCMODE) != O_RDONLY || ::flock(descriptor,LOCK_SH|LOCK_NB)) return {};
+    auto buffer = from_file(descriptor);
+    if (!buffer || ::fstat(descriptor,&buffer->backing_identity_)) return {};
+    buffer->read_only_ = true;
+    buffer->verify_backing_ = true;
+    return buffer;
+}
+
+bool BufferStorage::backing_unchanged() const {
+    if (!verify_backing_) return true;
+    struct stat current{};
+    if (::fstat(descriptor_,&current)) return false;
+    return current.st_dev == backing_identity_.st_dev && current.st_ino == backing_identity_.st_ino &&
+        current.st_size == backing_identity_.st_size &&
+        current.st_mtim.tv_sec == backing_identity_.st_mtim.tv_sec &&
+        current.st_mtim.tv_nsec == backing_identity_.st_mtim.tv_nsec &&
+        current.st_ctim.tv_sec == backing_identity_.st_ctim.tv_sec &&
+        current.st_ctim.tv_nsec == backing_identity_.st_ctim.tv_nsec;
+}
+
 uint64_t BufferStorage::capacity() const { return descriptor_ < 0 ? bytes.size() : file_size_; }
 
 bool BufferStorage::read(uint64_t offset, void* output, std::size_t size) const {
+    if (!backing_unchanged()) return false;
     if (offset > capacity() || size > capacity() - offset) return false;
     if (descriptor_ < 0) { std::memcpy(output, bytes.data() + offset, size); return true; }
     std::size_t completed = 0;
@@ -41,7 +65,7 @@ bool BufferStorage::read(uint64_t offset, void* output, std::size_t size) const 
         if (count <= 0) return false;
         completed += static_cast<std::size_t>(count);
     }
-    return true;
+    return backing_unchanged();
 }
 
 bool BufferStorage::write(uint64_t offset, const void* input, std::size_t size) {
