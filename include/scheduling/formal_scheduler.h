@@ -126,6 +126,7 @@ public:
     void advance_clock(Tick now);
     void suspend_soft(const std::string& reason);
     void clear_prediction_failure();
+    void clear_settled_soft_overrun();
     void write_trace(std::ostream& output) const;
     void set_trace_sink(std::function<void(std::string)> sink) { trace_sink_ = std::move(sink); }
     uint64_t revision() const { return revision_; }

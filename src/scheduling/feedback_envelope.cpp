@@ -30,6 +30,11 @@ void FormalScheduler::clear_prediction_failure(){
         ++revision_;reassess_feedback();
     }
 }
+void FormalScheduler::clear_settled_soft_overrun(){
+    if(feedback_ && safety_reasons_.erase("Soft accelerator exceeded admitted occupancy; remaining nonpreemptive bound unknown")){
+        ++revision_;reassess_feedback();
+    }
+}
 void FormalScheduler::enable_actual_feedback() {
     if (revision_ || !committed_.empty()) throw std::logic_error("select feedback before scheduling");
     feedback_ = true;

@@ -143,6 +143,7 @@ void RuntimeManager::formal_plan() {
             const auto& demand=formal_->contract().tasks.at(flight.ref.task).nodes.at(flight.ref.node);
             if(formal_->contract().tasks.at(flight.ref.task).hard)
                 formal_->record_overrun(flight.ref,now-flight.start,flight.configuring?demand.reconfiguration:demand.execution,flight.configuring);
+            else if(formal_->actual_feedback())formal_->suspend_soft("Soft accelerator exceeded admitted occupancy; remaining nonpreemptive bound unknown");
         }
         const auto& task = formal_->contract().tasks.at(flight.ref.task);
         const auto batch = formal_batches_.find(flight.resource);
@@ -165,6 +166,11 @@ void RuntimeManager::formal_plan() {
         formal_->set_soft_occupancies(std::move(soft));
         for (const auto& saving : pending_savings_) formal_->record_saving(saving);
         pending_savings_.clear();
+        const bool unknown_soft=std::any_of(formal_devices_.begin(),formal_devices_.end(),[&](const auto& entry){
+            const auto& flight=entry.second;
+            return !formal_->contract().tasks.at(flight.ref.task).hard && now>(flight.configuring&&!flight.verifying?flight.rec_end:flight.end);
+        }) || std::any_of(formal_batches_.begin(),formal_batches_.end(),[&](const auto& entry){return !entry.second.members.empty() && now>entry.second.end;});
+        if(!unknown_soft)formal_->clear_settled_soft_overrun();
     }
     const auto scale = formal_->contract().tick_ns/1000;
     for (const auto& job : formal_jobs_) for (const auto& prediction : job.second.predictions) {

@@ -1,6 +1,7 @@
 #include "runtime/dispatcher.h"
 #include "backend/fpga_backend.h"
 #include "backend/execution_registry.h"
+#include "backend/npu_backend.h"
 #include <chrono>
 #include <iostream>
 #include <mutex>
@@ -106,6 +107,10 @@ void ledger_cases() {
     check(!signed_ledger.soft_enabled(),"infeasible prediction pauses admission");
     signed_ledger.clear_prediction_failure();
     check(signed_ledger.soft_enabled(),"feasible residual analysis may clear only the transient prediction gate");
+    signed_ledger.suspend_soft("Soft accelerator exceeded admitted occupancy; remaining nonpreemptive bound unknown");
+    check(!signed_ledger.soft_enabled(),"unknown Soft occupancy suspends admission");
+    signed_ledger.clear_settled_soft_overrun();
+    check(signed_ledger.soft_enabled(),"settled Soft occupancy can recover only after residual checks");
     signed_ledger.suspend_soft("unrecovered hardware failure");signed_ledger.clear_prediction_failure();
     check(!signed_ledger.soft_enabled(),"prediction recovery must not clear a hardware failure gate");
 
@@ -162,6 +167,57 @@ private:
     std::mutex mutex_;CompletionCallback callback_;bool closed_{false},configuration_{false};unsigned configurations_{0};
     std::vector<std::thread> verification_threads_;
 };
+
+void soft_overrun_case() {
+    Contract contract;contract.tick_ns=1000000;contract.cpus={0,1};contract.rps={10};contract.npus={20};contract.rec=99;
+    for(int identity:{0,1,2}){
+        Task task;task.id=identity;task.name="overrun"+std::to_string(identity);task.hard=identity==0;
+        task.priority=identity;task.period=10000;task.offset=identity?0:1000;task.deadline=5000;
+        Node node;node.id=0;node.external_id="work";node.type=identity==2?NodeType::FPGA:NodeType::NPU;
+        node.resource=identity==2?10:20;node.execution=5;node.reconfiguration=identity==2?20:0;
+        if(identity==2)node.rm="FFT";
+        task.nodes[0]=node;task.analyze();for(const auto& path:task.paths)task.initial_slack[path.first]=1000;
+        contract.tasks[identity]=task;
+    }
+    auto registry=std::make_shared<ExecutionRegistry>();
+    for(int identity:{1,2}){
+        const auto type=identity==2?NodeType::FPGA:NodeType::NPU;
+        check(registry->add_function({5000+identity,"overrun-test","unit",{},{},{}}),"overrun definition");
+        check(registry->add_implementation({5000+identity,type,"HOST_PROTOCOL_ONLY",{}}),"overrun implementation");
+        check(registry->add_capability({identity==2?10:20,identity==2?ResourceKind::DFX_RP:ResourceKind::STATIC_NPU,
+            -1,identity==2?0:-1,5000+identity,identity==2?1:-1,"isolated-"+std::to_string(identity),{}}),"overrun capability");
+    }
+    check(registry->freeze(),"overrun registry");
+    auto npu_driver=std::make_shared<ManualDriver>(),fpga_driver=std::make_shared<ManualDriver>();
+    auto npu=std::make_shared<NpuBackend>(npu_driver,registry);
+    auto fpga=std::make_shared<FpgaBackend>(fpga_driver,std::vector<RpCompatibilityEntry>{{10,0,5002,1}},
+        FpgaBackend::EventCallback{},FpgaBackendResourceMode::DYNAMIC_RECONFIGURABLE,registry);
+    check(npu->initialize()&&fpga->initialize(),"overrun Backends");
+    RuntimeManager manager(available_cpu_cores().at(2));auto dispatcher=std::make_shared<Dispatcher>(&manager);
+    dispatcher->register_execution_backend(20,npu);dispatcher->register_execution_backend(10,fpga);manager.set_dispatcher(dispatcher);
+    auto scheduler=std::make_shared<FormalScheduler>(contract);scheduler->enable_actual_feedback();manager.set_formal_scheduler(scheduler);
+    auto npu_task=std::make_shared<TaskTemplate>(instantiate_template(contract,1,{{"work",{5001,-1,-1,-1,-1}}}));
+    auto fpga_task=std::make_shared<TaskTemplate>(instantiate_template(contract,2,{{"work",{5002,-1,-1,0,1}}}));
+    manager.start();
+    const auto release=[&](const auto& task,const std::string& identity){
+        RuntimeEvent event;event.type=EventType::JOB_RELEASE;event.task_template=task;event.job_id=identity;
+        auto payload=std::make_shared<InvocationPayload>();payload->contract_version="unit";event.node_payloads={{"work",payload}};manager.post_event(std::move(event));
+    };
+    release(npu_task,"held-soft-npu");until([&]{return npu_driver->pending(false);});
+    const auto gate_time=manager.now_us()+20000;
+    until([&]{for(const auto& row:manager.trace_snapshot())if(row.event=="SCHEDULER_DECISION" && row.monotonic_us-manager.release_epoch_us()>=gate_time)return true;return false;});
+    release(fpga_task,"waiting-soft-fpga");
+    until([&]{bool ready=false;for(const auto& row:manager.trace_snapshot()){
+        if(row.event=="NODE_READY"&&row.job_id=="waiting-soft-fpga")ready=true;
+        if(ready&&row.event=="SCHEDULER_DECISION")return true;
+    }return false;});
+    check(!fpga_driver->pending(true),"overrun NPU must gate new independent Soft FPGA admission");
+    npu_driver->finish();until([&]{return fpga_driver->pending(true);});fpga_driver->finish();
+    until([&]{return fpga_driver->pending(false);});fpga_driver->finish();
+    until([&]{return bool(manager.get_job_outcome("waiting-soft-fpga"));});manager.stop();
+    std::ostringstream ledger;scheduler->write_trace(ledger);
+    check(ledger.str().find("SOFT_ADMISSION_RESTORED")!=std::string::npos,"settled overrun restores admission after safety checks");
+}
 
 void residency_and_queue_cases() {
     const auto cores=available_cpu_cores();check(cores.size()>=3,"three test cores required");
@@ -225,6 +281,6 @@ void residency_and_queue_cases() {
 }
 
 int main() {
-    try {ledger_cases();residency_and_queue_cases();std::cout<<"RUNTIME_FEEDBACK_PASS software protocol and conservative envelope only; no FPGA/NPU board execution\n";return 0;}
+    try {ledger_cases();soft_overrun_case();residency_and_queue_cases();std::cout<<"RUNTIME_FEEDBACK_PASS software protocol and conservative envelope only; no FPGA/NPU board execution\n";return 0;}
     catch(const std::exception& error) {std::cerr<<error.what()<<'\n';return 1;}
 }
