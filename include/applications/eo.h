@@ -52,6 +52,17 @@ struct EoFftNpuProbeResult {
 };
 bool eo_probe_dma_busy_progress(const EoFftNpuProbeResult& result);
 
+struct EoDualRpProbeResult {
+    bool success{false};
+    unsigned phase{0};
+    uint64_t generation{0};
+    uint32_t rx_status_at_park{0},rx_status_before_restore{0};
+    std::map<std::string,uint64_t> timeline;
+    std::array<uint32_t,10> writer{};
+    std::array<uint32_t,10> writer_at_delivery{};
+    std::string error;
+};
+
 class EoSession {
 public:
     explicit EoSession(std::string new_output_directory, bool experimental_npu_dpr = false);
@@ -71,6 +82,9 @@ public:
     virtual ExecutionResult execute(const ExecutionRequest& request);
     EoFftNpuProbeResult fft_npu_probe(const std::vector<uint8_t>& input,
                                      std::vector<uint8_t>& output, bool overlap, unsigned frames = 1);
+    EoDualRpProbeResult dual_rp_probe(const std::vector<uint8_t>& input,std::vector<uint8_t>& output,
+                                    const std::vector<uint8_t>& image,std::vector<uint8_t>& image_output,
+                                    bool handoff,int fft_mode=-1);
     virtual FpgaDriverResult verify_residency(const ReconfigurationRequest&,const std::string& rm);
 private:
     class Impl;

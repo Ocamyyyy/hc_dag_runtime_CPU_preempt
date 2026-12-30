@@ -330,3 +330,17 @@ Soft FRAME_ACTIVE/OUTPUTS_CAPTURED lease envelopes plus the existing observed
 RUN-to-layer-ready duration. Lease/fsync native timings remain nested, not additive
 to full API time. No register operation, numerical algorithm or safety gate changes.
 Upstream source checksums remain the baseline; local modifications are tracked by Git.
+
+## Fixed-TRY9 dual-RP phased candidate (2026-12-30)
+
+The matching Windows review and draft are localized under
+`references/hardware/try9_resources/`; exact SHA pins are in
+`config/hardware/dual_rp_handoff.json`. New phase entry points in `dag/image_hw.c`
+and the NMS preparation accessor in `dag/nms_hw.c` reuse the existing mailbox,
+per-channel DMA prepare/submit/wait, allocator, integer NMS oracle and ImageMake
+completion predicate. Legacy full-node entry points and their transfer sequence
+remain unchanged. `hw/linux_w3.c` adds explicit cache-line/guard-range sync for
+this exclusive FPGA-only pilot, not a global replacement for arena ownership.
+No NPU Session, DPR, new register, whole-DMA reset or output FIFO is introduced.
+Candidate input delivery and Guard/route ACK observations are not arithmetic-busy
+signals; actual board and numerical acceptance remain pending.

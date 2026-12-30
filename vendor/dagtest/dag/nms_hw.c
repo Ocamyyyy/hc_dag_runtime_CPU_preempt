@@ -1,5 +1,6 @@
 #include "w3.h"
 #include "nms.h"
+#include "dual_rp_handoff.h"
 #include <string.h>
 #include <inttypes.h>
 static Buffer input_buffer,output_buffer;
@@ -80,6 +81,20 @@ int dag_nms_run(const unsigned char *input,size_t ni,unsigned char *output,size_
  fprintf(h->log,"{\"event\":\"DAG_NMS_COMPLETE\",\"seq\":%u,\"n\":%u,\"q15\":%u,\"input_bytes\":%zu,\"output_bytes\":%zu,\"dma_compute_ns\":%" PRIu64 "}\n",
          seq,n,dag_le32(input+12),ni,no,t->dma_compute_ns);
  return 0;
+}
+int dag_nms_handoff_prepare(DagDualRpTask *task,const unsigned char *input,size_t bytes,size_t output_bytes){
+ if(!task||!input||!initialized||!w3_current||bytes<36)return -1;
+ const unsigned count=dag_le32(input+8),sequence=dag_le32(input+4);
+ if(!count||count>DAG_NMS_MAX||bytes!=24+12*count||output_bytes!=32+4*((count+31)/32)||
+    !sequence||sequence<=last_sequence||dag_le32(input)!=0x4e4d5331||dag_le32(input+12)!=DAG_NMS_Q15||
+    dag_le32(input+16)||dag_le32(input+20))return -1;
+ Hardware *hardware=&w3_current->b.hw;
+ if(route0(hardware)||arm(&hardware->p))return -1;
+ task->rp0_input=input_buffer;task->rp0_input.bytes=bytes;
+ task->rp0_output=output_buffer;task->rp0_output.bytes=output_bytes;
+ task->sequence=sequence;task->boxes=count;
+ if(buffer_upload(hardware,&task->rp0_input,input,0x51)||buffer_upload(hardware,&task->rp0_output,NULL,0x92))return -1;
+ last_sequence=sequence;return 0;
 }
 int dag_log_mode(int light){
  if(!w3_current||(light!=0&&light!=1))return -1;

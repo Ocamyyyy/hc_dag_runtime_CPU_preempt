@@ -224,6 +224,17 @@ target_compile_definitions(fft_npu_overlap_board_test PRIVATE HC_PROBE_EO_NATIVE
 target_include_directories(fft_npu_overlap_board_test SYSTEM PRIVATE vendor/dagtest/deps/include)
 target_link_libraries(fft_npu_overlap_board_test PRIVATE satellite_applications)
 install(TARGETS fft_npu_overlap_board_test RUNTIME DESTINATION bin)
+add_executable(dual_rp_handoff_board_test test/dual_rp_handoff_board_test.cpp vendor/dagtest/dag/nms.c)
+target_compile_definitions(dual_rp_handoff_board_test PRIVATE HC_PROBE_EO_NATIVE=$<BOOL:${HC_BUILD_EO_DEVICE}>)
+target_include_directories(dual_rp_handoff_board_test PRIVATE vendor/dagtest/dag)
+target_include_directories(dual_rp_handoff_board_test SYSTEM PRIVATE vendor/dagtest/deps/include)
+target_link_libraries(dual_rp_handoff_board_test PRIVATE satellite_applications)
+install(TARGETS dual_rp_handoff_board_test RUNTIME DESTINATION bin)
+install(FILES config/hardware/dual_rp_handoff.json config/hardware/w3_resource_constraints.json
+    config/hardware/formal_joint_try9.json DESTINATION config/hardware)
+install(DIRECTORY references/hardware/try9_resources DESTINATION references/hardware)
+install(PROGRAMS tools/check_dual_rp_handoff_results.py tools/inspect_w3_resources.py DESTINATION tools)
+install(FILES docs/dual_rp_handoff_board_commands.md docs/try9_resource_parallelism_review.md DESTINATION docs)
 install(PROGRAMS tools/memory_diagnostics.py DESTINATION tools)
 install(DIRECTORY data/radarsat1 DESTINATION data)
 add_executable(sar_eo_runtime_board_test test/sar_eo_runtime_board_test.cpp)
@@ -259,6 +270,9 @@ if(HC_BUILD_EO_DEVICE)
     set_target_properties(fft_npu_overlap_board_test PROPERTIES
         BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN/../lib")
     target_link_options(fft_npu_overlap_board_test PRIVATE -Wl,--disable-new-dtags)
+    set_target_properties(dual_rp_handoff_board_test PROPERTIES
+        BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN/../lib")
+    target_link_options(dual_rp_handoff_board_test PRIVATE -Wl,--disable-new-dtags)
     set_target_properties(sar_eo_runtime_board_test PROPERTIES
         BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN/../lib")
     set_target_properties(formal_joint_board_test PROPERTIES
@@ -381,6 +395,8 @@ if(HC_BUILD_HOST_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/calibration_report_test.py ${CMAKE_CURRENT_SOURCE_DIR})
     add_test(NAME final_calibration_report COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/final_calibration_report_test.py ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME w3_resource_contract COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/w3_resource_contract_test.py ${CMAKE_CURRENT_SOURCE_DIR})
     add_test(NAME calibration_runner_cli COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/calibration_runner_cli_test.py
         $<TARGET_FILE:runtime_calibration_board_test> ${CMAKE_CURRENT_SOURCE_DIR})
@@ -392,6 +408,17 @@ if(HC_BUILD_HOST_TESTS)
     target_compile_options(shared_m2_protocol_test PRIVATE -ffunction-sections -fdata-sections)
     target_link_options(shared_m2_protocol_test PRIVATE -Wl,--gc-sections)
     add_test(NAME shared_m2_protocol COMMAND shared_m2_protocol_test)
+    add_executable(dual_rp_handoff_protocol_test validation/host/dual_rp_handoff_test.c vendor/dagtest/dag/nms.c)
+    target_include_directories(dual_rp_handoff_protocol_test PRIVATE vendor/dagtest/hw vendor/dagtest/dag)
+    target_compile_options(dual_rp_handoff_protocol_test PRIVATE -ffunction-sections -fdata-sections)
+    target_link_options(dual_rp_handoff_protocol_test PRIVATE -Wl,--gc-sections)
+    add_test(NAME dual_rp_handoff_protocol COMMAND dual_rp_handoff_protocol_test)
+    set_tests_properties(dual_rp_handoff_protocol PROPERTIES TIMEOUT 10)
+    add_test(NAME dual_rp_handoff_cli COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/dual_rp_handoff_cli_test.py
+        $<TARGET_FILE:dual_rp_handoff_board_test> ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME dual_rp_handoff_results COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/dual_rp_results_test.py ${CMAKE_CURRENT_SOURCE_DIR})
     add_executable(fft_npu_probe_protocol_test validation/host/fft_npu_probe_test.c)
     target_include_directories(fft_npu_probe_protocol_test PRIVATE vendor/dagtest/hw vendor/dagtest/dag)
     target_compile_options(fft_npu_probe_protocol_test PRIVATE -ffunction-sections -fdata-sections)

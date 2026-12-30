@@ -573,6 +573,20 @@ static int buffer_range(Hardware *h,const Buffer *b){
     if(b->off<64||b->off%64||b->off>h->arena.used||h->arena.used-b->off<64||b->rounded>h->arena.used-b->off-64||b->rounded%64||!b->bytes||b->bytes>b->rounded||b->bytes%4||b->phys!=h->arena.phys+b->off)return errorf("invalid buffer range %s",b->name);
     return 0;
 }
+int cache_sync_buffer(Hardware *hardware,const Buffer *buffer,int cpu){
+    if(!hardware||!buffer||(cpu!=0&&cpu!=1)||buffer_range(hardware,buffer))return -1;
+    const char *keys[]={"sync_offset","sync_size","sync_direction",cpu?"sync_for_cpu":"sync_for_device"};
+    const uint64_t values[]={buffer->off-64,buffer->rounded+128,0,1};
+    char path[PATH_MAX],value[64];
+    for(unsigned index=0;index<4;index++){
+        if(path_join(path,sizeof path,SYSUB,keys[index]))return -1;
+        snprintf(value,sizeof value,"%llu",(unsigned long long)values[index]);
+        if(write_text(path,value))return -1;
+    }
+    barrier();
+    if(hardware->log){fprintf(hardware->log,"{\"event\":\"CACHE_RANGE_SYNC\",\"offset\":%zu,\"bytes\":%zu,\"for_cpu\":%s}\n",buffer->off-64,buffer->rounded+128,cpu?"true":"false");fflush(hardware->log);}
+    return 0;
+}
 int buffer_upload(Hardware *h,const Buffer *b,const unsigned char *data,int fill){
     if(h->cache_device)return errorf("CPU upload while device owns DMA arena");
     if(buffer_range(h,b))return -1;

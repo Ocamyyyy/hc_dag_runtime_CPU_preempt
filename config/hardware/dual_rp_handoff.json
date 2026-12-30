@@ -1,0 +1,22 @@
+{
+  "schema": "try9-dual-rp-handoff-candidate-v1",
+  "hardware_profile": "TRY9B-D-NATIVE-SIX-20261224",
+  "board_validated": false,
+  "npu_enabled": false,
+  "dpr_enabled": false,
+  "sources": [
+    {"path": "references/hardware/try9_resources/TRY9_DUAL_RP_PARALLEL_CAPABILITY_REVIEW.md", "sha256": "d07c9792cb68b0d05f34706e79c527ee9db4d49e5a9f7eb60c6d98fb51c7e090"},
+    {"path": "references/hardware/try9_resources/TRY9_SINGLE_DMA_HANDOFF_PROTOCOL_DRAFT.md", "sha256": "1b1600232634c8f903dcc7de9d4e7ee67e3f93b9791e9b2044c14ae7eaa4a46d"},
+    {"path": "references/hardware/try9_resources/READONLY_EVIDENCE.json", "sha256": "e5a7172cc4001d16b372dcc8ddc255df335ae05f48674c8dc597a9199b027c41"}
+  ],
+  "default_fft": {
+    "mode": 1,
+    "bytes": 8192,
+    "input": {"path": "data/radarsat1/fft_input.bin", "sha256": "f5b9a0d8d987ce6eec8deb29560061dc8a4a7b747c1739893850c78b2ec595b4"},
+    "reference": {"path": "data/radarsat1/fft_actual.bin", "sha256": "6f09c4f86211996c13b28614b859f15fab7b559b341fe4cd86dcaf50e4e18f64"},
+    "qualification": "existing vector only; mandatory serial bit-exact baseline on this boot before any FFT handoff"
+  },
+  "stage_order": ["nms", "fft"],
+  "required_confirmation": "user prepared fixed RP0=NMS or FFT, RP1=ImageMake; no configuration performed by test",
+  "evidence_scope": "phase handoff/result preservation/numeric comparison; no direct arithmetic-busy signal, never infer full parked interval as computation"
+}

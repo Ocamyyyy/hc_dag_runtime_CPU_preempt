@@ -1,0 +1,116 @@
+{
+  "schema": "w3-resource-constraints-v1",
+  "hardware_profile": "TRY9B-D-NATIVE-SIX-20261224",
+  "status": "CANDIDATE_FIXED_RM_PHASE_HANDOFF_SOFTWARE_NOT_BOARD_VALIDATED",
+  "runtime_base_commit": "e5b8031",
+  "firmware_inventory": "config/hardware/formal_joint_try9.json",
+  "firmware_inventory_sha256": "c9e7e66a55e1424a38c4fbb587a773f67dbe3e414c396772e09c09d933a8b831",
+  "sources": [
+    {
+      "path": "references/hardware/try9_resources/TRY9_B_FULLRM_HARDWARE_INTERFACE.md",
+      "sha256": "a7f1fd91330a0246eca777e5020c2f3541c9488a35faf70fc39ab676ca992928",
+      "upstream": "RPTest/hardware/TRY9_B_FULLRM_HARDWARE_INTERFACE.md",
+      "key_lines": [37, 39, 40, 70, 106, 184, 793, 989]
+    },
+    {
+      "path": "references/hardware/try9_resources/TRY9_B_D_NATIVE_SIX_RM_MANIFEST.json",
+      "sha256": "65097e8669a2d8f7396847830e0501f5700a49e8718f88dea9948e846ee9bc80",
+      "upstream": "RPTest/hardware/TRY9_B_D_NATIVE_SIX_RM_MANIFEST.json"
+    },
+    {
+      "path": "references/hardware/try9_resources/TRY9_DUAL_RP_PARALLEL_CAPABILITY_REVIEW.md",
+      "sha256": "d07c9792cb68b0d05f34706e79c527ee9db4d49e5a9f7eb60c6d98fb51c7e090"
+    },
+    {
+      "path": "references/hardware/try9_resources/TRY9_SINGLE_DMA_HANDOFF_PROTOCOL_DRAFT.md",
+      "sha256": "1b1600232634c8f903dcc7de9d4e7ee67e3f93b9791e9b2044c14ae7eaa4a46d"
+    },
+    {
+      "path": "references/hardware/try9_resources/READONLY_EVIDENCE.json",
+      "sha256": "e5a7172cc4001d16b372dcc8ddc255df335ae05f48674c8dc597a9199b027c41"
+    }
+  ],
+  "evidence_boundary": {
+    "matching_six_firmware_identities": true,
+    "full_bd_and_router_rtl_independently_available": false,
+    "matched_windows_rtl_review_received": true,
+    "basis": "20261230 matched RTL review supersedes older blanket both-RPs-idle conclusion for the explicit Guard2/receiver-proof candidate only; no board certification",
+    "boot_validation_added": false
+  },
+  "resources": [
+    {"id": "RP0", "logical_id": 10, "rp_id": 0, "scope": "target partition compute/config exclusion"},
+    {"id": "RP1", "logical_id": 11, "rp_id": 1, "scope": "target partition compute/config exclusion"},
+    {"id": "NPU", "logical_id": 20, "scope": "single nonpreemptive inference/model context"},
+    {"id": "REC", "logical_id": 99, "scope": "one FPGA Manager configuration channel"},
+    {"id": "AXI_DMA_ROUTER", "scope": "one Simple DMA MM2S/S2MM plus exclusive route0/1; PS HP0"},
+    {"id": "MM2S_GENERATION", "scope": "one input transfer at a time; release only this channel after fresh completion/length check"},
+    {"id": "S2MM_CONTEXT", "scope": "original RP0 address/length/result Buffer retained while parked; no reset/reprepare/overwrite"},
+    {"id": "STATIC_WRITER", "scope": "ImageMake output and last AXI B; PS HP2"},
+    {"id": "CDMA", "scope": "NPU PS/PL transfer, one command generation; PS HP1"},
+    {"id": "PS_ARENA_OWNERSHIP", "scope": "current native whole-arena cache_device ownership, not BufferLease byte intervals"},
+    {"id": "GPIO_MAILBOX", "scope": "one outstanding mailbox command, atomic low/high response and shared shadow/control"},
+    {"id": "SDK_CONTEXT", "scope": "resident sessions, MMU/model selection, callbacks and INPUT consumption lease"},
+    {"id": "W3_SERIAL_FALLBACK", "scope": "current serial Runtime/Registry/Session engineering exclusion, not a physical bus"}
+  ],
+  "implemented_profiles": {
+    "fixed-rm-handoff-candidate": {
+      "default": false,
+      "explicit_authorization_required": true,
+      "board_validated": false,
+      "generic_runtime_integrated": false,
+      "npu_or_dpr_allowed": false,
+      "sequence": "RP0 RX before TX -> fresh MM2S done -> Guard2 -> route1 0x3D -> ImageMake MM2S -> RP1 receiver input_done/E0/E8 -> route0 0x3C -> Guard3 -> same RX completion -> Writer last B -> range CPU sync",
+      "cache_ownership": "five cache-line/guard-disjoint ranges prefilled before start; no CPU data access until both outputs complete; descriptor updates owned by one standalone Session",
+      "arithmetic_overlap_observable": false,
+      "rta_eligible": false
+    },
+    "serial": {
+      "default": true,
+      "full_device_api_exclusion": true,
+      "cpu_private_contexts_can_overlap_devices": true,
+      "new_rta_certification": false,
+      "note": "actual runtime model, not an assertion that every shared resource is physically identical"
+    },
+    "fft-npu-window": {
+      "default": false,
+      "explicit_authorization_required": true,
+      "eligible_fft_function_ids": [100, 120, 140, 160],
+      "eligible_rp": 0,
+      "npu_phase": "after actual RUN store and current epoch/input/clear validation; close before SDK allocation/CDMA/output",
+      "dpr_or_m2_or_imagemake_overlap_allowed": false,
+      "shared_arena_access": "exclusive FFT transaction lease; NPU compute uses retained PL DDR; provider calls excluded at boundaries",
+      "rta_eligible": false,
+      "pure_ip_overlap_proven": false
+    }
+  },
+  "operation_resources_serial": {
+    "rp0_fft_nms": ["RP0", "AXI_DMA_ROUTER", "PS_ARENA_OWNERSHIP", "GPIO_MAILBOX", "W3_SERIAL_FALLBACK"],
+    "rp1_m2": ["RP1", "AXI_DMA_ROUTER", "PS_ARENA_OWNERSHIP", "GPIO_MAILBOX", "W3_SERIAL_FALLBACK"],
+    "rp1_imagemake": ["RP1", "AXI_DMA_ROUTER", "STATIC_WRITER", "PS_ARENA_OWNERSHIP", "GPIO_MAILBOX", "W3_SERIAL_FALLBACK"],
+    "npu_upload_or_full_forward": ["NPU", "CDMA", "PS_ARENA_OWNERSHIP", "SDK_CONTEXT", "W3_SERIAL_FALLBACK"],
+    "dpr0": ["RP0", "REC", "GPIO_MAILBOX", "W3_SERIAL_FALLBACK"],
+    "dpr1": ["RP1", "REC", "GPIO_MAILBOX", "W3_SERIAL_FALLBACK"]
+  },
+  "buffer_permissions": "existing all-or-none inode/storage byte interval read/write leases, retained through final physical completion",
+  "release_conditions": {
+    "AXI_DMA_ROUTER": "legacy serial checks retained; candidate may park live RP0 with Guard2 and retained S2MM, reuse only completed MM2S, and return after RP1 receiver-side complete input proof; never infer CDC drain from MM2S IOC alone",
+    "STATIC_WRITER": "frame_done, accepted=done, outstanding=0, last B, stable snapshot and required cache ownership handoff",
+    "CDMA": "matching command generation, local completion and required cache sync; not a proof of global Native drain",
+    "REC": "real firmware load/state/restore result; configuration completion never advances DAG",
+    "NPU": "actual SDK completion, output return, required ownership/lease persistence and final Backend callback",
+    "DPR_PRECONDITION": "retain existing target isolation plus shared DMA/Writer/mailbox/global safe drain; non-target parallel execution not authorized"
+  },
+  "validation_stages": {
+    "A": {"pair": "RP0 NMS + RP1 ImageMake", "status": "CANDIDATE_PHASE_INTERFACE_IMPLEMENTED_BOARD_UNVALIDATED", "run_authorized_by_this_contract": false},
+    "B": {"pair": "RP0 FFT + RP1 M2", "status": "BLOCKED_SINGLE_DMA_AND_EXCLUSIVE_RETURN_ROUTE", "run_authorized_by_this_contract": false},
+    "C": {"pair": "RP0 FFT + real NPU", "status": "EXISTING_CONTROLLED_COMPUTE_WINDOW_ONLY", "run_authorized_by_this_contract": false},
+    "D": {"pair": "four tasks/51 nodes", "status": "R18_SERIAL_SINGLE_JOB_PASSED_NOT_PARALLEL_ACCEPTANCE", "run_authorized_by_this_contract": false}
+  },
+  "new_stage_order": ["NMS_IMAGEMake_SERIAL_NUMERIC_THEN_HANDOFF", "FFT_IFFT_IMAGEMake_ONLY_AFTER_STAGE_A_PASSES"],
+  "requires_hardware_reply": [
+    "No new DMA/Router/Shell is requested; first validate the received Guard2/receiver-proof draft on the board",
+    "Current config_done does not expose raw NMS result-ready or arithmetic busy; report result retention/stage handoff separately from compute overlap",
+    "Only if FFT is blocked by output backpressure, report evidence before considering the optional pre-Guard capture FIFO; no FIFO/register from draft section E is implemented",
+    "NPU/DPR and generic Runtime integration require later independent validation, not this standalone candidate"
+  ]
+}

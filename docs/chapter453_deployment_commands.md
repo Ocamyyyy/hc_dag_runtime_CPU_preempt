@@ -1,5 +1,10 @@
 # 4.5.3：四RM单Job与独立FFT/NPU验证
 
+当前双RP定向候选增量包：`dual_rp_try9-phase-r19.tar.gz`，在r18安装上只新增分阶段探针，
+不替换正式运行二进制。先NMS＋ImageMake，再经审核开展FFT/IFFT＋ImageMake，
+无NPU、无程序内DPR。每阶段实际运行前必须完全断电再上电；命令见`dual_rp_handoff_board_commands.md`。
+候选未板测，不将阶段保持或API重叠写成算核并行。
+
 当前r18增量包：`formal_joint_try9-real-npu-r18.tar.gz`，覆盖已安装r17。
 本轮仅切换真实NPU，保留r17运行时、同一合同及串行保护；完整安装/冷启动/预检查/执行命令见
 `r18_real_npu_comparison.md`。实际运行前必须完全断电再上电；不删除lease、不自动重试。

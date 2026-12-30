@@ -124,15 +124,21 @@ def main():
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(manifest_path, target)
         for name in ("chapter453_deployment_commands.md", "chapter453_board_review_20230302.md",
-                     "r10_memory_and_startup_review.md", "r10_board_commands.md", "r11_fft_npu_probe.md", "r12_multiframe_and_joint.md", "r13_runtime_windows.md", "r14_bidirectional_runtime.md", "r15_reference_execution.md", "r16_npu_timing.md", "r17_runtime_mechanisms.md", "r18_real_npu_comparison.md"):
+                     "r10_memory_and_startup_review.md", "r10_board_commands.md", "r11_fft_npu_probe.md", "r12_multiframe_and_joint.md", "r13_runtime_windows.md", "r14_bidirectional_runtime.md", "r15_reference_execution.md", "r16_npu_timing.md", "r17_runtime_mechanisms.md", "r18_real_npu_comparison.md", "try9_resource_parallelism_review.md", "dual_rp_handoff_board_commands.md"):
             documentation = output / "docs" / name
             documentation.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(root / "docs" / name, documentation)
         verify(output, records + present)
-        for name in ("memory_diagnostics.py", "export_runtime_trace.py", "audit_board_budgets.py"):
+        for name in ("memory_diagnostics.py", "export_runtime_trace.py", "audit_board_budgets.py", "inspect_w3_resources.py", "check_dual_rp_handoff_results.py"):
             utility = output / "tools" / name
             utility.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(root / "tools" / name, utility)
+        constraints_path = "config/hardware/w3_resource_constraints.json"
+        constraints = json.loads((root / constraints_path).read_text())
+        for name in [constraints_path, "config/hardware/dual_rp_handoff.json"] + [entry["path"] for entry in constraints["sources"]]:
+            target = local_path(output, name)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(local_path(root, name), target)
         status = dict(schema="formal-joint-package-v1", deployment_assets_complete=not missing,
                       formal_contract_requires_calibrated_budget_match=True,
                       default_timing_mode="ACTUAL_FEEDBACK", shared_device_domain="W3_GLOBAL_SERIAL_SUBMISSION",

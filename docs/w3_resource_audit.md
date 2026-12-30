@@ -1,5 +1,18 @@
 # W3资源冲突审计及未完成的并行通路
 
+## r18后更新
+
+最新匹配RTL复核已修正下段“必须双RP idle”的笼统结论，仅对显式Guard2、原S2MM保留、
+RP1接收端完整交付的候选流程开放独立定向板测。见`dual_rp_handoff_board_commands.md`。
+候选软件不等于板端已验证能力，通用Runtime仍保留原保护，NPU/DPR不混入首次实验。
+
+当前结论与资源约束以`try9_resource_parallelism_review.md`和
+`config/hardware/w3_resource_constraints.json`为准。已核对TRY9发布合同明确要求
+单DMA、独占route及切换前双RP idle；独立Writer并不自动授权后台切route。
+已有`fft-npu-window`已接入通用Runtime/Backend的受控FFT计算窗口，不仅是独立探针；
+r18仍选择serial对照。下文为早期审计记录，其中“通用路径尚未实现”不能据此否认后续的受限窗口，
+也不能把该窗口扩大为M2/ImageMake/DPR通用并行。本轮未修改硬件或删除保护。
+
 本文件记录实际实现，不把独立Worker、异步在途或API窗口重叠称为硬件计算并行。
 通用DAG入口没有删除native安全检查，没有改变DMA顺序、cache同步或全局排空条件。
 独立板测探针的受限例外及证据边界见下节，不等同通用资源分域完成。

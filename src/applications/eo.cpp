@@ -35,6 +35,7 @@ int soft_imagemake_quantize(int, unsigned, unsigned);
 #include "api.h"
 #include "shared_device.h"
 #include "nms.h"
+#include "dual_rp_handoff.h"
 #include "device/fpga_session_guard.h"
 extern "C" void eo_device_timing(uint64_t*,uint64_t*);
 #include <opencv2/imgcodecs.hpp>
@@ -667,6 +668,48 @@ public:
 EoSession::EoSession(std::string output, bool experimental_npu_dpr)
     : impl_(std::make_unique<Impl>(std::move(output),experimental_npu_dpr)) {}
 EoSession::~EoSession() { shutdown(); }
+EoDualRpProbeResult EoSession::dual_rp_probe(const std::vector<uint8_t>& input,std::vector<uint8_t>& output,
+    const std::vector<uint8_t>& image,std::vector<uint8_t>& image_output,bool handoff,int fft_mode){
+    EoDualRpProbeResult result;
+    std::unique_lock<std::mutex> lock(impl_->mutex);
+#ifdef HC_HAS_EO_SDK
+    DagDualRpTask task{};
+    if(!impl_->ready||impl_->closed||impl_->poisoned||!impl_->npu_timing||impl_->window_enabled||impl_->shared_mode||
+       image.size()!=1638400||image_output.size()!=819200||input.size()<36||fft_mode>3||fft_mode< -1){
+        result.error="fixed-RP exclusive FPGA-only probe requires valid buffers and initialized hardware";return result;
+    }
+    const size_t expected=fft_mode<0?32+4*((dag_le32(input.data()+8)+31)/32):input.size();
+    if(output.size()!=expected){result.error="RP0 output capacity mismatch";return result;}
+    const auto step=[&](int status){if(status)throw std::runtime_error("dual-RP phase failed; retain DMA contexts and all buffers");};
+    bool acquired=false;
+    try{
+        step(hc_experimental_eo_operation_begin(HC_EO_DEVICE_PREPARATION));acquired=true;
+        step(dag_dual_rp_prepare(&task,input.data(),input.size(),image.data(),fft_mode));
+        step(dag_dual_rp_start(&task));step(dag_dual_rp_wait_input(&task));
+        if(handoff)step(dag_dual_rp_park(&task));else step(dag_dual_rp_rp0_finish(&task));
+        step(dag_dual_rp_image_start(&task));step(dag_dual_rp_image_input_done(&task));
+        if(handoff)step(dag_dual_rp_rp0_finish(&task));
+        step(dag_dual_rp_finish(&task,output.data(),image_output.data()));result.success=true;
+    }catch(const std::exception& error){
+        result.error=error.what();impl_->poisoned=true;ffttest_session_quarantine();
+    }
+    if(acquired)hc_experimental_eo_operation_end();
+    result.phase=task.phase;result.generation=task.generation;
+    result.rx_status_at_park=task.rx_status_at_park;result.rx_status_before_restore=task.rx_status_before_restore;
+    result.timeline={{"rp0_input_submit_ns",task.rp0_submit_ns},{"rp0_input_dma_done_ns",task.rp0_input_done_ns},
+        {"guard2_confirm_ns",task.guard2_ns},{"route1_ack_ns",task.route1_ns},
+        {"image_input_submit_ns",task.image_submit_ns},{"image_input_dma_done_ns",task.image_input_done_ns},
+        {"image_receiver_delivered_ns",task.image_delivered_ns},{"route0_ack_ns",task.route0_ns},
+        {"guard3_confirm_ns",task.guard3_ns},{"rp0_result_dma_done_ns",task.rp0_complete_ns},
+        {"writer_last_b_observed_ns",task.writer_complete_ns},{"both_cpu_visible_ns",task.complete_ns}};
+    std::copy(task.writer,task.writer+10,result.writer.begin());
+    std::copy(task.writer_at_delivery,task.writer_at_delivery+10,result.writer_at_delivery.begin());
+#else
+    (void)input;(void)output;(void)image;(void)image_output;(void)handoff;(void)fft_mode;
+    result.error="real localized EO hardware adapter not compiled";
+#endif
+    return result;
+}
 EoFftNpuProbeResult EoSession::fft_npu_probe(const std::vector<uint8_t>& input,
                                             std::vector<uint8_t>& output,bool overlap,unsigned frames){
     std::lock_guard<std::mutex> lock(impl_->mutex);

@@ -171,6 +171,7 @@ int hardware_open(Hardware *,const Options *);
 int hardware_finish(Hardware *);
 void hardware_close(Hardware *);
 int cache_sync(Hardware *,int);
+int cache_sync_buffer(Hardware *,const Buffer *,int);
 int buffer_upload(Hardware *,const Buffer *,const unsigned char *,int);
 int buffer_download(Hardware *,const Buffer *,unsigned char *,int);
 int buffer_canaries(Hardware *,const Buffer *,int);
