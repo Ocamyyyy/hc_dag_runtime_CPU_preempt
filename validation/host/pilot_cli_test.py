@@ -20,6 +20,12 @@ def main():
         base = [executable, "--root", source, "--single-job", "--output", str(output)]
         inspected = subprocess.run(base + ["--inspect-only"], capture_output=True, text=True, check=True)
         report = json.loads(inspected.stdout)
+        directed = subprocess.run(base + ["--inspect-only", "--phase-scenario", "config/experiments/fft_npu_bidirectional.json"], capture_output=True, text=True)
+        directed_report = json.loads(directed.stdout)
+        assert directed_report["frozen_offsets_changed_in_memory_only"]
+        assert not directed_report["directed_scenario_rta_certified"]
+        assert directed_report["scheduled_computation_nodes"] == 51
+        assert [task["offset_us"] for task in directed_report["tasks"]] == [0, 0, 42000000, 44000000]
         assert report["scheduled_computation_nodes"] == 51 and len(report["tasks"]) == 4
         assert not report["hardware_executed"] and not report["ready_for_run"]
         assert report["real_entrypoint_wired"] and report["backend_blockers"] == []

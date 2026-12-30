@@ -23,6 +23,10 @@ def export_trace(source, destination, rec_resource=99):
                   "worker_queue_wait_us", "shared_resource_wait_us", "device_api_us", "data_transfer_us",
                   "hardware_active_us", "reference_read_us", "shared_resource_domain", "configuration_prepare_us",
                   "configuration_load_call_us", "configuration_restore_us",
+                  "callback_emit_monotonic_us", "completion_handler_monotonic_us", "callback_to_handler_us",
+                  "eo_mode", "eo_reference_manifest_sha256", "eo_job_reference_binding_us", "compute_complete_monotonic_us",
+                  "physical_resource_release_monotonic_us", "backend_resource_release_monotonic_us", "reference_dependencies_advanced_early", "eo_reference_inputs",
+                  "ready_us", "compute_complete_us", "physical_resource_release_us",
                   "actual_configuration_us", "start_error_us", "end_error_us", "potential_execution_saving_us",
                   "potential_configuration_saving_us", "certified_saving_us", "status", "error_code"],
         "jobs": ["task_id", "job_id", "release_us", "finish_us", "response_us", "deadline_us",
@@ -44,6 +48,7 @@ def export_trace(source, destination, rec_resource=99):
     handles, writers = {}, {}
     slices, seen_cpu = {}, set()
     logical_slices = {}
+    ready_times = {}
     counters, rows = {}, 0
     resource_occupancy, control_cost = {}, dict(count=0, total_us=0, max_us=0)
     runtime_state, observation_end = {}, 0
@@ -92,6 +97,8 @@ def export_trace(source, destination, rec_resource=99):
                 if row.get("schema") != "runtime-event-v2":
                     raise ValueError("unsupported event schema")
                 tags, request = row.get("tags", {}), row.get("request_id")
+                if event == "NODE_READY":
+                    ready_times[(row["job_id"], row["node_id"])] = row["time_us"]
                 if event == "NODE_COMPLETE":
                     for name, value in tags.items():
                         if name.startswith("component_") and name.endswith("_us"):
@@ -145,6 +152,9 @@ def export_trace(source, destination, rec_resource=99):
                     node = {key: row.get(key) for key in columns["nodes"]}
                     node.update(tags)
                     node.update(actual_start_us=row["start_us"], actual_end_us=row["end_us"],
+                                ready_us=ready_times.pop((row["job_id"], row["node_id"]), None),
+                                compute_complete_us=int(tags["compute_complete_monotonic_us"])-row["experiment_epoch_monotonic_us"] if tags.get("compute_complete_monotonic_us") else row["end_us"],
+                                physical_resource_release_us=int(tags["physical_resource_release_monotonic_us"])-row["experiment_epoch_monotonic_us"] if tags.get("physical_resource_release_monotonic_us") else None,
                                 estimated_execution_us=row["conservative_execution_us"], actual_execution_us=measured,
                                 start_error_us=row["start_us"] - planned_start if planned_start >= 0 and row["start_us"] is not None else None,
                                 end_error_us=row["end_us"] - planned_end if planned_end >= 0 and row["end_us"] is not None else None,
@@ -169,6 +179,7 @@ def export_trace(source, destination, rec_resource=99):
                     logical_resource(row, "CONFIG_BUDGET", int(tags["logical_start_us"]), int(tags["logical_release_us"]))
                     logical_resource(row, "REC_BUDGET", int(tags["logical_start_us"]), int(tags["logical_release_us"]), rec_resource)
                 elif event in ("JOB_COMPLETE", "JOB_FAIL", "JOB_SETTLED", "JOB_DROPPED"):
+                    ready_times = {key: value for key, value in ready_times.items() if key[0] != row.get("job_id")}
                     finish, release = row.get("end_us"), row.get("start_us")
                     deadline = int(tags.get("deadline_us", -1))
                     job = dict(tags, task_id=row.get("task_id"), job_id=row.get("job_id"),
@@ -222,10 +233,37 @@ def export_trace(source, destination, rec_resource=99):
             handle.close()
 
 
+def export_device_log(source, destination):
+    destination = Path(destination)
+    counts = {}
+    with Path(source).open() as stream, (destination / "device_operations.csv").open("w", newline="") as output:
+        writer = csv.DictWriter(output, fieldnames=["event", "operation", "detail", "begin_ns", "end_ns", "duration_ns", "rc", "raw_record_json"])
+        writer.writeheader()
+        for line in stream:
+            row = json.loads(line)
+            name = row["event"]
+            counts[name] = counts.get(name, 0) + 1
+            writer.writerow(dict(event=name, operation=row.get("operation"), detail=row.get("detail"),
+                begin_ns=row.get("begin_ns", row.get("start_ns", row.get("ns"))), end_ns=row.get("end_ns"),
+                duration_ns=row.get("duration_ns"), rc=row.get("rc"), raw_record_json=json.dumps(row, sort_keys=True)))
+    (destination / "device_evidence.json").write_text(json.dumps(dict(events=counts,
+        clock="absolute CLOCK_MONOTONIC nanoseconds; align using runtime experiment_epoch_monotonic_us * 1000",
+        hardware_parallelism="NOT_INFERRED_FROM_API_OR_RUN_STORE_OVERLAP",
+        required_evidence="current-run NPU counter progress within actual FFT DMA envelope; completion and output checks remain mandatory",
+        timings="nested lease fsync/store and API suboperations must not be added twice"), indent=2) + "\n")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Stream a complete runtime JSONL archive into plotting CSVs; never runs hardware")
     parser.add_argument("trace", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--rec-resource", type=int, default=99)
+    parser.add_argument("--device-log", type=Path)
     options = parser.parse_args()
     export_trace(options.trace, options.output, options.rec_resource)
+    if options.device_log:
+        try:
+            export_device_log(options.device_log, options.output)
+        except Exception:
+            (options.output / "DEVICE_EXPORT_INCOMPLETE").write_text("native operation export failed; preserve original JSONL\n")
+            raise

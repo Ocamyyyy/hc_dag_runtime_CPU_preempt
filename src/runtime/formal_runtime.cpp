@@ -1,6 +1,7 @@
 #include "runtime/runtime_manager.h"
 #include "runtime/dispatcher.h"
 #include "runtime/runtime_diagnostics.h"
+#include "backend/execution_payload.h"
 #include <algorithm>
 #include <stdexcept>
 
@@ -132,6 +133,7 @@ void RuntimeManager::formal_plan() {
     if(!formal_dirty_ && std::none_of(formal_devices_.begin(),formal_devices_.end(),[&](const auto& entry){return now>(entry.second.configuring&&!entry.second.verifying?entry.second.rec_end:entry.second.end);} ))return;
     const bool changed=formal_dirty_;formal_dirty_=false;last_plan_tick_=now;
     std::vector<chapter4::FixedOccupancy> fixed;
+    std::set<int> reference_tail_resources;
     for (const auto& entry : formal_devices_) {
         const auto& flight = entry.second;
         bool api_finished=false;
@@ -153,9 +155,12 @@ void RuntimeManager::formal_plan() {
         const auto& task = formal_->contract().tasks.at(flight.ref.task);
         const auto batch = formal_batches_.find(flight.resource);
         const auto end = batch == formal_batches_.end() ? flight.end : std::max(flight.end,batch->second.end);
+        const auto& owner=*active_jobs_.at(flight.job_id);
+        const bool reference_tail=reference_dependencies_released_.count(owner.node_instances.at(flight.node_id).trace.request_id)>0;
+        if(reference_tail)reference_tail_resources.insert(flight.resource);
         fixed.push_back({flight.resource,std::max(now+1,end),
             flight.configuring && !flight.verifying ? std::max(now+1,flight.rec_end) : 0,
-            task.hard ? std::optional<chapter4::Ref>(flight.ref) : std::nullopt});
+            task.hard&&!reference_tail ? std::optional<chapter4::Ref>(flight.ref) : std::nullopt});
     }
     for (const auto& entry : formal_batches_) if (!formal_devices_.count(entry.first))
         fixed.push_back({entry.first,std::max(now+1,entry.second.end),0,{}});
@@ -171,10 +176,12 @@ void RuntimeManager::formal_plan() {
     if(diagnose)hc_runtime_diagnostic("HARD_PREDICTION_END","");
     if (formal_->actual_feedback()) {
         std::vector<chapter4::FixedOccupancy> soft;
-        for (const auto& flight : fixed) if (!flight.hard_node) soft.push_back(flight);
+        for (const auto& flight : fixed) if (!flight.hard_node&&!reference_tail_resources.count(flight.resource)) soft.push_back(flight);
         formal_->set_soft_occupancies(std::move(soft));
-        for (const auto& saving : pending_savings_) formal_->record_saving(saving);
-        pending_savings_.clear();
+        if(reference_dependencies_released_.empty()){
+            for (const auto& saving : pending_savings_) formal_->record_saving(saving);
+            pending_savings_.clear();
+        }
         const bool unknown_soft=std::any_of(formal_devices_.begin(),formal_devices_.end(),[&](const auto& entry){
             const auto& flight=entry.second;
             return !formal_->contract().tasks.at(flight.ref.task).hard && now>(flight.configuring&&!flight.verifying?flight.rec_end:flight.end);
@@ -200,7 +207,7 @@ void RuntimeManager::formal_plan() {
             {"schedule_revision",std::to_string(trace.initial_schedule_revision)}};
         record_trace(std::move(record));
     }
-    if(changed||last_plan_trace_tick_<0||now-last_plan_trace_tick_>=std::max<chapter4::Tick>(1,1000000000/formal_->contract().tick_ns)){
+    if((changed&&control_trace_dirty_)||last_plan_trace_tick_<0||now-last_plan_trace_tick_>=std::max<chapter4::Tick>(1,1000000000/formal_->contract().tick_ns)){
         record_trace({"PREDICTION_REPLAN",{},{},{},0,-1,start_time_us_+now_us()});last_plan_trace_tick_=now;
     }
 }
@@ -235,6 +242,7 @@ void RuntimeManager::formal_submitted(NodeInstance& node) {
 }
 
 bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapter4::SoftAction>& action) {
+    if(!reference_dependencies_released_.empty()&&node->tmpl->node_type!=NodeType::CPU)return false;
     const auto ref = *formal_ref(*node);
     const auto& demand = formal_->contract().tasks.at(ref.task).nodes.at(ref.node);
     if(fft_npu_window_ && node->tmpl->node_type!=NodeType::CPU){
@@ -244,8 +252,13 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
         for(const auto& active:formal_devices_){
             if(active.second.ref==ref)continue;
             const auto kind=formal_->contract().tasks.at(active.second.ref.task).nodes.at(active.second.ref.node).type;
-            if(active.second.configuring||(!npu&&!fft)||npu||
-               (!npu&&kind!=NodeType::NPU))return false;
+            if(active.second.configuring||(!npu&&(!fft||kind!=NodeType::NPU)))return false;
+            if(npu){
+                if(kind!=NodeType::FPGA)return false;
+                const auto owner=active_jobs_.find(active.second.job_id);
+                if(owner==active_jobs_.end()||!dispatcher_->supports_npu_compute_window(
+                    owner->second->node_instances.at(active.second.node_id)))return false;
+            }
         }
     }
     if(serial_device_domain_ && node->tmpl->node_type!=NodeType::CPU){
@@ -438,7 +451,33 @@ void RuntimeManager::formal_progress(const RuntimeEvent& event) {
     const auto flight = in_flight_executions_.find(progress.request_id);
     if (flight == in_flight_executions_.end() || flight->second.job_id != progress.job_id || flight->second.node_id != progress.node_id) return;
     auto& node = active_jobs_.at(event.job_id)->node_instances.at(event.node_id);
-    if (node.tmpl->node_type != NodeType::CPU || progress.resource_id != node.execution_resource()) return;
+    if(progress.resource_id!=node.execution_resource())return;
+    if(progress.kind==ExecutionProgressKind::COMPUTE_COMPLETE){
+        if(progress.monotonic_us<start_time_us_+active_jobs_.at(event.job_id)->release_time_us||progress.monotonic_us>start_time_us_+now_us()||compute_completed_us_.count(progress.request_id))return;
+        compute_completed_us_[progress.request_id]=progress.monotonic_us;
+        RuntimeTraceRecord computed{"COMPUTE_COMPLETE",node.tmpl->task_id,node.job_id,node.node_id,progress.request_id,progress.resource_id,progress.monotonic_us};
+        computed.tags["physical_resources_released"]="false";record_trace(std::move(computed));
+        const auto data=std::dynamic_pointer_cast<const InvocationPayload>(node.execution_payload);
+        auto& job=*active_jobs_.at(event.job_id);
+        if(!data||!data->reference_driven||uses_logical_budgets()||job.state.load()!=JobState::ACTIVE||node.tmpl->node_type!=NodeType::NPU)return;
+        for(const auto& next:node.tmpl->successors){
+            const auto input=std::dynamic_pointer_cast<const InvocationPayload>(job.node_instances.at(next).execution_payload);
+            if(!input||!input->reference_driven||input->inputs.empty())return;
+            for(const auto& view:input->inputs)if(!view.storage||!view.storage->read_only()||!view.storage->backing_unchanged())return;
+        }
+        reference_dependencies_released_.insert(progress.request_id);
+        const auto ref=formal_ref(node);
+        if(formal_&&ref&&formal_->contract().tasks.at(ref->task).hard)formal_jobs_.at({ref->task,ref->job}).completed.insert(ref->node);
+        for(auto* next:advance_dag(job,node.node_id,start_time_us_+now_us(),false,true)){
+            RuntimeTraceRecord ready{"NODE_READY",next->tmpl->task_id,next->job_id,next->node_id,0,next->execution_resource(),next->trace.t_ready_us};
+            ready.tags["input_source"]="VERIFIED_REFERENCE_AFTER_REAL_COMPUTE";ready.tags["producer_resources_released"]="false";
+            record_trace(std::move(ready));enqueue_node(next);
+        }
+        formal_dirty_=true;control_trace_dirty_=true;
+        record_trace({"REFERENCE_DEPENDENCIES_RELEASED",node.tmpl->task_id,node.job_id,node.node_id,progress.request_id,node.execution_resource(),start_time_us_+now_us()});
+        return;
+    }
+    if (node.tmpl->node_type != NodeType::CPU) return;
     if(formal_ && progress.kind==ExecutionProgressKind::SERVICE){
         const auto ref=*formal_ref(node);const auto unit=formal_->contract().tick_ns/1000;
         const auto service=progress.processor_service_us/unit;
@@ -462,7 +501,11 @@ void RuntimeManager::formal_progress(const RuntimeEvent& event) {
                              progress.monotonic_us,node.tmpl->wcet_us,0,progress.processor_service_us};
     report.tags["remaining_cpu_service_us"] = std::to_string(std::max<int64_t>(0,node.tmpl->wcet_us-progress.processor_service_us));
     if (logical) report.tags["logical_service_us"] = std::to_string(progress.logical_service_us);
-    record_trace(std::move(report));
+    const bool service_only=progress.kind==ExecutionProgressKind::SERVICE||progress.kind==ExecutionProgressKind::LOGICAL_SERVICE;
+    if(!service_only||progress.monotonic_us-last_service_trace_us_[progress.request_id]>=10000){
+        report.tags["service_snapshot_interval_us"]="10000";
+        record_trace(std::move(report));last_service_trace_us_[progress.request_id]=progress.monotonic_us;
+    }
     if (!formal_) return;
     const auto ref = *formal_ref(node);
     const auto& task = formal_->contract().tasks.at(ref.task);

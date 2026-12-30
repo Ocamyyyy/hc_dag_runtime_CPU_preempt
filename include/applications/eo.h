@@ -4,6 +4,20 @@
 #include <array>
 #include <map>
 
+class EoReferenceData {
+public:
+    static std::shared_ptr<EoReferenceData> load(const std::string& root,const std::string& manifest);
+    void prepare(const std::string& output_directory);
+    void bind(int task_id,std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>>& payloads) const;
+    std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>> instantiate(int task_id,const std::string& output_directory) const;
+    std::string manifest_sha256;
+private:
+    std::map<std::string,std::shared_ptr<BufferStorage>> assets_;
+    std::map<std::string,std::string> hashes_;
+    std::map<std::string,BufferView> inputs_;
+    bool prepared_{false};
+};
+
 enum class EoFunction { PREPARE = 300, IMAGE_MAKE = 310, JOIN_TRANSFER = 320, JOIN = 321, INPUT_UPLOAD = 322,
                         YOLOV5 = 330, DECODE = 340, NMS = 350 };
 

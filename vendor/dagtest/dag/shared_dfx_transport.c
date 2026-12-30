@@ -7,8 +7,11 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <spawn.h>
+#include <time.h>
 extern char **environ;
 void dag_shared_record(const char *,const char *);
+void dag_shared_operation(const char *,const char *,uint64_t,uint64_t,int) __attribute__((weak));
+static uint64_t manager_ns(void){struct timespec value;if(clock_gettime(CLOCK_MONOTONIC,&value))return 0;return (uint64_t)value.tv_sec*1000000000ull+value.tv_nsec;}
 int hardware_snapshot(Hardware *h,const char *name){
     event(&h->p,"snapshot",name,now_ms());
     for(unsigned space=0;space<3;space++){
@@ -76,11 +79,21 @@ static int await_manager(Hardware *h,const char *firmware){
     executable[length]=0;char *basename=strrchr(executable,'/');
     if(!basename||(size_t)(basename-executable)+sizeof "/fpga_manager_loader">sizeof executable)return errorf("FPGA Manager loader path too long");
     strcpy(basename+1,"fpga_manager_loader");
-    char *arguments[]={executable,"/sys/class/fpga_manager/fpga0/firmware",(char *)firmware,NULL};
+    int telemetry[2];if(pipe2(telemetry,O_CLOEXEC|O_NONBLOCK))return errorf("FPGA Manager telemetry pipe");
+    posix_spawn_file_actions_t actions;
+    int action_error=posix_spawn_file_actions_init(&actions);
+    if(action_error){close(telemetry[0]);close(telemetry[1]);return errorf("FPGA Manager spawn actions");}
+    action_error=posix_spawn_file_actions_adddup2(&actions,telemetry[1],STDOUT_FILENO);
+    if(!action_error)action_error=posix_spawn_file_actions_addclose(&actions,telemetry[0]);
+    if(action_error){posix_spawn_file_actions_destroy(&actions);close(telemetry[0]);close(telemetry[1]);return errorf("FPGA Manager spawn redirection");}
+    char *arguments[]={executable,"/sys/class/fpga_manager/fpga0/firmware",(char *)firmware,"--timing-stdout",NULL};
     pid_t pid;
     dag_shared_record("CONFIG_MANAGER_SPAWN_BEGIN",firmware);
-    int spawned=posix_spawn(&pid,executable,NULL,NULL,arguments,environ);
-    if(spawned)return errorf("spawn FPGA Manager loader: %s",strerror(spawned));
+    uint64_t spawning=manager_ns();
+    int spawned=posix_spawn(&pid,executable,&actions,NULL,arguments,environ);
+    posix_spawn_file_actions_destroy(&actions);close(telemetry[1]);
+    if(dag_shared_operation)dag_shared_operation("CONFIG_POSIX_SPAWN",firmware,spawning,manager_ns(),spawned);
+    if(spawned){close(telemetry[0]);return errorf("spawn FPGA Manager loader: %s",strerror(spawned));}
     dag_shared_record("CONFIG_MANAGER_SPAWN_RETURNED",firmware);
     int ws=0;
     uint64_t end=now_ms()+h->p.timeout;
@@ -88,15 +101,26 @@ static int await_manager(Hardware *h,const char *firmware){
         pid_t r=waitpid(pid,&ws,WNOHANG);
         if(r==pid)break;
         if(r<0&&errno==EINTR)continue;
-        if(r<0)return errorf("wait FPGA Manager child");
+        if(r<0){close(telemetry[0]);return errorf("wait FPGA Manager child");}
         if(interrupted||now_ms()>=end){
             kill(pid,SIGKILL);
             /* Do not block on an uninterruptible kernel write. */
             waitpid(pid,&ws,WNOHANG);
+            close(telemetry[0]);
             return errorf("FPGA Manager write timed out; system recovery required");
         }
         pause_us(1000);
     }
+    char timing[256];ssize_t amount=read(telemetry[0],timing,sizeof timing-1);close(telemetry[0]);
+    if(amount>0){timing[amount]=0;unsigned long long opened,beginning,ending,closed;int code;
+        if(sscanf(timing,"FMW1 %llu %llu %llu %llu %d",&opened,&beginning,&ending,&closed,&code)==5&&
+           opened&&opened<=beginning&&beginning<=ending&&ending<=closed&&dag_shared_operation){
+            dag_shared_operation("CONFIG_SYSFS_OPEN",firmware,opened,beginning,code);
+            dag_shared_operation("CONFIG_SYSFS_WRITE",firmware,beginning,ending,code);
+            dag_shared_operation("CONFIG_SYSFS_CLOSE",firmware,ending,closed,code);
+        }
+    }
+    if(dag_shared_operation)dag_shared_operation("CONFIG_CHILD_WAIT_ENVELOPE",firmware,spawning,manager_ns(),ws);
     if(!WIFEXITED(ws)||WEXITSTATUS(ws))return errorf("FPGA Manager firmware store failed");
     dag_shared_record("CONFIG_MANAGER_WRITE_COMPLETE",firmware);
     char state[128];

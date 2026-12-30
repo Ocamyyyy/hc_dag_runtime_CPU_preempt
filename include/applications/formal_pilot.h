@@ -8,6 +8,9 @@ struct PilotRmBinding {
 };
 using PilotRmBindings = std::map<std::pair<int,std::string>,PilotRmBinding>;
 
+void apply_formal_pilot_phases(chapter4::FrozenDeployment& deployment,
+    const std::map<int,chapter4::Tick>& offsets);
+
 std::map<int,std::shared_ptr<const TaskTemplate>> build_formal_pilot_tasks(
     const chapter4::FrozenDeployment& deployment, const RuntimeCpuTopology& topology,
     const PilotRmBindings& configurations);

@@ -103,7 +103,7 @@ struct SoftStreamStatistics {
 };
 
 std::vector<NodeInstance*> get_initial_ready_nodes(JobInstance&);
-std::vector<NodeInstance*> advance_dag(JobInstance&, const std::string&, int64_t);
+std::vector<NodeInstance*> advance_dag(JobInstance&, const std::string&, int64_t,bool count_completion=true,bool release_dependencies=true);
 
 class BaselineScheduler;
 class Dispatcher;
@@ -191,6 +191,10 @@ private:
     };
     std::map<int,DeviceFlight> formal_devices_;
     bool serial_device_domain_{false}, formal_dirty_{true};
+    bool control_trace_dirty_{true};
+    std::map<uint64_t,int64_t> last_service_trace_us_;
+    std::map<uint64_t,int64_t> compute_completed_us_;
+    std::set<uint64_t> reference_dependencies_released_;
     bool fft_npu_window_{false};
     std::string device_lease_job_;
     bool verify_reuse_{false};

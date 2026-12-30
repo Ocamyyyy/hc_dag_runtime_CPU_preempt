@@ -155,9 +155,33 @@ void RuntimeManager::event_loop() {
     record_trace({"EXPERIMENT_BEGIN",{},{},{},0,-1,start_time_us_});
     while (true) {
         std::vector<RuntimeEvent> events;
+        int64_t wait_us=1000;
+        if(formal_&&!uses_logical_budgets()&&!formal_dirty_){
+            bool needs_tick=false;
+            for(const auto& job:active_jobs_)for(const auto& entry:job.second->node_instances){
+                const auto state=entry.second.state.load();
+                if(state==NodeState::READY||(entry.second.tmpl->node_type==NodeType::CPU&&state!=NodeState::PENDING&&state!=NodeState::COMPLETED&&state!=NodeState::FAILED))needs_tick=true;
+            }
+            if(!needs_tick){
+                wait_us=10000;
+                const auto unit=formal_->contract().tick_ns/1000;
+                const auto elapsed=now_us();
+                const auto boundary=[&](chapter4::Tick tick){
+                    const auto remaining=tick*unit-elapsed;
+                    wait_us=std::min(wait_us,std::max<int64_t>(1,remaining));
+                };
+                for(const auto& flight:formal_devices_)boundary(flight.second.configuring&&!flight.second.verifying?flight.second.rec_end:flight.second.end);
+                for(const auto& job:formal_jobs_)for(const auto& entry:job.second.predictions){
+                    for(const auto& interval:entry.second.cpu){if(interval.start*unit>elapsed)boundary(interval.start);if(interval.end*unit>elapsed)boundary(interval.end);}
+                    if(entry.second.device){if(entry.second.device->start*unit>elapsed)boundary(entry.second.device->start);if(entry.second.device->end*unit>elapsed)boundary(entry.second.device->end);}
+                }
+                if(!quantized_completions_.empty())wait_us=std::min(wait_us,std::max<int64_t>(1,quantized_completions_.begin()->first-time_us()));
+                if(wait_us<1000)wait_us=std::min<int64_t>(1000,unit-elapsed%unit);
+            }
+        }
         {
             std::unique_lock<std::mutex> lock(eq_mutex_);
-            eq_cv_.wait_for(lock, std::chrono::milliseconds(1), [this] { return !eq_.empty(); });
+            eq_cv_.wait_for(lock, std::chrono::microseconds(wait_us), [this] { return !eq_.empty(); });
             while (!eq_.empty() && events.size() < 4096) {
                 events.push_back(std::move(eq_.front()));
                 eq_.pop();
@@ -234,6 +258,7 @@ void RuntimeManager::event_loop() {
                 return;
             }
             if(event->type!=EventType::CPU_PROGRESS)formal_dirty_=true;
+            if(event->type!=EventType::CPU_PROGRESS || (event->progress&&event->progress->kind!=ExecutionProgressKind::SERVICE&&event->progress->kind!=ExecutionProgressKind::LOGICAL_SERVICE))control_trace_dirty_=true;
             if (event->type == EventType::JOB_RELEASE) handle_job_release(*event);
             if (event->type == EventType::NODE_COMPLETE) handle_node_complete(*event);
             if (event->type == EventType::RESOURCE_IDLE) handle_resource_idle(*event);
@@ -486,6 +511,7 @@ void RuntimeManager::handle_job_release(const RuntimeEvent& event) {
 }
 
 void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
+    const auto handler_entered=time_us();
     std::vector<NodeInstance*> ready;
     {
         std::lock_guard<std::mutex> lock(jobs_mutex_);
@@ -514,6 +540,7 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
             cpu_budget_ready_.erase(result.request_id);
             physical_completions_.erase(result.request_id);
             physical_execution_seen_.erase(result.request_id);
+            last_service_trace_us_.erase(result.request_id);
             if (result.output_ownership) result.output_ownership->release();
             success = result.status == ExecutionStatus::SUCCEEDED && !cancelled;
             node.trace.error_code = result.error_code;
@@ -566,6 +593,9 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
         if (event.execution_result) {
             const auto timings=execution_timing_tags(event.execution_result->timing);
             completion.tags.insert(timings.begin(),timings.end());
+            const auto emitted=event.execution_result->timing.callback_emit_us;
+            completion.tags["callback_to_handler_us"]=std::to_string(emitted&&handler_entered>=emitted?handler_entered-emitted:-1);
+            completion.tags["completion_handler_monotonic_us"]=std::to_string(handler_entered);
             if(formal_){
                 const auto ref=formal_ref(node);
                 if(ref){completion.tags["formal_task_id"]=std::to_string(ref->task);completion.tags["formal_job_id"]=std::to_string(ref->job);completion.tags["formal_node_id"]=std::to_string(ref->node);}
@@ -579,6 +609,9 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
         completion.tags["function_id"] = std::to_string(node.tmpl->function_id);
         completion.tags["rp_id"] = std::to_string(node.tmpl->assigned_region_id);
         completion.tags["configuration_id"] = std::to_string(node.tmpl->configuration_id);
+        completion.tags["compute_complete_monotonic_us"]=std::to_string(compute_completed_us_.count(node.trace.request_id)?compute_completed_us_.at(node.trace.request_id):node.trace.t_finish_us);
+        completion.tags["physical_resource_release_monotonic_us"]=std::to_string(handler_entered);
+        completion.tags["reference_dependencies_advanced_early"]=reference_dependencies_released_.count(node.trace.request_id)?"true":"false";
         completion.tags["initial_planned_start_us"] = std::to_string(node.trace.initial_planned_start_us);
         completion.tags["initial_planned_end_us"] = std::to_string(node.trace.initial_planned_end_us);
         completion.tags["submitted_planned_start_us"] = std::to_string(node.trace.submitted_planned_start_us);
@@ -593,7 +626,13 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
         completion.tags["logical_budget_us"] = std::to_string(uses_logical_budgets() ? node.tmpl->wcet_us : 0);
         completion.tags["logical_start_us"] = std::to_string(node.trace.t_dispatch_us-start_time_us_);
         if (formal_) completion.tags["logical_feedback_tick"] = std::to_string(formal_tick());
+        if(node.tmpl->node_type==NodeType::CPU&&node.trace.processor_service_us>=0){
+            RuntimeTraceRecord service{"CPU_SERVICE",job.task_id,node.job_id,node.node_id,node.trace.request_id,node.execution_resource(),time_us(),node.tmpl->wcet_us,0,node.trace.processor_service_us};
+            service.tags["final_processor_service_snapshot"]="true";record_trace(std::move(service));
+        }
         record_trace(std::move(completion));
+        const bool dependencies_released=reference_dependencies_released_.erase(node.trace.request_id)>0;
+        compute_completed_us_.erase(node.trace.request_id);
         if (formal_) formal_completed(node,success);
         const auto measured = node.tmpl->node_type == NodeType::CPU ? node.trace.processor_service_us : node.trace.total_node_us;
         if (node.tmpl->wcet_us > 0 && measured > node.tmpl->wcet_us)
@@ -609,7 +648,7 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
             save_job_outcome(job, JobState::FAILED);
             return;
         }
-        ready = advance_dag(job, node.node_id, time_us());
+        ready = advance_dag(job, node.node_id, time_us(),true,!dependencies_released);
         ++successful_nodes_;
         if (job.is_complete()) {
             job.state.store(JobState::COMPLETED);
@@ -723,11 +762,12 @@ void RuntimeManager::try_dispatch() {
         }
         const auto ended=time_us();const auto elapsed=std::max<int64_t>(0,ended-begin);
         ++scheduler_calls_;scheduler_total_us_+=elapsed;scheduler_max_us_=std::max(scheduler_max_us_,static_cast<uint64_t>(elapsed));
-        if(state_changed||ended-scheduler_last_report_us_>=1000000){
+        if((state_changed&&control_trace_dirty_)||ended-scheduler_last_report_us_>=1000000){
             RuntimeTraceRecord record{"SCHEDULER_DECISION",{},{},{},0,-1,ended,0,elapsed};
             record.tags={{"calls",std::to_string(scheduler_calls_)},{"total_us",std::to_string(scheduler_total_us_)},
                 {"max_us",std::to_string(scheduler_max_us_)},{"aggregate_counters","true"}};
             record_trace(std::move(record));scheduler_last_report_us_=ended;
+            control_trace_dirty_=false;
         }
         return;
     }

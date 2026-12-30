@@ -1,0 +1,92 @@
+{
+  "schema": "eo-reference-replay-v1",
+  "scope": "fixed test1 Hard640 and case-A Soft352; no arbitrary input or end-to-end numerical certificate",
+  "source_archive_sha256": "0ae9d50b0c1f0fb389d1b4c709670e8c1596c0f2b96730763eb224a59ac84ae8",
+  "source_review": "RPTest/docs/TRY9_DUAL_MODEL_ABA_BOARD_REVIEW/README.md",
+  "batch": [
+    0,
+    1
+  ],
+  "assets": {
+    "hard_head0": {
+      "path": "data/eo/replay/hard-head0.bin",
+      "bytes": 204800,
+      "sha256": "653f86af411908fbb3ec4a8f2fb0b1614cdd8b6e30fa163eda24ddcce4702137"
+    },
+    "hard_head1": {
+      "path": "data/eo/replay/hard-head1.bin",
+      "bytes": 51200,
+      "sha256": "4a0472a73689f8483db58df19170e4b7fc550477a2617ca87cce83a7fab1d247"
+    },
+    "hard_head2": {
+      "path": "data/eo/replay/hard-head2.bin",
+      "bytes": 12800,
+      "sha256": "4b44cc09fc380b9a7ab28252664ac1cf656468a30301a2d19885bb34d30a1b14"
+    },
+    "soft_head0": {
+      "path": "data/eo/replay/soft-head0.bin",
+      "bytes": 1351680,
+      "sha256": "9d5875cf6f48600d149d4c6e12725a048d0444aa39e7f29421bce664a7c7a78c"
+    },
+    "soft_head1": {
+      "path": "data/eo/replay/soft-head1.bin",
+      "bytes": 337920,
+      "sha256": "b5159318ddac4b555065009f20f38fa23aa4aa4b53ae5b8e98fae24115697d0d"
+    },
+    "soft_head2": {
+      "path": "data/eo/replay/soft-head2.bin",
+      "bytes": 84480,
+      "sha256": "d7c0030e12a73c6ec572a768e79f0db014dd33d7cb00259f49ea786264b77443"
+    },
+    "hard_tensor": {
+      "path": "data/eo/replay/hard-tensor.bin",
+      "bytes": 1638400,
+      "sha256": "37edfb020a8b460d505d99e14dac79c364a9b49e636d49c282471143436d732d"
+    },
+    "soft_tensor": {
+      "path": "data/eo/replay/soft-tensor.bin",
+      "bytes": 901120,
+      "sha256": "d54dd7e8daa6edf8ea455985d7f91c69cec387947d8152db0cd2e9f42943e353"
+    },
+    "soft_wide": {
+      "path": "data/eo/replay/soft-wide.bin",
+      "bytes": 1802240,
+      "sha256": "2933bd5f4709a6572dbb480de083205beb2cbe264b1c1c0eb660a154ceee2259"
+    },
+    "hard_image": {
+      "path": "data/eo/test1.png",
+      "bytes": 516406,
+      "sha256": "3760131ae5123da3da0b7855fb2fbf3da53dec093b15be4f43f36192d2e69293"
+    },
+    "hard_rgb": {
+      "path": "data/eo/imagemake/data/test1.rgb",
+      "bytes": 1228800,
+      "sha256": "7501d2a557cb1e2b899d15cde8ad6ec67c8476e479b935f667cb34f254468231"
+    },
+    "hard_model": {
+      "path": "data/eo/model.json",
+      "bytes": 166246,
+      "sha256": "d324193f38662ff1ea62f13c3b937adc80ad8e14645dc14d49865a18f434428c"
+    },
+    "hard_weights": {
+      "path": "data/eo/model.raw",
+      "bytes": 7892776,
+      "sha256": "ffd21f2a5b5ee4311b267ebf11bf3ef91669147f0cf8f21545d0af7d8e42ae2f"
+    },
+    "soft_image": {
+      "path": "data/eo/soft/input.jpg",
+      "bytes": 552730,
+      "sha256": "6dc4eeb1adddcf07f68a5c7014e00e55dc14476926c0a81b0f7d51e35c2cf90c"
+    },
+    "soft_model": {
+      "path": "data/eo/soft/assets/YoloV5_s_352x640_8_BY.json",
+      "bytes": 164144,
+      "sha256": "5c4f740b76a282c0a9cacaa052a08e40f355fce7e0638396d0fd2cdb74cf7a7e"
+    },
+    "soft_weights": {
+      "path": "data/eo/soft/assets/YoloV5_s_352x640_8_BY.raw",
+      "bytes": 8032616,
+      "sha256": "b93916f36b4d1c959de2d29a6cb709dcc00b613abfffabbc8cb93eabdb153ef9"
+    }
+  }
+}

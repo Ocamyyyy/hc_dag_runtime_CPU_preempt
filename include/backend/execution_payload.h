@@ -48,6 +48,7 @@ struct ApplicationExecutionContext {
 };
 
 struct InvocationPayload final : ExecutionPayload {
+    bool reference_driven{false};
     std::shared_ptr<ApplicationExecutionContext> application_context;
     std::string contract_version;
     std::map<std::string, int64_t> parameters;

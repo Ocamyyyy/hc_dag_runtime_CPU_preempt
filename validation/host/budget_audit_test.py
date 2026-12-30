@@ -31,6 +31,11 @@ with tempfile.TemporaryDirectory(prefix="hc-budget-audit-") as temporary:
     assert report["operations"] == 2 and len(report["over_budget"]) == 1
     assert report["over_budget"][0]["delta_us"] == -20
     assert not report["parameter_changes_applied"] and not report["empirical_margin_reapplied"]
+    comparison = module.audit_series([archive, archive], parameters, base / "series")
+    assert len(comparison["sources"]) == 2 and not comparison["frozen_parameter_changes_applied"]
+    covered = next(item for item in comparison["coverage"] if item["parameter_key"] == "hard_sar:S2:CPU0")
+    assert covered["observations"] == 2 and covered["joint_max_ns"] == 80000
+    assert any(item["joint_max_ns"] is None for item in comparison["coverage"])
     package([cpu, cpu])
     try:
         module.audit(archive, parameters, base / "duplicate")

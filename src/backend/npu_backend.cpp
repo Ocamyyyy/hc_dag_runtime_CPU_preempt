@@ -3,6 +3,7 @@
 #include <condition_variable>
 #include <set>
 #include <stdexcept>
+#include <chrono>
 
 class NpuBackend::Impl {
 public:
@@ -77,6 +78,7 @@ public:
                         std::lock_guard<std::mutex> state(mutex);
                         busy = false;
                     }
+                    result.timing.resource_release_us=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
                     try { callback(std::move(result)); } catch (...) {}
                 });
         } catch (...) { accepted = false; }

@@ -90,6 +90,7 @@ int eo_done(uint64_t *run_ns){
     c->command.active||c->read_completed_gen!=c->command.generation||c->io.read(c,0x84,&status)||!w3_status_ok(status))return -1;
  if(!eo_submit_ns||eo_layer_ns<=eo_submit_ns)return errorf("missing RUN or layer timestamp");
  *run_ns=eo_layer_ns-eo_submit_ns;
+ dag_shared_compute_completed();
  fprintf(c->b.hw.log,"{\"event\":\"NPU_MMIO_TIMING\",\"submit_ns\":%" PRIu64 ",\"layer_ns\":%" PRIu64 "}\n",eo_submit_ns,eo_layer_ns);
  return w3_trace_flush(c)||w3_lease(c,"OUTPUTS_CAPTURED_RETAINED");
 }

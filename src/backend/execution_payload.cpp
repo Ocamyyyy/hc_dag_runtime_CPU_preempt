@@ -103,7 +103,7 @@ SubmitStatus BufferLease::acquire(const InvocationPayload& payload) {
         if(!locks.back().owns_lock())return SubmitStatus::RESOURCE_BUSY;
     }
     for (const auto& buffer : buffers) {
-        if (buffer->leased) return SubmitStatus::RESOURCE_BUSY;
+        if (buffer->leased&&!buffer->read_only()) return SubmitStatus::RESOURCE_BUSY;
         if (buffer->validity == BufferValidity::QUARANTINED)
             return SubmitStatus::INVALID_REQUEST;
     }
@@ -121,7 +121,7 @@ SubmitStatus BufferLease::acquire(const InvocationPayload& payload) {
     }
     storage_ = std::move(buffers);
     outputs_ = payload.outputs;
-    for (const auto& buffer : storage_) buffer->leased = true;
+    for (const auto& buffer : storage_) if(!buffer->read_only())buffer->leased = true;
     return SubmitStatus::ACCEPTED;
 }
 

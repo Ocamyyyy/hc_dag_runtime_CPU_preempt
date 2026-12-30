@@ -11,6 +11,7 @@ static uint64_t submissions;
 #include <sys/stat.h>
 #include <time.h>
 #include <inttypes.h>
+extern void dag_shared_operation(const char *,const char *,uint64_t,uint64_t,int) __attribute__((weak));
 const char *w3_recovery_relative;
 static char recovery_path[256];
 static void barrier(void){
@@ -43,9 +44,12 @@ int w3_l0(W3Context *c){B1 *b=&c->b;Hardware *h=&b->hw;uint64_t start=w3_ns();if
  const uint32_t bases[]={DMA_BASE,GPIO_BASE,GUARD_BASE};for(unsigned k=0;k<3;k++){void *m=mmap(NULL,4096,PROT_READ,MAP_SHARED,fd,bases[k]);if(m==MAP_FAILED)goto done;unsigned offsets[]={k?0:4,0x34};for(unsigned i=0;i<(k?1u:2u);i++){barrier();uint32_t v=*(volatile uint32_t *)((char *)m+offsets[i]);barrier();fprintf(h->log,"{\"event\":\"W3_DMA_GPIO_INITIAL\",\"address\":%u,\"raw\":%u}\n",bases[k]+offsets[i],v);if(!k&&v&(DMA_ERR|8)){munmap(m,4096);goto done;}}munmap(m,4096);}rc=0;
  done:for(unsigned k=0;k<2;k++)if(b->gp[k]){munmap(b->gp[k],0x100000);b->gp[k]=NULL;}if(fd>=0)close(fd);close(lock);c->stage_ns[0]=w3_ns()-start;return rc?errorf("W3 L0 initial identity/calibration/status failed"):0;
 }
-int w3_lease(W3Context *c,const char *state){char tmp[PATH_MAX];if(snprintf(tmp,sizeof tmp,"%s.tmp",c->lease)>=(int)sizeof tmp)return -1;FILE *f=fopen(tmp,"w");if(!f)return -1;
+static int w3_lease_store(W3Context *c,const char *state){char tmp[PATH_MAX];if(snprintf(tmp,sizeof tmp,"%s.tmp",c->lease)>=(int)sizeof tmp)return -1;FILE *f=fopen(tmp,"w");if(!f)return -1;
  fprintf(f,"{\"contract\":\"%s\",\"boot_id\":\"%s\",\"boot_sha256\":\"%s\",\"pid\":%ld,\"state\":",contract,c->b.hw.bootid,c->b.platform.boot_sha,(long)getpid());json_quote(f,state);fprintf(f,",\"frame\":%u,\"NPU_submissions\":%" PRIu64 ",\"all_buffers_retained\":true,\"safe_physical_release\":false,\"W1\":\"UNPROVEN\",\"PL_maintenance\":[16777216,17825792],\"PS_source\":%u,\"PS_destination\":%u,\"PS_highwater\":%zu,\"PL_extents\":[",c->frame,submissions,c->b.stage_src.phys,c->b.stage_dst.phys,c->b.hw.arena.used);
- for(unsigned i=0;i<c->b.pl_allocation_count;i++)fprintf(f,"%s{\"base\":%" PRIu64 ",\"capacity\":%" PRIu64 "}",i?",":"",c->b.pl_allocations[i].begin,c->b.pl_allocations[i].capacity);fputs("]}\n",f);int rc=fflush(f);if(!rc)rc=fsync(fileno(f));if(fclose(f))rc=-1;if(!rc)rc=rename(tmp,c->lease);return rc?-1:0;}
+ for(unsigned i=0;i<c->b.pl_allocation_count;i++)fprintf(f,"%s{\"base\":%" PRIu64 ",\"capacity\":%" PRIu64 "}",i?",":"",c->b.pl_allocations[i].begin,c->b.pl_allocations[i].capacity);fputs("]}\n",f);int rc=fflush(f);
+ if(!rc){uint64_t begin=w3_ns();rc=fsync(fileno(f));if(dag_shared_operation)dag_shared_operation("W3_LEASE_FSYNC",state,begin,w3_ns(),rc);}
+ if(fclose(f))rc=-1;if(!rc)rc=rename(tmp,c->lease);return rc?-1:0;}
+int w3_lease(W3Context *c,const char *state){uint64_t begin=w3_ns();int rc=w3_lease_store(c,state);if(dag_shared_operation)dag_shared_operation("W3_LEASE_STORE",state,begin,w3_ns(),rc);return rc;}
 int w3_valid_lease(void *p){W3Context *c=p;char id[128];if(!c||!c->admitted||!c->opened||c->b.hw.lockfd<0||interrupted||read_text("/proc/sys/kernel/random/boot_id",id,sizeof id)||strcmp(id,c->b.hw.bootid))return -1;return 0;}
 static int authority(void *p,int in_flight){(void)in_flight;W3Context *c=p;return w3_valid_lease(c)||c->b.npu_pending;}
 int w3_open(W3Context *c){B1 *b=&c->b;Hardware *h=&b->hw;if(!c->cold||!c->experiment||!access(c->lease,F_OK))return errorf("W3 requires fresh cold exclusive experiment; existing lease retained");

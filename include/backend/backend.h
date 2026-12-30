@@ -50,7 +50,7 @@ struct ExecutionPayload {
 
 enum class ExecutionProgressKind {
     START, PREEMPT, RESUME, SERVICE, LOGICAL_BEGIN, LOGICAL_SERVICE,
-    LOGICAL_PREEMPT, LOGICAL_RESUME, LOGICAL_COMPLETE, LOGICAL_CANCELLED
+    LOGICAL_PREEMPT, LOGICAL_RESUME, LOGICAL_COMPLETE, LOGICAL_CANCELLED, COMPUTE_COMPLETE
 };
 struct ExecutionProgress {
     ExecutionProgressKind kind{ExecutionProgressKind::START};
@@ -88,6 +88,8 @@ struct ExecutionTiming {
     int64_t configuration_prepare_us{-1}, configuration_load_call_us{-1}, configuration_restore_us{-1};
     int64_t model_select_us{-1};
     int64_t reference_read_us{-1};
+    int64_t callback_emit_us{0};
+    int64_t resource_release_us{0};
     std::map<std::string,int64_t> components_us;
     std::string shared_domain;
 };
@@ -102,6 +104,8 @@ inline std::map<std::string,std::string> execution_timing_tags(const ExecutionTi
         {"configuration_restore_us",std::to_string(timing.configuration_restore_us)},
         {"model_select_us",std::to_string(timing.model_select_us)},
         {"reference_read_us",std::to_string(timing.reference_read_us)},
+        {"callback_emit_monotonic_us",std::to_string(timing.callback_emit_us)},
+        {"backend_resource_release_monotonic_us",std::to_string(timing.resource_release_us)},
         {"shared_resource_domain",timing.shared_domain}};
     for(const auto& component:timing.components_us)tags["component_"+component.first+"_us"]=std::to_string(component.second);
     return tags;

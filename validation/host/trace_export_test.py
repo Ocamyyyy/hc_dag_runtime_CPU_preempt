@@ -76,6 +76,13 @@ def main():
             backend = next(csv.DictReader(stream))
             assert backend["end_us"] == "50" and backend["processor_service_us"] == "20"
         assert json.loads((destination / "summary.json").read_text())["complete"]
+        native = root / "formal_device.jsonl"
+        native.write_text(json.dumps(dict(event="DEVICE_OPERATION_TIMING", operation="W3_LEASE_STORE", begin_ns=10, end_ns=20, duration_ns=10, rc=0)) + "\n")
+        exporter = runpy.run_path(str(Path(sys.argv[1]) / "tools/export_runtime_trace.py"))["export_device_log"]
+        exporter(native, destination)
+        assert json.loads((destination / "device_evidence.json").read_text())["events"]["DEVICE_OPERATION_TIMING"] == 1
+        with (destination / "device_operations.csv").open() as stream:
+            assert next(csv.DictReader(stream))["duration_ns"] == "10"
         with (destination / "components.csv").open() as stream:
             component = next(csv.DictReader(stream))
             assert component["duration_us"] == "9" and component["component"] == "stage_forward_ready"

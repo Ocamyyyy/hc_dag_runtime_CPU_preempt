@@ -6,6 +6,7 @@
 #include <mutex>
 #include <utility>
 #include <stdexcept>
+#include <chrono>
 
 namespace {
 thread_local const void* current_backend_call = nullptr;
@@ -247,6 +248,7 @@ public:
                       driver_result.start_time_us,
                       driver_result.end_time_us,
                       result.error_code});
+                result.timing.resource_release_us=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
                 callback(std::move(result));
             }); } catch (...) { driver_accepted = false; }
         if (!driver_accepted) {

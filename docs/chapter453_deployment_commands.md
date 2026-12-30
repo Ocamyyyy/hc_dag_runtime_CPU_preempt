@@ -1,6 +1,13 @@
 # 4.5.3：四RM单Job与独立FFT/NPU验证
 
-当前增量包：`formal_joint_try9-runtime-window-r13.tar.gz`，覆盖已安装r12。
+当前增量包：`formal_joint_try9-eo-reference-r15.tar.gz`，覆盖已安装r14。
+最新完整安装、冷启动、四任务EO/SAR参考模式及回传命令见`r15_reference_execution.md`。
+
+上一版增量包：`formal_joint_try9-bidirectional-r14.tar.gz`，覆盖已安装r13。
+最新完整安装、冷启动、定向相位测试及日志回传命令见`r14_bidirectional_runtime.md`。
+新增双向FFT帧交接及长尾计时；原四RM合同不变，独立相位场景不提供新RTA认证。
+
+上一版增量包：`formal_joint_try9-runtime-window-r13.tar.gz`，覆盖已安装r12。
 包含正式Runtime的实验性FFT/NPU计算窗口、串行后备、复用去重、时间分项和预算审计工具。
 完整命令及每次硬件运行前的冷启动要求见`r13_runtime_windows.md`。
 窗口模式须显式确认，尚未板测认证；不保证该负载自然出现重叠。保留r10内存诊断。

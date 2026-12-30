@@ -75,6 +75,7 @@ public:
         if (!npu && (request.target.node_type!=NodeType::FPGA || partition<0 || partition>1)) return false;
         std::lock_guard<std::mutex> lock(mutex);
         const auto implementation=registry?registry->implementation(request.target.function_id,request.target.node_type):std::nullopt;
+        if(mapping.fft_npu_window&&npu&&((rp_owned[0]&&!rp_compute_eligible[0])||(rp_owned[1]&&!rp_compute_eligible[1])))return false;
         if(mapping.fft_npu_window&&npu_owned&&!npu&&(!implementation||!implementation->independent_npu_compute))return false;
         auto& lane=lanes[npu?3:static_cast<size_t>(partition+1)];
         if (!initialized || closing || !callback || identities.count(request.request_id) || identities.size()>=65536 ||
@@ -85,7 +86,7 @@ public:
         if (!npu && !mapping.formal_shared_device && !resident(request.target)) return false;
         Work work;work.request=std::move(request);work.callback=std::move(callback);work.partition=npu?-1:partition;
         work.enqueued=clock_us();identities.insert(work.request.request_id);
-        if (npu) npu_owned=true;else rp_owned[partition]=true;
+        if (npu) npu_owned=true;else {rp_owned[partition]=true;rp_compute_eligible[partition]=implementation&&implementation->independent_npu_compute;}
         lane.pending.push_back(std::move(work));++lane.statistics.accepted;
         lane.statistics.peak_pending=std::max<uint64_t>(lane.statistics.peak_pending,lane.pending.size());
         condition.notify_all();return true;
@@ -179,9 +180,10 @@ public:
             }
             {
                 std::lock_guard<std::mutex> lock(mutex);
-                if (work->partition<0) npu_owned=false;else rp_owned[work->partition]=false;
+                if (work->partition<0) npu_owned=false;else {rp_owned[work->partition]=false;rp_compute_eligible[work->partition]=false;}
                 ++lanes[index].statistics.completed;
             }
+            completion.timing.callback_emit_us=clock_us();
             try { work->callback(std::move(completion)); } catch (...) {}
         }
         current_eo_driver=nullptr;
@@ -209,6 +211,7 @@ public:
     std::mutex join_mutex;std::condition_variable condition;
     std::array<Lane,4> lanes;
     std::array<bool,2> rp_owned{{false,false}};
+    std::array<bool,2> rp_compute_eligible{{false,false}};
     std::set<uint64_t> identities,configuration_identities;
     bool initialized{false},session_ready{false},closing{false},npu_owned{false},soft_supported{false},shutdown_complete{false};
 };

@@ -124,7 +124,7 @@ std::vector<NodeInstance*> get_initial_ready_nodes(JobInstance& job) {
  */
 std::vector<NodeInstance*> advance_dag(JobInstance& job,
                                         const std::string& completed_node_id,
-                                        int64_t finish_time_us)
+                                        int64_t finish_time_us,bool count_completion,bool release_dependencies)
 {
     std::vector<NodeInstance*> newly_ready;
 
@@ -132,7 +132,7 @@ std::vector<NodeInstance*> advance_dag(JobInstance& job,
     const NodeTemplate* tmpl = job.tmpl->find_node(completed_node_id);
     if (!tmpl) return newly_ready;
 
-    for (const auto& succ_id : tmpl->successors) {
+    if(release_dependencies)for (const auto& succ_id : tmpl->successors) {
         auto it = job.node_instances.find(succ_id);
         if (it == job.node_instances.end()) continue;
 
@@ -150,7 +150,7 @@ std::vector<NodeInstance*> advance_dag(JobInstance& job,
     }
 
     // 更新 job 完成计数
-    job.completed_nodes.fetch_add(1);
+    if(count_completion)job.completed_nodes.fetch_add(1);
 
     return newly_ready;
 }

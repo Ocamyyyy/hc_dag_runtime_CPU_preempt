@@ -80,6 +80,9 @@ def main():
             raise ValueError("default functional manifest differs from explicit frozen pin")
         candidate = json.loads((frozen / "candidate_identity.json").read_text())
         records = records_for(catalog, configuration["asset_groups"])
+        eo_references = json.loads((root / "config/applications/eo_reference.json").read_text())
+        known_paths = {entry["path"] for entry in records}
+        records += [entry for entry in eo_references["assets"].values() if entry["path"] not in known_paths]
         verify(root, records)
         executable = build / "formal_joint_board_test"
         with executable.open("rb") as stream:
@@ -121,7 +124,7 @@ def main():
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(manifest_path, target)
         for name in ("chapter453_deployment_commands.md", "chapter453_board_review_20230302.md",
-                     "r10_memory_and_startup_review.md", "r10_board_commands.md", "r11_fft_npu_probe.md", "r12_multiframe_and_joint.md", "r13_runtime_windows.md"):
+                     "r10_memory_and_startup_review.md", "r10_board_commands.md", "r11_fft_npu_probe.md", "r12_multiframe_and_joint.md", "r13_runtime_windows.md", "r14_bidirectional_runtime.md", "r15_reference_execution.md"):
             documentation = output / "docs" / name
             documentation.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(root / "docs" / name, documentation)

@@ -1,5 +1,6 @@
 #include "applications/eo.h"
 #include "runtime/runtime_diagnostics.h"
+#include "device/device_handoff.h"
 #include <cstring>
 #include <mutex>
 #include <stdexcept>
@@ -8,6 +9,14 @@
 #include <chrono>
 #include <atomic>
 #include <condition_variable>
+#include <filesystem>
+#include <fstream>
+#include <fcntl.h>
+#include <unistd.h>
+#include <linux/memfd.h>
+#include <sys/syscall.h>
+#include "icraft-xir/utils/json.hpp"
+extern "C" int sha256_fd(int,char[65]);
 #include "runtime/cpu_worker.h"
 extern "C" {
 #include "csa_fpga_backend.h"
@@ -253,6 +262,11 @@ public:
     }
     ExecutionResult execute(const ExecutionRequest& request, ExecutionTiming& timing) {
         const auto waiting=execution_clock_us();
+        DeviceHandoff::NpuTurn npu_turn(handoff,window_enabled&&request.target.node_type==NodeType::NPU);
+#ifdef HC_HAS_EO_SDK
+        const auto turn_identity=request.job_id+"/"+request.node_id+"/request="+std::to_string(request.request_id);
+        if(window_enabled&&request.target.node_type==NodeType::NPU)dag_shared_record("NPU_TURN_REQUESTED",turn_identity.c_str());
+#endif
         std::unique_lock<std::mutex> lock(mutex);
 #ifdef HC_HAS_EO_SDK
         const auto function_id=request.target.function_id;
@@ -260,11 +274,27 @@ public:
             (function_id==100||function_id==120||function_id==140||function_id==160);
         wait_window_owner(lock,!eligible);
 #endif
+        npu_turn.acquired();
+#ifdef HC_HAS_EO_SDK
+        if(window_enabled&&request.target.node_type==NodeType::NPU)dag_shared_record("NPU_TURN_ACQUIRED",turn_identity.c_str());
+#endif
         timing.api_start_us=execution_clock_us();
         timing.shared_wait_us=timing.api_start_us-waiting;
         timing.shared_domain="W3_GLOBAL_SESSION_LEASE_ENGINEERING_PROTECTION";
         if (!ready || closed || poisoned) return failure("EO SDK/session unavailable or quarantined", poisoned);
 #ifdef HC_HAS_EO_SDK
+        std::shared_ptr<void> completion_hook;
+        if(request.target.node_type==NodeType::NPU&&(request.target.function_id==330||request.target.function_id==420)){
+            dag_shared_completion_hook([](void* owner){
+                const auto& original=*static_cast<const ExecutionRequest*>(owner);
+                if(original.on_progress){ExecutionProgress progress;progress.kind=ExecutionProgressKind::COMPUTE_COMPLETE;
+                    progress.request_id=original.request_id;progress.job_id=original.job_id;progress.node_id=original.node_id;
+                    progress.resource_id=original.target.resource_id;progress.monotonic_us=execution_clock_us();
+                    try{original.on_progress(std::move(progress));}catch(...){}
+                }
+            },const_cast<ExecutionRequest*>(&request));
+            completion_hook=std::shared_ptr<void>(this,[](void*){dag_shared_completion_hook(nullptr,nullptr);});
+        }
         if (ffttest_session_is_quarantined()) {
             poisoned = true;
             return failure("shared device quarantined; no further EO work admitted",true);
@@ -281,7 +311,7 @@ public:
             const bool pure_cpu=request.target.node_type==NodeType::CPU &&
                 (function==300 || function==310 || function==321 || function==340 || function==350);
             const int operation=npu_call?HC_EO_NPU_INVOCATION:pure_cpu?HC_EO_CPU_COMPUTATION:HC_EO_DEVICE_PREPARATION;
-            if(window_enabled&&window_available.load()&&request.target.node_type==NodeType::FPGA&&
+            if(window_enabled&&handoff.is_open()&&request.target.node_type==NodeType::FPGA&&
                (function==100||function==120||function==140||function==160)&&payload->contract_version=="csa-typed-dag-v1"){
                 const int admission=dag_shared_compute_enter();
                 if(admission==1)wait_window_owner(lock);
@@ -299,14 +329,20 @@ public:
                 return failure("resident-only EO FPGA binding invalidated by CONFIG; dynamic RP adapter required");
         }
         const auto read = [&](std::size_t index) {
+            const auto started=execution_clock_us();
             const auto& view = payload->inputs.at(index);
             std::vector<uint8_t> data(view.length);
-            if (!view.storage->read(view.offset, data.data(), data.size())) throw std::runtime_error("EO input read");
+            const bool success=view.storage->read(view.offset, data.data(), data.size());
+            if(payload->reference_driven)timing.components_us["reference_input_read"]+=execution_clock_us()-started;
+            if (!success) throw std::runtime_error("EO input read");
             return data;
         };
         const auto write = [&](std::size_t index, const void* data, std::size_t bytes) {
+            const auto started=execution_clock_us();
             const auto& view = payload->outputs.at(index);
-            if (view.length != bytes || !view.storage->write(view.offset, data, bytes))
+            const bool success=view.length==bytes&&view.storage->write(view.offset,data,bytes);
+            timing.components_us["output_buffer_write"]+=execution_clock_us()-started;
+            if (!success)
                 throw std::runtime_error("EO output extent/write");
         };
         const auto checked = [&](int result) { if (result) throw std::runtime_error(dag_error(native)); };
@@ -333,14 +369,17 @@ public:
                     timing.reference_read_us=reference_ns/1000;return success;
                 };
                 std::vector<uint32_t> input(bytes/4),output(bytes/4),coefficient(bytes/4);uint32_t gain=0;
-                csa_context.routed_stage=static_cast<csa_stage>(0);ExecutionResult result;
+                csa_context.routed_stage=static_cast<csa_stage>(0);ExecutionResult result;bool prefetched=false;
                 for(uint32_t frame=node.begin;frame<node.end;++frame){
                     if(request.deadline_monotonic_us&&std::chrono::duration_cast<std::chrono::microseconds>(
                        std::chrono::steady_clock::now().time_since_epoch()).count()>=request.deadline_monotonic_us)
                         throw std::runtime_error("CSA request deadline before next real DMA frame");
                     size_t local=frame-node.begin;const auto& source=payload->inputs.at(0);const auto& destination=payload->outputs.at(0);
-                    if(!reference_read(source,source.offset+local*bytes,input.data(),bytes))throw std::runtime_error("CSA input Buffer read");
-                    if(final){const auto& gains=payload->inputs.at(1);if(!reference_read(gains,gains.offset+4*local,&gain,4))throw std::runtime_error("CSA gain read");}
+                    if(!prefetched){
+                        if(!reference_read(source,source.offset+local*bytes,input.data(),bytes))throw std::runtime_error("CSA input Buffer read");
+                        if(final){const auto& gains=payload->inputs.at(1);if(!reference_read(gains,gains.offset+4*local,&gain,4))throw std::runtime_error("CSA gain read");}
+                    }
+                    prefetched=false;
                     if(m2){const auto& coefficients=payload->inputs.at(1);
                         if(!reference_read(coefficients,coefficients.offset+local*bytes,coefficient.data(),bytes))throw std::runtime_error("CSA coefficient read");}
                     csa_backend_buffer inputs[2]={{nullptr,input.data(),bytes,CSA_OWNER_CPU},{nullptr,&gain,4,CSA_OWNER_CPU}};
@@ -355,16 +394,34 @@ public:
                     if(final){const auto& gains=payload->outputs.at(1);if(!gains.storage->write(gains.offset+4*local,&gain,4))throw std::runtime_error("CSA actual gain write");}
                     timing.components_us["output_buffer_write"]+=execution_clock_us()-output_begin;
                     ++result.completed_frames;
-                    if(window_fft&&!window_available.load()&&frame+1<node.end){
+                    if(window_enabled&&!m2&&handoff.should_yield(window_fft)&&frame+1<node.end){
+                        if(!reference_read(source,source.offset+(local+1)*bytes,input.data(),bytes))throw std::runtime_error("CSA next-frame prefetch");
+                        if(final){const auto& gains=payload->inputs.at(1);if(!reference_read(gains,gains.offset+4*(local+1),&gain,4))throw std::runtime_error("CSA next-frame gain prefetch");}
+                        prefetched=true;
+                        const auto route_identity=dag_shared_fft_route_identity();
+                        dag_shared_record("BACKEND_FRAME_HANDOFF_BEGIN",identity.c_str());
                         transaction.reset();window_fft=false;
-                        wait_window_owner(lock);
-                        if(hc_experimental_eo_operation_begin(HC_EO_DEVICE_PREPARATION))
-                            throw std::runtime_error("FFT resume ownership after NPU output");
-                        transaction=std::shared_ptr<void>(this,[](void*){hc_experimental_eo_operation_end();});
-                        csa_context.routed_stage=static_cast<csa_stage>(0);
+                        const auto yielding=execution_clock_us();handoff.yield_to_npu(lock);
+                        timing.components_us["nested_frame_handoff_wait"]+=execution_clock_us()-yielding;
+                        if(handoff.is_open()){
+                            const int admission=dag_shared_compute_enter();
+                            if(admission==1)wait_window_owner(lock,true);
+                            else if(admission||hc_experimental_eo_fft_begin()){
+                                dag_shared_compute_leave();throw std::runtime_error("FFT reentry into NPU compute window failed");
+                            }else window_fft=true;
+                        }
+                        if(window_fft)transaction=std::shared_ptr<void>(this,[](void*){dag_shared_compute_leave();hc_experimental_eo_fft_end();});
+                        else{
+                            if(hc_experimental_eo_operation_begin(HC_EO_DEVICE_PREPARATION))throw std::runtime_error("FFT resume ownership after NPU output");
+                            transaction=std::shared_ptr<void>(this,[](void*){hc_experimental_eo_operation_end();});
+                        }
+                        if(!route_identity||route_identity!=dag_shared_fft_route_identity())csa_context.routed_stage=static_cast<csa_stage>(0);
+                        dag_shared_record("BACKEND_FRAME_HANDOFF_END",identity.c_str());
                     }
                 }
-                if(dag_shared_flush(0))throw std::runtime_error("actual FPGA operation log write failed");
+                const auto flushing=execution_clock_us();const int flushed=dag_shared_flush(0);
+                timing.components_us["dag_shared_flush"]+=execution_clock_us()-flushing;
+                if(flushed)throw std::runtime_error("actual FPGA operation log write failed");
                 result.status=ExecutionStatus::SUCCEEDED;return result;
             }else if(shared_mode&&request.target.function_id==310){
                 auto input=read(0);std::vector<uint8_t> output(819200);
@@ -516,7 +573,9 @@ public:
             ffttest_session_quarantine();
             return failure("unexpected native EO operation failure; Session quarantined", true);
         }
-        if(shared_mode&&dag_shared_flush(0)){poisoned=true;ffttest_session_quarantine();return failure("native operation log flush failed",true);}
+        if(shared_mode){const auto flushing=execution_clock_us();const int flushed=dag_shared_flush(0);
+            timing.components_us["dag_shared_flush"]+=execution_clock_us()-flushing;
+            if(flushed){poisoned=true;ffttest_session_quarantine();return failure("native operation log flush failed",true);}}
         if(request.target.function_id==322||request.target.function_id==330||request.target.function_id==420){
             const DagSample* samples=nullptr;size_t count=0;
             if(!dag_samples(native,&samples,&count))for(size_t index=native_sample_begin;index<count;++index)
@@ -541,10 +600,7 @@ public:
     }
 #ifdef HC_HAS_EO_SDK
     void wait_window_owner(std::unique_lock<std::mutex>& lock,bool require_closed=false){
-        if(!window_closing.load()&&(!require_closed||!window_available.load()))return;
-        lock.unlock();
-        {std::unique_lock<std::mutex> phase(window_mutex);window_condition.wait(phase,[this]{return window_closed;});}
-        lock.lock();
+        handoff.wait_owner(lock,require_closed);
     }
     std::shared_ptr<void> install_window(std::unique_lock<std::mutex>& lock,const ExecutionRequest& request){
         if(!window_enabled)return {};
@@ -559,18 +615,16 @@ public:
     }
     void compute_phase(int opening){
         if(opening){
-            {std::lock_guard<std::mutex> phase(window_mutex);window_closed=false;}
-            window_closing.store(false);window_available.store(true);
+            handoff.open_compute();
             dag_shared_record("NPU_COMPUTE_WINDOW_OPEN",window_identity.c_str());
             window_lock->unlock();
         }else{
-            window_closing.store(true);window_available.store(false);
+            handoff.request_close();
             const auto waiting=execution_clock_us();
             window_lock->lock();
             window_wait_us+=execution_clock_us()-waiting;
             dag_shared_record("NPU_COMPUTE_WINDOW_CLOSED",window_identity.c_str());
-            {std::lock_guard<std::mutex> phase(window_mutex);window_closed=true;}
-            window_closing.store(false);window_condition.notify_all();
+            handoff.closed_compute();
         }
     }
     void write_detections(const InvocationPayload& payload, const DagDetection* boxes, uint64_t count) {
@@ -594,8 +648,7 @@ public:
     bool experimental_dpr{false};
     bool shared_mode{false};
     bool window_enabled{false};
-    std::atomic<bool> window_available{false},window_closing{false};
-    std::mutex window_mutex;std::condition_variable window_condition;bool window_closed{true};
+    DeviceHandoff handoff;
     std::unique_lock<std::mutex>* window_lock{nullptr};
     std::string window_identity;
     int64_t window_wait_us{0};
@@ -801,7 +854,7 @@ FpgaDriverResult EoSession::verify_residency(const ReconfigurationRequest& reque
     const auto waiting=execution_clock_us();std::unique_lock<std::mutex> lock(impl_->mutex);FpgaDriverResult result;
 #ifdef HC_HAS_EO_SDK
     impl_->wait_window_owner(lock,rm!="FFT");std::shared_ptr<void> compute_lease;
-    if(impl_->window_enabled&&impl_->window_available.load()&&request.rp_id==0&&rm=="FFT"){
+    if(impl_->window_enabled&&impl_->handoff.is_open()&&request.rp_id==0&&rm=="FFT"){
         const int admission=dag_shared_compute_enter();
         if(admission==1)impl_->wait_window_owner(lock);
         else if(admission||hc_experimental_eo_fft_begin()){
@@ -1269,4 +1322,122 @@ bind_soft_eo_formal_payloads(std::shared_ptr<BufferStorage> encoded_image) {
     std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>> result;
     for(unsigned index=0;index<6;++index)result[names[index]]=stages[index];
     return result;
+}
+
+std::shared_ptr<EoReferenceData> EoReferenceData::load(const std::string& root_path,const std::string& manifest_path){
+    const auto root=std::filesystem::canonical(root_path);
+    std::ifstream stream(manifest_path);if(!stream)throw std::runtime_error("EO reference manifest missing");
+    const auto document=nlohmann::json::parse(stream);
+    if(document.at("schema")!="eo-reference-replay-v1"||document.at("batch")!=nlohmann::json::array({0,1}))
+        throw std::runtime_error("EO reference version/Batch mismatch");
+    auto data=std::make_shared<EoReferenceData>();
+    const int manifest=open(manifest_path.c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW);char hash[65]{};
+    if(manifest<0)throw std::runtime_error("EO reference manifest access");
+    const int hashed=sha256_fd(manifest,hash);close(manifest);if(hashed)throw std::runtime_error("EO reference manifest SHA");data->manifest_sha256=hash;
+    for(const auto& item:document.at("assets").items()){
+        const auto path=std::filesystem::canonical(root/item.value().at("path").get<std::string>());
+        const auto relative=path.lexically_relative(root);if(relative.empty()||*relative.begin()=="..")throw std::runtime_error("EO reference path escape");
+        const int descriptor=open(path.c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
+        if(descriptor<0)throw std::runtime_error("EO reference asset unavailable");
+        auto storage=BufferStorage::from_read_only_file(descriptor);
+        const bool valid=storage&&storage->capacity()==item.value().at("bytes").get<uint64_t>()&&
+            !sha256_fd(descriptor,hash)&&item.value().at("sha256")==hash&&storage->backing_unchanged();
+        close(descriptor);if(!valid)throw std::runtime_error("EO reference identity/extent mismatch: "+item.key());
+        storage->validity=BufferValidity::VALID;
+        data->hashes_[item.key()]=hash;
+        data->assets_.emplace(item.key(),std::move(storage));
+    }
+    return data;
+}
+
+void EoReferenceData::prepare(const std::string& output){
+    if(prepared_)throw std::logic_error("EO references prepared once before experiment epoch");
+#ifdef HC_HAS_EO_SDK
+    const auto reference=[&](const std::string& node,const std::string& buffer,const std::string& key,uint64_t offset,uint64_t bytes){
+        auto storage=assets_.at(key);if(offset>storage->capacity()||bytes>storage->capacity()-offset)throw std::runtime_error("EO reference slice outside asset");
+        inputs_[node+"/"+buffer]={buffer,"",storage,offset,bytes,BufferAccess::READ};
+    };
+    for(unsigned half=0;half<2;++half){
+        reference("ImageMake_"+std::to_string(half),"rgb"+std::to_string(half),"hard_rgb",half*614400,614400);
+        reference("Join","c4-"+std::to_string(half),"hard_tensor",half*819200,819200);
+    }
+    reference("InputUpload","joined-PS","hard_tensor",0,1638400);
+    for(unsigned index=0;index<3;++index){
+        reference("Decode","head"+std::to_string(index),"hard_head"+std::to_string(index),0,head_bytes[index]);
+        const uint64_t bytes=std::array<uint64_t,3>{{1351680,337920,84480}}[index];
+        reference("E3_DECODE","head"+std::to_string(index),"soft_head"+std::to_string(index),0,bytes);
+    }
+    reference("E0_PREPARE","jpeg","soft_image",0,assets_.at("soft_image")->capacity());
+    reference("E1_IMAGEMake","wide","soft_wide",0,1802240);
+    reference("E2_NPU","tensor","soft_tensor",0,901120);
+    const auto seal=[&](const std::string& name,const BufferView& view){
+        const int descriptor=static_cast<int>(syscall(SYS_memfd_create,"eo-reference",MFD_CLOEXEC|MFD_ALLOW_SEALING));
+        if(descriptor<0)throw std::runtime_error("EO reference memfd");
+        std::vector<uint8_t> bytes(view.length);bool valid=view.storage->read(view.offset,bytes.data(),bytes.size());
+        size_t written=0;while(valid&&written<bytes.size()){
+            const auto count=::write(descriptor,bytes.data()+written,bytes.size()-written);
+            if(count<0&&errno==EINTR)continue;if(count<=0){valid=false;break;}written+=count;
+        }
+        valid=valid&&!fcntl(descriptor,F_ADD_SEALS,F_SEAL_WRITE|F_SEAL_GROW|F_SEAL_SHRINK|F_SEAL_SEAL);
+        char hash[65]{};valid=valid&&!sha256_fd(descriptor,hash);
+        auto storage=valid?BufferStorage::from_sealed_file(descriptor):nullptr;close(descriptor);
+        if(!storage)throw std::runtime_error("EO derived reference seal failed");storage->validity=BufferValidity::VALID;assets_[name]=storage;hashes_[name]=hash;return storage;
+    };
+    const auto execute=[&](std::shared_ptr<const ExecutionPayload> payload,int function,bool hard){
+        ExecutionRequest request;request.payload=std::move(payload);request.target.function_id=function;request.target.cpu_core=sched_getcpu();
+        const auto result=hard?execute_private_cpu(request):soft_cpu_execute(request);
+        if(result.status!=ExecutionStatus::SUCCEEDED)throw std::runtime_error("EO reference CPU derivation failed: "+result.error_message);
+    };
+    auto hard=bind_eo_private_payloads(0,output);execute(hard.at("Prepare"),300,true);
+    auto decode=std::make_shared<InvocationPayload>(*std::dynamic_pointer_cast<const InvocationPayload>(hard.at("Decode")));
+    for(auto& view:decode->inputs){const auto& saved=inputs_.at("Decode/"+view.buffer_id);view.storage=saved.storage;view.offset=saved.offset;}
+    execute(decode,340,true);seal("hard_candidates",decode->outputs.at(0));
+    reference("NMS","candidates","hard_candidates",0,1008008);
+    auto soft=bind_soft_eo_formal_payloads(assets_.at("soft_image"));
+    auto soft_decode=std::make_shared<InvocationPayload>(*std::dynamic_pointer_cast<const InvocationPayload>(soft.at("E3_DECODE")));
+    for(auto& view:soft_decode->inputs){const auto& saved=inputs_.at("E3_DECODE/"+view.buffer_id);view.storage=saved.storage;view.offset=saved.offset;}
+    execute(soft_decode,430,false);seal("soft_candidates",soft_decode->outputs.at(0));
+    reference("E4_NMS","candidates","soft_candidates",0,163848);
+    reference("E5_RESULT","candidates","soft_candidates",0,163848);
+    auto mask=std::make_shared<InvocationPayload>(*std::dynamic_pointer_cast<const InvocationPayload>(soft.at("E4_NMS")));
+    mask->inputs[0].storage=assets_.at("soft_candidates");execute(mask,441,false);seal("soft_mask",mask->outputs.at(0));
+    reference("E5_RESULT","mask","soft_mask",0,1032);
+    prepared_=true;
+#else
+    (void)output;throw std::runtime_error("real EO CPU reference preparation requires localized SDK/OpenCV");
+#endif
+}
+
+void EoReferenceData::bind(int task,std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>>& payloads) const{
+    const auto started=execution_clock_us();
+    if(!prepared_||(task!=0&&task!=2&&task!=3))throw std::logic_error("EO reference initialization/task mismatch");
+    for(auto& entry:payloads){
+        auto payload=std::make_shared<InvocationPayload>(*std::dynamic_pointer_cast<const InvocationPayload>(entry.second));
+        nlohmann::json identities=nlohmann::json::array();
+        if(payload->begin!=0||payload->end!=1||(task==0&&entry.first=="Prepare"&&payload->parameters.at("image_index")!=0))
+            throw std::runtime_error("EO references apply only to the registered image and single-image Batch");
+        for(auto& view:payload->inputs){
+            const auto found=inputs_.find(entry.first+"/"+view.buffer_id);
+            if(found==inputs_.end()){if(task==0&&entry.first=="NPU"&&view.format==token)continue;throw std::runtime_error("EO reference input binding missing: "+entry.first+"/"+view.buffer_id);}
+            if(view.length!=found->second.length)throw std::runtime_error("EO reference input extent differs");
+            view.storage=found->second.storage;view.offset=found->second.offset;
+            for(const auto& asset:assets_)if(asset.second==view.storage){identities.push_back({{"buffer",view.buffer_id},{"asset",asset.first},{"sha256",hashes_.at(asset.first)},
+                {"format",view.format},{"offset",view.offset},{"bytes",view.length},{"batch_begin",payload->begin},{"batch_end",payload->end}});break;}
+        }
+        payload->reference_driven=true;
+        payload->trace_tags["eo_mode"]="ReferenceReplay";payload->trace_tags["input_source"]="VERIFIED_READ_ONLY_EO_REFERENCE_OR_LIVE_NPU_INPUT_LEASE";
+        payload->trace_tags["eo_reference_manifest_sha256"]=manifest_sha256;
+        payload->trace_tags["eo_reference_inputs"]=identities.dump();
+        payload->trace_tags["numerical_acceptance"]="NOT_END_TO_END_VALIDATION";
+        entry.second=std::move(payload);
+    }
+    const auto root=task==0?"Prepare":"E0_PREPARE";
+    auto initial=std::make_shared<InvocationPayload>(*std::dynamic_pointer_cast<const InvocationPayload>(payloads.at(root)));
+    initial->trace_tags["eo_job_reference_binding_us"]=std::to_string(execution_clock_us()-started);
+    payloads[root]=std::move(initial);
+}
+
+std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>> EoReferenceData::instantiate(int task,const std::string& output) const{
+    auto payloads=task==0?bind_eo_private_payloads(0,output):bind_soft_eo_formal_payloads(assets_.at("soft_image"));
+    bind(task,payloads);return payloads;
 }

@@ -1,5 +1,31 @@
 # Localized DAGTest EO node implementation
 
+## r15 completion observation
+
+The original eo_done safety predicates (real layer completion, input epoch, cache
+ownership, completed/error-free CDMA generation and controller health) run before
+a thread-local observation hook. The hook only posts an identity-bearing Runtime
+progress event. Original trace validation, mandatory lease fsync/rename and final
+Backend callback remain in place. A reference-mode successor may use a distinct
+read-only Buffer before the final callback; this does not release the physical
+resource, count the producer physically completed or settle its path credit. Tail failures
+still fail the Job. Normal data flow keeps its original final-callback boundary.
+
+## r14 local runtime integration
+
+The r13 runtime compute hook is extended with a Session-owned real FFT frame
+handoff, not a second DMA implementation. The local adapter checks RP generation,
+FFT size and protocol control before retaining an unchanged route across an NPU
+turn. Per-frame cache ownership, original transfer order and completion checks
+remain. Native RUN/layer observations now also use the persistent operation log
+when SDK light logging is enabled. Shared diagnostic JSON writes are FILE-locked.
+Lease flush/fsync/rename and their error handling remain unchanged; timing wraps
+them. Only diagnostic CONFIG-log per-line fsync is removed (fflush and final error
+checks remain). The FPGA Manager loader reports monotonic sysfs-open/write/close
+times through a short pipe without changing firmware content or register timing.
+These are local synchronization/instrumentation changes; upstream frozen sources
+and SOURCE_SHA256SUMS are not modified. See docs/r14_bidirectional_runtime.md.
+
 ## Isolated FFT/NPU compute-window probe
 
 Local additions to `dag/shared_device.c` and `hw/provider.c` are opt-in and used

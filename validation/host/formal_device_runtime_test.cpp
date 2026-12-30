@@ -9,6 +9,8 @@
 #include <stdexcept>
 #include <sstream>
 #include <functional>
+#include <fcntl.h>
+#include <unistd.h>
 
 namespace {
 std::function<void()> protocol_diagnostic;
@@ -25,7 +27,13 @@ public:
     bool execute_async(ExecutionRequest request,CompletionCallback callback) override {
         std::lock_guard<std::mutex> lock(mutex);
         if(closed||completion)return false;
-        configuration=false;execution_ids.push_back(request.job_id);completion=std::move(callback);return true;
+        configuration=false;execution_ids.push_back(request.job_id);pending_request=request;completion=std::move(callback);return true;
+    }
+    void compute(bool invalid=false){
+        ExecutionRequest request;{std::lock_guard<std::mutex> lock(mutex);request=pending_request;}
+        ExecutionProgress progress;progress.kind=ExecutionProgressKind::COMPUTE_COMPLETE;progress.request_id=request.request_id+(invalid?1:0);
+        progress.job_id=request.job_id;progress.node_id=request.node_id;progress.resource_id=request.target.resource_id;progress.monotonic_us=now();
+        request.on_progress(std::move(progress));
     }
     bool reset_rp(int,int) override { return false; }
     bool pending(bool config) { std::lock_guard<std::mutex> lock(mutex);return bool(completion)&&configuration==config; }
@@ -45,6 +53,7 @@ public:
     std::vector<std::string> executions() { std::lock_guard<std::mutex> lock(mutex);return execution_ids; }
     unsigned configurations() { std::lock_guard<std::mutex> lock(mutex);return configuration_count; }
 private:
+    ExecutionRequest pending_request;
     bool accept(bool config,CompletionCallback callback) {
         std::lock_guard<std::mutex> lock(mutex);
         if(closed||completion)return false;
@@ -251,8 +260,72 @@ void compute_window_dispatch_case() {
     release(0,"concurrent-fpga");until([&]{return fpga_driver->pending(false);});
     check(npu_driver->pending(false)&&fpga_driver->configurations()==1,"eligible requests coexist without duplicate CONFIG or global Job exclusion");
     npu_driver->finish();fpga_driver->finish();
-    until([&]{return bool(manager.get_job_outcome("held-npu"))&&bool(manager.get_job_outcome("concurrent-fpga"));});manager.stop();
-    check(manager.totals().completed==3&&manager.usage_after_stop().live_requests==0,"window identities complete once and retire");
+    until([&]{return bool(manager.get_job_outcome("held-npu"))&&bool(manager.get_job_outcome("concurrent-fpga"));});
+    release(0,"held-fpga");until([&]{return fpga_driver->pending(false);});
+    release(1,"later-npu");until([&]{return npu_driver->pending(false);});
+    check(fpga_driver->pending(false),"reverse NPU admission while eligible FPGA Batch remains accepted");
+    npu_driver->finish();fpga_driver->finish();
+    until([&]{return bool(manager.get_job_outcome("held-fpga"))&&bool(manager.get_job_outcome("later-npu"));});manager.stop();
+    check(manager.totals().completed==5&&manager.usage_after_stop().live_requests==0,"bidirectional window identities complete once and retire");
+}
+
+void reference_tail_case(bool replay,bool tail_failure){
+    const auto cores=available_cpu_cores();
+    chapter4::Contract contract;contract.tick_ns=1000000;contract.cpus={0,1};contract.npus={20};contract.rec=99;
+    chapter4::Task definition;definition.id=0;definition.name="reference-tail";definition.hard=true;definition.priority=0;
+    definition.period=100000;definition.deadline=90000;
+    chapter4::Node producer;producer.id=0;producer.external_id="npu";producer.type=NodeType::NPU;producer.resource=20;producer.execution=10000;producer.minimum_execution=0;
+    chapter4::Node consumer;consumer.id=1;consumer.external_id="cpu";consumer.type=NodeType::CPU;consumer.resource=0;consumer.execution=10000;consumer.minimum_execution=0;consumer.predecessors={0};
+    definition.nodes={{0,producer},{1,consumer}};definition.analyze();contract.tasks[0]=definition;
+    auto registry=std::make_shared<ExecutionRegistry>();std::atomic<unsigned> cpu_calls{0};
+    check(registry->add_function({8000,"npu","unit",{},{},{}})&&registry->add_function({8001,"cpu","unit",{},{"u32"},{"u32"}}),"reference protocol functions");
+    check(registry->add_implementation({8000,NodeType::NPU,"HOST_PROTOCOL",{}})&&registry->add_implementation({8001,NodeType::CPU,"HOST_REAL_ARITHMETIC",[&](const ExecutionRequest& request){
+        const auto data=std::dynamic_pointer_cast<const InvocationPayload>(request.payload);uint32_t value=0;
+        check(data->inputs[0].storage->read(0,&value,4)&&value==42,"immutable reference consumed only after real completion observation");++value;
+        check(data->outputs[0].storage->write(0,&value,4),"real CPU arithmetic output");++cpu_calls;
+        ExecutionResult result;result.status=ExecutionStatus::SUCCEEDED;result.completed_frames=1;return result;
+    },true}),"reference protocol implementations");
+    check(registry->add_capability({20,ResourceKind::STATIC_NPU,-1,-1,8000,-1,"npu",{}})&&registry->add_capability({0,ResourceKind::CPU,cores[0],-1,8001,-1,"cpu:"+std::to_string(cores[0]),{}})&&registry->freeze(),"reference protocol capabilities");
+    auto driver=std::make_shared<ControlledDriver>();auto npu=std::make_shared<NpuBackend>(driver,registry);
+    auto worker=std::make_shared<CpuWorker>(cores[0]);auto cpu=std::make_shared<CpuBackend>(worker,registry,true);
+    check(npu->initialize()&&cpu->initialize(),"reference protocol backend initialization");
+    RuntimeManager manager(cores[2]);auto dispatcher=std::make_shared<Dispatcher>(&manager);
+    dispatcher->register_execution_backend(20,npu);dispatcher->register_execution_backend(0,cpu);manager.set_dispatcher(dispatcher);
+    auto scheduler=std::make_shared<chapter4::FormalScheduler>(contract);scheduler->enable_actual_feedback();manager.set_formal_scheduler(scheduler);
+    char name[]="/tmp/hc-reference-XXXXXX";int descriptor=mkstemp(name);uint32_t value=42;check(descriptor>=0&&write(descriptor,&value,4)==4,"reference fixture");close(descriptor);
+    descriptor=open(name,O_RDONLY|O_CLOEXEC);unlink(name);auto reference=BufferStorage::from_read_only_file(descriptor);close(descriptor);check(bool(reference),"reference readonly storage");reference->validity=BufferValidity::VALID;
+    auto first=std::make_shared<InvocationPayload>();first->contract_version="unit";first->reference_driven=replay;
+    auto next=std::make_shared<InvocationPayload>();next->contract_version="unit";next->reference_driven=replay;
+    next->inputs={{"in","u32",reference,0,4,BufferAccess::READ}};next->outputs={{"out","u32",std::make_shared<BufferStorage>(4),0,4,BufferAccess::WRITE}};
+    std::string phase="NPU submission";
+    protocol_diagnostic=[&]{
+        std::cerr<<"REFERENCE_DIAGNOSTIC replay="<<replay<<" tail_failure="<<tail_failure<<" phase="<<phase<<" calls="<<cpu_calls<<" pending="<<driver->pending(false)<<'\n';
+        for(const auto& row:manager.trace_snapshot())if(row.event!="SCHEDULER_DECISION"&&row.event!="PREDICTION_REPLAN")
+            std::cerr<<row.event<<' '<<row.node_id<<' '<<row.detail<<'\n';
+    };
+    BufferLease one,two;check(one.acquire(*next)==SubmitStatus::ACCEPTED,"first immutable reference reader");
+    InvocationPayload other=*next;other.outputs.clear();check(two.acquire(other)==SubmitStatus::ACCEPTED,"shared immutable reference reader is not exclusive");one.abandon();two.abandon();
+    manager.start();RuntimeEvent event;event.type=EventType::JOB_RELEASE;event.job_id="reference-job";event.timestamp_us=manager.release_epoch_us();
+    event.task_template=std::make_shared<TaskTemplate>(chapter4::instantiate_template(contract,0,{{"npu",{8000,-1,-1,-1,-1}},{"cpu",{8001,cores[0],0,-1,-1}}}));
+    event.node_payloads={{"npu",first},{"cpu",next}};manager.post_event(std::move(event));until([&]{return driver->pending(false);});
+    phase="compute observation";
+    driver->compute(true);driver->compute();driver->compute();
+    until([&]{for(const auto& row:manager.trace_snapshot())if(row.event=="COMPUTE_COMPLETE")return true;return false;});
+    phase="reference CPU completion";
+    if(replay)until([&]{for(const auto& row:manager.trace_snapshot())if(row.event=="NODE_COMPLETE"&&row.node_id=="cpu")return cpu_calls.load()==1;return false;});
+    else check(cpu_calls==0,"normal mode does not advance before physical API completion");
+    check(!manager.get_job_outcome("reference-job")&&driver->pending(false),"early dependencies do not finish Job or release physical request");
+    ExecutionRequest conflicting;conflicting.request_id=99999;conflicting.job_id="second-job";conflicting.node_id="npu";
+    conflicting.target={NodeType::NPU,20,-1,-1,8000,-1};conflicting.payload=first;
+    std::atomic<bool> rejected_callback{false};
+    check(npu->submit(conflicting,[&](ExecutionResult){rejected_callback=true;})==SubmitStatus::RESOURCE_BUSY&&!rejected_callback,
+          "physical NPU and Buffer ownership remain held until the final callback");
+    if(replay)for(const auto& row:manager.trace_snapshot())check(row.event!="PATH_RECLAIM","reference tail cannot certify time savings before physical settlement");
+    phase="physical tail outcome";driver->finish(!tail_failure);until([&]{return bool(manager.get_job_outcome("reference-job"));});manager.stop();
+    protocol_diagnostic={};
+    check(manager.totals().completed==(tail_failure?0u:1u)&&manager.usage_after_stop().live_requests==0,"tail failure propagates and accepted requests settle");
+    unsigned observations=0,releases=0;for(const auto& row:manager.trace_snapshot()){observations+=row.event=="COMPUTE_COMPLETE";releases+=row.event=="REFERENCE_DEPENDENCIES_RELEASED";}
+    check(observations==1&&releases==(replay?1u:0u),"identity and duplicate progress do not advance DAG twice");
 }
 
 void unified_budget_case() {
@@ -312,6 +385,6 @@ void unified_budget_case() {
 }
 
 int main() {
-    try {dynamic_cpu_case();batch_case(false);batch_case(true);unified_budget_case();compute_window_dispatch_case();std::cout<<"FORMAL_BATCH_PASS host protocol only; real two-CPU selection, FIFO, CONFIG separation, shared FPGA/NPU future budget, failure isolation\n";return 0;}
+    try {dynamic_cpu_case();batch_case(false);batch_case(true);unified_budget_case();compute_window_dispatch_case();reference_tail_case(true,false);reference_tail_case(true,true);reference_tail_case(false,false);std::cout<<"FORMAL_BATCH_PASS host protocol only; real two-CPU selection, FIFO, CONFIG separation, shared FPGA/NPU future budget, failure isolation\n";return 0;}
     catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}
 }

@@ -19,6 +19,7 @@ static pthread_cond_t phase_condition=PTHREAD_COND_INITIALIZER;
 static int phase_opened,phase_closed,worker_entered,worker_completed,closing_requested;
 static void check(int valid,const char *message){if(!valid){fprintf(stderr,"FAIL %s\n",message);exit(1);}}
 int errorf(const char *format,...){(void)format;return -1;}
+void json_quote(FILE *stream,const char *value){fputc('"',stream);for(const char *cursor=value;*cursor;++cursor){if(*cursor=='"'||*cursor=='\\')fputc('\\',stream);fputc(*cursor,stream);}fputc('"',stream);}
 int w3_valid_lease(void *owner){return owner==&context?0:-1;}
 uint64_t w3_ns(void){return ++ticks*1000;}
 void pause_us(unsigned delay){(void)delay;}
@@ -216,5 +217,12 @@ int main(void){
  check(!dag_shared_probe_disarm(&multi),"cancelled train disarm");
  reset();multi.frame_count=33;check(dag_shared_probe_arm(&multi)!=0&&!submits,"bounded frame capacity rejects before hardware");
  generic_window_case();
+ dag_shared_operation("W3_LEASE_FSYNC","test retained safety lease",10,20,0);
+ dag_shared_npu_observation("NPU_RUN_STORE",30,31,30,0,72);
+ dag_shared_npu_observation("NPU_LAYER_PROGRESS",32,33,30,2,72);
+ check(!fflush(operation_log),"persistent operation log flush");
+ rewind(operation_log);char persisted[2048];unsigned observations=0;
+ while(fgets(persisted,sizeof persisted,operation_log))if(strstr(persisted,"NPU_RUN_STORE")||strstr(persisted,"NPU_LAYER_PROGRESS")||strstr(persisted,"W3_LEASE_FSYNC"))++observations;
+ check(observations==3,"native operation/progress telemetry persists independently of light hardware logs");
  fclose(operation_log);puts("FFT_NPU_PROBE_PROTOCOL_PASS software only; no hardware overlap or numerical claim");return 0;
 }

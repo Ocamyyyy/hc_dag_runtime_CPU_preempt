@@ -109,7 +109,7 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
         for(const auto& task:tasks)for(const auto& node:task.second->nodes)
             if(node.node_type==NodeType::CPU && !dispatcher->supports_preemption(node.assigned_resource_id,node.function_id))
                 throw std::runtime_error("CPU function lacks actual safe-point preemption qualification");
-        archive=std::make_shared<TraceArchive>((output/"events.jsonl").string(),4096,8*1024*1024,topology.housekeeping_core);
+        archive=std::make_shared<TraceArchive>((output/"events.jsonl").string(),16384,16*1024*1024,topology.housekeeping_core);
         const auto trace_deadline=stamp_us()+5000000;
         while(archive->stats().writer_actual_core<0) {
             if(archive->stats().failed || stamp_us()>=trace_deadline)throw std::runtime_error("trace writer startup failed or timed out");

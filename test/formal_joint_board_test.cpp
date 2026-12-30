@@ -24,8 +24,9 @@ extern "C" int sha256_fd(int,char[65]);
 namespace {
 using Json=nlohmann::json;
 struct Options {
-    std::filesystem::path root{"."},configuration{"config/runtime/formal_single_job.json"},hardware;
+    std::filesystem::path root{"."},configuration{"config/runtime/formal_single_job.json"},hardware,scenario;
     std::string sar_mode{"ReferenceReplay"},output{"runs/formal-single-job"};
+    std::string eo_mode{"Normal"};
     bool run{false},inspect{false},single{true},single_requested{false},periodic{false},verify_assets{false};
     bool experimental_npu_dpr{false},acknowledge_unverified_dpr{false};
     std::string firmware_root{"/lib/firmware"};
@@ -60,8 +61,10 @@ Options parse(int argc,char** argv) {
             const std::string value=argv[index];
             if(option=="--root")result.root=value;
             else if(option=="--configuration")result.configuration=value;
+            else if(option=="--phase-scenario")result.scenario=value;
             else if(option=="--hardware-manifest")result.hardware=value;
             else if(option=="--sar-mode")result.sar_mode=value;
+            else if(option=="--eo-mode")result.eo_mode=value;
             else if(option=="--output")result.output=value;
             else if(option=="--firmware-root")result.firmware_root=value;
             else if(option=="--firmware-mode")result.firmware_mode=value;
@@ -93,6 +96,8 @@ Options parse(int argc,char** argv) {
         throw std::invalid_argument("experimental NPU/DPR requires both --experimental-npu-dpr and --acknowledge-unverified-dpr");
     if(result.single_requested&&result.periodic)throw std::invalid_argument("--single-job and --periodic are exclusive");
     if(result.sar_mode!="Normal"&&result.sar_mode!="ReferenceReplay")throw std::invalid_argument("unknown SAR input mode");
+    if(result.eo_mode!="Normal"&&result.eo_mode!="ReferenceReplay")throw std::invalid_argument("unknown EO input mode");
+    if(result.eo_mode=="ReferenceReplay"&&result.timing_mode!="ACTUAL_FEEDBACK")throw std::invalid_argument("EO reference dependencies require ACTUAL_FEEDBACK physical-tail accounting");
     if(result.timing_mode!="ACTUAL_FEEDBACK"&&result.timing_mode!="CONSERVATIVE_COMPATIBLE")throw std::invalid_argument("unknown timing mode");
     if(result.timing_mode=="CONSERVATIVE_COMPATIBLE" && !result.reuse_requested)result.configuration_reuse=false;
     if(result.configuration_reuse && result.timing_mode!="ACTUAL_FEEDBACK")throw std::invalid_argument("RM reuse requires ACTUAL_FEEDBACK residual safety checks; fixed-model baseline must retain its timing assumptions");
@@ -181,8 +186,24 @@ int main(int argc,char** argv) {
         const auto config_path=local(options.root,options.configuration);
         const auto config=read_json(config_path);
         if(config.at("schema")!="formal-pilot-single-job-v1")throw std::invalid_argument("wrong pilot configuration schema");
-        const auto deployment=chapter4::FrozenDeployment::load(local(options.root,
+        auto deployment=chapter4::FrozenDeployment::load(local(options.root,
             config_path.parent_path()/config.at("deployment_package").get<std::string>()).string(),config.value("expected_manifest_sha256",std::string{}));
+        Json phase_scenario=nullptr;
+        if(!options.scenario.empty()){
+            if(!options.single)throw std::invalid_argument("directed phases authorize only one Job per task");
+            phase_scenario=read_json(local(options.root,options.scenario));
+            if(phase_scenario.at("schema")!="formal-directed-phases-v1"||
+               phase_scenario.at("parent_manifest_sha256")!=deployment.manifest_sha256||
+               !phase_scenario.at("functional_only").get<bool>())throw std::invalid_argument("invalid directed phase lineage");
+            std::map<int,chapter4::Tick> offsets;
+            for(const auto& item:phase_scenario.at("offset_ms").items()){
+                const auto value=item.value().get<int64_t>();
+                if(value<0||value>300000||value*1000000%deployment.contract.tick_ns)
+                    throw std::invalid_argument("directed phases must be bounded integral scheduling ticks");
+                offsets.emplace(std::stoi(item.key()),value*1000000/deployment.contract.tick_ns);
+            }
+            apply_formal_pilot_phases(deployment,offsets);
+        }
         const auto topology=RuntimeCpuTopology::load(local(options.root,config_path.parent_path()/config.at("topology").get<std::string>()).string());
         PilotRmBindings bindings;
         for(const auto& binding:config.at("rm_bindings")) {
@@ -224,6 +245,9 @@ int main(int argc,char** argv) {
         report["dpr_admission_policy"]=options.experimental_npu_dpr?"EXPERIMENTAL_UNVERIFIED_NPU_DPR":"CONSERVATIVE";
         report["deployment"]={{"release",deployment.release},{"release_commit",deployment.release_commit},{"mapping_id",deployment.mapping_id},
             {"manifest_sha256",deployment.manifest_sha256},{"runtime_interface_sha256",deployment.contract.source_sha256}};
+        report["directed_phase_scenario"]=phase_scenario;
+        report["frozen_offsets_changed_in_memory_only"]=!options.scenario.empty();
+        report["directed_scenario_rta_certified"]=false;
         report["single_job_only_contract"]=deployment.single_job_only;
         report["serial_deadline_certified"]=deployment.serial_deadline_certified;
         report["parallel_model_rta_is_not_serial_deadline_proof"]=true;
@@ -291,6 +315,19 @@ int main(int argc,char** argv) {
         }
         report["fpga_manager"]=manager;
         std::vector<std::string> errors;
+        std::shared_ptr<EoReferenceData> eo_references;
+        report["eo_mode"]=options.eo_mode;
+        if(options.eo_mode=="ReferenceReplay"){
+            try{eo_references=EoReferenceData::load(options.root.string(),local(options.root,"config/applications/eo_reference.json").string());
+                const auto definitions=read_json(local(options.root,"config/applications/eo_reference.json"));
+                for(const auto& entry:std::vector<std::pair<std::string,std::string>>{{"soft_model_json","soft_model"},{"soft_model_raw","soft_weights"}}){
+                    const auto& asset=definitions.at("assets").at(entry.second);
+                    if(!digest_matches(local(options.root,config_path.parent_path()/config.at(entry.first).get<std::string>()),asset.at("bytes"),asset.at("sha256")))
+                        throw std::runtime_error("active Soft model differs from EO reference model");
+                }
+                report["eo_reference_manifest_sha256"]=eo_references->manifest_sha256;report["eo_reference_assets_verified"]=true;}
+            catch(const std::exception& error){report["eo_reference_assets_verified"]=false;errors.push_back(error.what());}
+        }
         std::ifstream boot_stream("/proc/sys/kernel/random/boot_id");std::string boot_id;std::getline(boot_stream,boot_id);
         if(boot_id.size()!=36||boot_id.find_first_not_of("0123456789abcdef-")!=std::string::npos)
             errors.push_back("current boot identity unavailable; cannot check W3 admission lease");
@@ -394,6 +431,7 @@ int main(int argc,char** argv) {
             auto references=std::make_shared<std::shared_ptr<SarReferenceData>>();
             resources.prepare_before_epoch=[&,references,fpga]{
                 Json initial_configurations=Json::array();
+                if(eo_references)eo_references->prepare((output/"eo_reference_cpu_preparation").string());
                 if(options.sar_mode=="ReferenceReplay")*references=SarReferenceData::load(
                     local(options.root,config_path.parent_path()/config.at("sar_reference_manifest").get<std::string>()).string(),
                     local(options.root,"data").string(),options.reference_storage=="file"?
@@ -419,7 +457,8 @@ int main(int argc,char** argv) {
             resources.payload_factory=[&,references](int identity,uint64_t sequence){
                 const auto suffix="task"+std::to_string(identity)+"_job"+std::to_string(sequence);
                 RuntimeEvent event;event.type=EventType::JOB_RELEASE;event.task_template=tasks.at(identity);
-                if(identity==0)event.node_payloads=bind_eo_private_payloads(0,(output/("hard_eo_cpu_"+suffix)).string());
+                if(eo_references&&identity!=1)event.node_payloads=eo_references->instantiate(identity,(output/("hard_eo_cpu_"+suffix)).string());
+                else if(identity==0)event.node_payloads=bind_eo_private_payloads(0,(output/("hard_eo_cpu_"+suffix)).string());
                 else if(identity==1)event.node_payloads=bind_sar_payloads(local(options.root,"data/sar").string(),
                     (output/("sar_"+suffix)).string(),false,options.sar_mode=="ReferenceReplay"?SarDataMode::ReferenceReplay:SarDataMode::Normal,*references);
                 else{
@@ -431,6 +470,10 @@ int main(int argc,char** argv) {
                 for(const auto& node:tasks.at(identity)->nodes){
                     auto invocation=std::make_shared<InvocationPayload>(*std::dynamic_pointer_cast<const InvocationPayload>(event.node_payloads.at(node.node_id)));
                     invocation->trace_tags["task_stream_id"]=std::to_string(identity);
+                    if(identity!=1){
+                        invocation->trace_tags["eo_mode"]=options.eo_mode;
+                        if(!eo_references)invocation->trace_tags["input_source"]="ACTUAL_PREDECESSOR_OUTPUT_OR_FIXED_REAL_INPUT_AND_LIVE_NPU_INPUT_LEASE";
+                    }
                     if(identity==0 && node.node_id=="InputUpload")invocation->trace_tags["device_transaction"]="begin";
                     if(identity==0 && node.node_id=="NPU")invocation->trace_tags["device_transaction"]="end";
                     invocation->trace_tags["device_worker_policy"]="FOUR_CPU2_DEVICE_WORKERS_SHARED_W3_SESSION_GUARDED";

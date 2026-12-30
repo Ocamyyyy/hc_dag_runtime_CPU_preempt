@@ -46,6 +46,17 @@ int main(int argc,char** argv) {
             "references/chapter4/formal_dual_soft_20261229_v2")).string());
         if(four_rm)check(deployment.mapping_id=="2a7ede9ec8ea6e45"&&deployment.manifest_sha256==
             "bc67ea6e49a98587a75ade3d1d1fc095307e161816985daf4e8c89ae36e81480","actual four-RM manifest identity");
+        if(four_rm){
+            auto directed=deployment;
+            apply_formal_pilot_phases(directed,{{0,42000},{1,0},{2,44000},{3,46000}});
+            check(directed.contract.tasks.at(0).offset==42000&&directed.contract.tasks.at(1).offset==0,
+                  "separate directed phases permit FFT-first runtime handoff");
+            check(directed.contract.tasks.at(1).nodes.size()==31&&directed.contract.tasks.at(2).nodes.size()==6&&
+                  directed.manifest_sha256==deployment.manifest_sha256&&!directed.serial_deadline_certified,
+                  "directed phases preserve source lineage/nodes but do not inherit a deadline certificate");
+            bool rejected=false;try{apply_formal_pilot_phases(directed,{{0,1}});}catch(const std::invalid_argument&){rejected=true;}
+            check(rejected&&deployment.contract.tasks.at(0).offset==0,"incomplete phases rejected and original freeze unchanged");
+        }
         const auto cores=available_cpu_cores();check(cores.size()>=4,"two compute, control and housekeeping cores required");
         const RuntimeCpuTopology topology{cores[2],{{cores[0],cores[1]}},cores[2],cores[3]};
         const PilotRmBindings rm{{{10,"FFT"},{0,100}},{{10,"NMS"},{0,101}},{{11,"M2"},{1,200}},{{11,"ImageMake"},{1,201}}};

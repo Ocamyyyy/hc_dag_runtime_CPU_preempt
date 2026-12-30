@@ -64,6 +64,12 @@ int dag_shared_compute_hook(DagComputePhaseCallback,void *);
 int dag_shared_compute_phase(int);
 int dag_shared_compute_enter(void);
 void dag_shared_compute_leave(void);
+uint64_t dag_shared_fft_route_identity(void);
+void dag_shared_operation(const char *,const char *,uint64_t,uint64_t,int);
+void dag_shared_npu_observation(const char *,uint64_t,uint64_t,uint64_t,unsigned,unsigned);
+typedef void (*DagCompletionObservation)(void *);
+void dag_shared_completion_hook(DagCompletionObservation,void *);
+void dag_shared_compute_completed(void);
 int im_soft(const unsigned char *,unsigned char *,void *);
 #ifdef __cplusplus
 }

@@ -2,6 +2,56 @@
   "schema": "hc-local-assets-v1",
   "policy": "Independent owner-managed packages; never commit these payloads to Git; restore only into repository-local paths",
   "groups": {
+    "eo-reference": {
+        "description": "Fixed-image TRY9 A/B/A raw EO reference inputs; separate opt-in ReferenceReplay assets, not end-to-end numerical acceptance",
+        "files": [
+            {
+                "path": "data/eo/replay/hard-head0.bin",
+                "bytes": 204800,
+                "sha256": "653f86af411908fbb3ec4a8f2fb0b1614cdd8b6e30fa163eda24ddcce4702137"
+            },
+            {
+                "path": "data/eo/replay/hard-head1.bin",
+                "bytes": 51200,
+                "sha256": "4a0472a73689f8483db58df19170e4b7fc550477a2617ca87cce83a7fab1d247"
+            },
+            {
+                "path": "data/eo/replay/hard-head2.bin",
+                "bytes": 12800,
+                "sha256": "4b44cc09fc380b9a7ab28252664ac1cf656468a30301a2d19885bb34d30a1b14"
+            },
+            {
+                "path": "data/eo/replay/soft-head0.bin",
+                "bytes": 1351680,
+                "sha256": "9d5875cf6f48600d149d4c6e12725a048d0444aa39e7f29421bce664a7c7a78c"
+            },
+            {
+                "path": "data/eo/replay/soft-head1.bin",
+                "bytes": 337920,
+                "sha256": "b5159318ddac4b555065009f20f38fa23aa4aa4b53ae5b8e98fae24115697d0d"
+            },
+            {
+                "path": "data/eo/replay/soft-head2.bin",
+                "bytes": 84480,
+                "sha256": "d7c0030e12a73c6ec572a768e79f0db014dd33d7cb00259f49ea786264b77443"
+            },
+            {
+                "path": "data/eo/replay/hard-tensor.bin",
+                "bytes": 1638400,
+                "sha256": "37edfb020a8b460d505d99e14dac79c364a9b49e636d49c282471143436d732d"
+            },
+            {
+                "path": "data/eo/replay/soft-tensor.bin",
+                "bytes": 901120,
+                "sha256": "d54dd7e8daa6edf8ea455985d7f91c69cec387947d8152db0cd2e9f42943e353"
+            },
+            {
+                "path": "data/eo/replay/soft-wide.bin",
+                "bytes": 1802240,
+                "sha256": "2933bd5f4709a6572dbb480de083205beb2cbe264b1c1c0eb660a154ceee2259"
+            }
+        ]
+    },
     "sar": {
       "description": "Frozen full SAR input, phases and gain arrays",
       "files": [

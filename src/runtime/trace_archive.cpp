@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <unistd.h>
 #include <sched.h>
+#include <vector>
 
 TraceArchive::TraceArchive(const std::string& filename, size_t capacity, size_t byte_capacity, int writer_core)
     : capacity_(capacity), byte_capacity_(byte_capacity), writer_core_(writer_core), filename_(filename) {
@@ -65,15 +66,15 @@ void TraceArchive::run() {
         stats_.failed |= binding.error != 0;
     }
     while (true) {
-        std::string row;
+        std::string row;row.reserve(256*1024);size_t row_count=0;
         {
             std::unique_lock<std::mutex> lock(mutex_);
             ready_.wait(lock, [this] { return stopping_ || !queue_.empty(); });
             if (queue_.empty()) break;
-            row = std::move(queue_.front());
-            queue_.pop_front();
+            while(!queue_.empty()&&row_count<256&&row.size()<256*1024){
+                row+=queue_.front();stats_.pending_bytes-=queue_.front().size();queue_.pop_front();++row_count;
+            }
             stats_.pending = queue_.size();
-            stats_.pending_bytes -= row.size();
         }
         size_t offset = 0;
         while (offset < row.size()) {
@@ -83,10 +84,10 @@ void TraceArchive::run() {
             offset += static_cast<size_t>(count);
         }
         std::lock_guard<std::mutex> lock(mutex_);
-        if (offset == row.size()) ++stats_.written;
+        if (offset == row.size()) stats_.written+=row_count;
         else {
             stats_.failed = true;
-            stats_.lost += 1 + queue_.size();
+            stats_.lost += row_count + queue_.size();
             queue_.clear();
             stats_.pending = stats_.pending_bytes = 0;
             break;

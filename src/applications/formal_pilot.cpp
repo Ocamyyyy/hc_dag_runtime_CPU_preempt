@@ -5,6 +5,18 @@
 #include <stdexcept>
 #include <algorithm>
 
+void apply_formal_pilot_phases(chapter4::FrozenDeployment& deployment,
+    const std::map<int,chapter4::Tick>& offsets) {
+    if(!deployment.single_job_only||offsets.size()!=deployment.contract.tasks.size())
+        throw std::invalid_argument("directed phase scenario requires a complete single-Job contract");
+    for(const auto& entry:offsets)
+        if(!deployment.contract.tasks.count(entry.first)||entry.second<0||entry.second>=deployment.window_end)
+            throw std::invalid_argument("invalid directed task release phase");
+    for(const auto& entry:offsets)deployment.contract.tasks.at(entry.first).offset=entry.second;
+    deployment.serial_deadline_certified=false;
+    deployment.contract.deployment_status="DIRECTED_RELEASE_PHASE_FUNCTIONAL_ONLY_NO_RTA_CERTIFICATE";
+}
+
 std::map<int,std::shared_ptr<const TaskTemplate>> build_formal_pilot_tasks(
     const chapter4::FrozenDeployment& deployment,const RuntimeCpuTopology& topology,
     const PilotRmBindings& configurations) {

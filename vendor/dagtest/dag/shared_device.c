@@ -19,6 +19,10 @@ static DagFftNpuProbe *prepared_probe;
 static int probe_quarantined;
 static _Thread_local DagFftNpuProbe *active_probe;
 static _Thread_local int generic_compute;
+static _Thread_local DagCompletionObservation completion_observer;
+static _Thread_local void *completion_owner;
+void dag_shared_completion_hook(DagCompletionObservation callback,void *owner){completion_observer=callback;completion_owner=owner;}
+void dag_shared_compute_completed(void){if(completion_observer)completion_observer(completion_owner);}
 static DagComputePhaseCallback compute_callback;
 static void *compute_callback_owner;
 static int compute_open;
@@ -50,12 +54,32 @@ int dag_shared_compute_enter(void){
  return 0;
 }
 void dag_shared_compute_leave(void){generic_compute=0;}
+uint64_t dag_shared_fft_route_identity(void){
+ if(!initialized||!fft_samples||!w3_current||strcmp(resident[0],"fft"))return 0;
+ return ((uint64_t)generations[0]<<32)|((uint64_t)fft_samples<<16)|(w3_current->b.hw.p.control&65535u);
+}
 void dag_shared_record(const char *event_name,const char *detail){
  if(!operation_log)return;
- if(strncmp(event_name,"CONFIG_",7)&&strncmp(event_name,"BACKEND_FRAME_",14)&&strncmp(event_name,"NPU_COMPUTE_WINDOW_",19)&&strcmp(event_name,"MODEL_SELECTED")&&strcmp(event_name,"NPU_OUTPUTS_READY")&&strcmp(event_name,"L6_INPUT_VERIFIED")&&strcmp(event_name,"L6_OUTPUTS_CAPTURED"))return;
+ if(strncmp(event_name,"CONFIG_",7)&&strncmp(event_name,"BACKEND_FRAME_",14)&&strncmp(event_name,"NPU_COMPUTE_WINDOW_",19)&&strncmp(event_name,"NPU_TURN_",9)&&strcmp(event_name,"MODEL_SELECTED")&&strcmp(event_name,"NPU_OUTPUTS_READY")&&strcmp(event_name,"L6_INPUT_VERIFIED")&&strcmp(event_name,"L6_OUTPUTS_CAPTURED"))return;
+ flockfile(operation_log);
  fputs("{\"event\":",operation_log);json_quote(operation_log,event_name);
  fprintf(operation_log,",\"ns\":%" PRIu64 ",\"detail\":",w3_ns());json_quote(operation_log,detail);fputs("}\n",operation_log);
- if(!strncmp(event_name,"CONFIG_",7)){fflush(operation_log);fsync(fileno(operation_log));fprintf(stderr,"%s %s\n",event_name,detail);fflush(stderr);}
+ if(!strncmp(event_name,"CONFIG_",7)){fflush(operation_log);fprintf(stderr,"%s %s\n",event_name,detail);fflush(stderr);}
+ funlockfile(operation_log);
+}
+void dag_shared_operation(const char *name,const char *detail,uint64_t begin,uint64_t end,int rc){
+ if(!operation_log)return;
+ flockfile(operation_log);
+ fputs("{\"event\":\"DEVICE_OPERATION_TIMING\",\"operation\":",operation_log);json_quote(operation_log,name);
+ fputs(",\"detail\":",operation_log);json_quote(operation_log,detail);
+ fprintf(operation_log,",\"begin_ns\":%" PRIu64 ",\"end_ns\":%" PRIu64 ",\"duration_ns\":%" PRIu64 ",\"rc\":%d}\n",begin,end,end>=begin?end-begin:0,rc);
+ funlockfile(operation_log);
+}
+void dag_shared_npu_observation(const char *event,uint64_t begin,uint64_t end,uint64_t run,unsigned layers,unsigned expected){
+ if(!operation_log)return;
+ flockfile(operation_log);
+ fprintf(operation_log,"{\"event\":\"%s\",\"begin_ns\":%" PRIu64 ",\"end_ns\":%" PRIu64 ",\"run_begin_ns\":%" PRIu64 ",\"layers\":%u,\"expected_layers\":%u,\"scope\":\"PS_STORE_OR_COUNTER_OBSERVATION_NOT_PURE_IP_BUSY\"}\n",event,begin,end,run,layers,expected);
+ funlockfile(operation_log);
 }
 int dag_shared_flush(int final){
  if(!operation_log)return 0;

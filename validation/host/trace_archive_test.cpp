@@ -8,6 +8,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <unistd.h>
+#include <set>
 
 namespace {
 void require(bool value, const char* message) { if (!value) throw std::runtime_error(message); }
@@ -55,6 +56,17 @@ void archive_case(const std::filesystem::path& root) {
     require(!invalid.stats().complete() && invalid.stats().lost==1,"loss never marked complete");
     std::ifstream receipt(root/"invalid.jsonl.status.json");
     require(nlohmann::json::parse(receipt).at("complete")==false,"persistent incomplete receipt");
+    TraceArchive burst((root/"burst.jsonl").string(),16384,16*1024*1024,writer_core);
+    std::vector<std::thread> burst_producers;
+    for(unsigned producer=0;producer<4;++producer)burst_producers.emplace_back([&,producer]{
+        for(unsigned sequence=0;sequence<2000;++sequence)
+            require(burst.append(nlohmann::json{{"producer",producer},{"sequence",sequence}}.dump()),"bounded burst fits without dropping ledger records");
+    });
+    for(auto& producer:burst_producers)producer.join();burst.close();
+    require(burst.stats().complete()&&burst.stats().written==8000,"batched writer drains all accepted rows exactly once");
+    std::ifstream burst_input(root/"burst.jsonl");std::set<std::pair<unsigned,unsigned>> identities;
+    while(std::getline(burst_input,line)){const auto row=nlohmann::json::parse(line);require(identities.emplace(row.at("producer").get<unsigned>(),row.at("sequence").get<unsigned>()).second,"no duplicate archive rows");}
+    require(identities.size()==8000,"burst archive complete identities");
 }
 
 void runtime_case(const std::filesystem::path& root) {

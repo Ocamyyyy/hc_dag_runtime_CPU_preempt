@@ -1,0 +1,7 @@
+{
+  "schema": "formal-directed-phases-v1",
+  "parent_manifest_sha256": "bc67ea6e49a98587a75ade3d1d1fc095307e161816985daf4e8c89ae36e81480",
+  "functional_only": true,
+  "purpose": "Release EO streams near the r13 observed SAR S7 FFT Batch; actual overlap must be observed, not assumed",
+  "offset_ms": {"0": 0, "1": 0, "2": 42000, "3": 44000}
+}

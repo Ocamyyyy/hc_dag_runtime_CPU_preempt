@@ -28,6 +28,8 @@ extern uint64_t w3_ns(void);
 uint64_t eo_submit_ns,eo_submit_end_ns,eo_layer_ns;
 uint64_t eo_first_layer_read_begin_ns,eo_first_layer_read_end_ns;
 unsigned eo_first_layer_value;
+extern unsigned eo_expected_layers;
+extern void dag_shared_npu_observation(const char *,uint64_t,uint64_t,uint64_t,unsigned,unsigned) __attribute__((weak));
 static int wr(B1 *b,unsigned win,unsigned off,uint32_t v){
     if(win>1||off%4||off>=0x100000||!b->gp[win])return errorf("B1 MMIO write range");
     barrier();
@@ -38,6 +40,7 @@ static int wr(B1 *b,unsigned win,unsigned off,uint32_t v){
     *(volatile uint32_t *)((unsigned char *)b->gp[win]+off)=v;
     barrier();
     if(!win&&off==0x40010&&v)eo_submit_end_ns=w3_ns();
+    if(!win&&off==0x40010&&v&&dag_shared_npu_observation)dag_shared_npu_observation("NPU_RUN_STORE",eo_submit_ns,eo_submit_end_ns,eo_submit_ns,0,eo_expected_layers);
     if(!win&&off==0x40010&&v)fprintf(b->hw.log,"{\"event\":\"NPU_RUN_STORE\",\"begin_ns\":%" PRIu64 ",\"end_ns\":%" PRIu64 ",\"scope\":\"PS_VOLATILE_STORE_AND_BARRIER_NOT_RUN_ACCEPTED\"}\n",eo_submit_ns,eo_submit_end_ns);
     fprintf(b->hw.log,"{\"event\":\"b1_mmio_write\",\"physical\":%" PRIu64 ",\"value\":%u}\n",(uint64_t)(win?B1_GP1:B1_GP0)+off,v);
     return 0;
@@ -208,6 +211,7 @@ int b1_runtime_read(void *ctx,uint64_t a,uint32_t *v){
         if(!eo_layer_ns&&(*v&65535u)==eo_expected_layers)eo_layer_ns=w3_ns();
         uint64_t ms=now_ms();b->layer_poll_reads++;
         if(b->layer_poll_reads==1||*v!=b->layer_poll_last_value||ms-b->layer_poll_last_ms>=100){
+            if(dag_shared_npu_observation)dag_shared_npu_observation("NPU_LAYER_PROGRESS",reading,observed,eo_submit_ns,*v&65535u,eo_expected_layers);
             fprintf(b->hw.log,"{\"event\":\"NPU_LAYER_PROGRESS\",\"read_begin_ns\":%" PRIu64 ",\"read_end_ns\":%" PRIu64 ",\"run_begin_ns\":%" PRIu64 ",\"monotonic_ms\":%llu,\"reads\":%llu,\"layers\":%u}\n",reading,observed,eo_submit_ns,(unsigned long long)ms,(unsigned long long)b->layer_poll_reads,*v);
             b->layer_poll_last_ms=ms;b->layer_poll_last_value=*v;
         }
