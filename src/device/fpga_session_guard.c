@@ -12,6 +12,7 @@ static int quarantined;
 static int configuration_active;
 static unsigned long long configuration_generation;
 static int npu_operation;
+static int real_npu_context;
 static int fft_window_owned;
 static pthread_t fft_window_thread;
 static pthread_cond_t configuration_done;
@@ -65,11 +66,21 @@ int hc_experimental_eo_session_claim(void) {
     int result = -1;
     if (!quarantined && owner == OWNER_NONE && !configuration_active) {
         owner = OWNER_EXPERIMENTAL_EO;
+        real_npu_context = 1;
         activity = ACTIVITY_EXCLUSIVE;
         result = 0;
     }
     pthread_mutex_unlock(&guard_mutex);
     return result;
+}
+
+int hc_fpga_only_session_claim(void) {
+    pthread_mutex_lock(&guard_mutex);
+    int result=-1;
+    if(!quarantined&&owner==OWNER_NONE&&!configuration_active){
+        owner=OWNER_EXPERIMENTAL_EO;activity=ACTIVITY_EXCLUSIVE;real_npu_context=0;result=0;
+    }
+    pthread_mutex_unlock(&guard_mutex);return result;
 }
 
 int hc_experimental_eo_session_ready(void) {
@@ -158,9 +169,9 @@ int hc_fpga_configuration_claim(int allow_unverified_npu_dpr, int *npu_context) 
     int result = -1;
     if (npu_context) *npu_context = 0;
     if (!quarantined && !configuration_active && !fft_window_owned && (owner == OWNER_NONE ||
-        (allow_unverified_npu_dpr && owner == OWNER_EXPERIMENTAL_EO && activity != ACTIVITY_EXCLUSIVE))) {
+        ((allow_unverified_npu_dpr||!real_npu_context) && owner == OWNER_EXPERIMENTAL_EO && activity != ACTIVITY_EXCLUSIVE))) {
         configuration_active = 1;
-        if (npu_context && owner == OWNER_EXPERIMENTAL_EO)
+        if (npu_context && owner == OWNER_EXPERIMENTAL_EO && real_npu_context)
             *npu_context = activity == ACTIVITY_NPU_CALL ? 3 : 1;
         result = 0;
     }

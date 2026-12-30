@@ -128,6 +128,7 @@ struct ExecutionResult {
     int64_t processor_service_us{-1};
     std::shared_ptr<ExecutionOwnership> output_ownership;
     ExecutionTiming timing;
+    bool timing_simulated{false};
 };
 
 class ExecutionBackend {

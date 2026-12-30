@@ -241,6 +241,16 @@ void RuntimeManager::formal_submitted(NodeInstance& node) {
     }
 }
 
+void RuntimeManager::formal_wait(NodeInstance& node,const std::string& reason){
+    const auto ref=*formal_ref(node);auto found=formal_wait_reasons_.find(ref);
+    if(found!=formal_wait_reasons_.end()&&found->second==reason)return;
+    formal_wait_reasons_[ref]=reason;
+    const auto now=start_time_us_+now_us();
+    RuntimeTraceRecord wait{"DEVICE_ADMISSION_WAIT",{},node.job_id,node.node_id,0,node.execution_resource(),now,0,0,-1,0,reason};
+    wait.tags={{"reason",reason},{"npu_mode",npu_timing_?"timer":"real"},{"ready_to_now_us",std::to_string(std::max<int64_t>(0,now-node.trace.t_ready_us))}};
+    record_trace(std::move(wait));
+}
+
 bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapter4::SoftAction>& action) {
     if(!reference_dependencies_released_.empty()&&node->tmpl->node_type!=NodeType::CPU)return false;
     const auto ref = *formal_ref(*node);
@@ -261,9 +271,12 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
             }
         }
     }
-    if(serial_device_domain_ && node->tmpl->node_type!=NodeType::CPU){
+    if(serial_device_domain_ && node->tmpl->node_type!=NodeType::CPU && !(npu_timing_&&node->tmpl->node_type==NodeType::NPU)){
         if(!device_lease_job_.empty() && device_lease_job_!=node->job_id)return false;
-        for(const auto& active:formal_devices_)if(!(active.second.ref==ref))return false;
+        for(const auto& active:formal_devices_){
+            if(npu_timing_&&formal_->contract().tasks.at(active.second.ref.task).nodes.at(active.second.ref.node).type==NodeType::NPU)continue;
+            if(!(active.second.ref==ref)){formal_wait(*node,"PHYSICAL_SHARED_DEVICE_DOMAIN_BUSY");return false;}
+        }
     }
     const auto batch = formal_batches_.find(node->execution_resource());
     if (batch != formal_batches_.end() &&
@@ -351,8 +364,9 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
     if (action && !formal_budgeted_.count(ref))
         formal_commit_action(*action,"execute-"+std::to_string(node->trace.request_id));
     formal_budgeted_.insert(ref);
+    formal_wait_reasons_.erase(ref);
     verified_reuse_.erase(ref);
-    if((serial_device_domain_||fft_npu_window_) && node->execution_payload){
+    if(!npu_timing_ && (serial_device_domain_||fft_npu_window_) && node->execution_payload){
         const auto lease=node->execution_payload->trace_tags.find("device_transaction");
         if(lease!=node->execution_payload->trace_tags.end() && lease->second=="begin")device_lease_job_=node->job_id;
     }
@@ -537,11 +551,12 @@ void RuntimeManager::formal_completed(NodeInstance& node, bool success) {
     const auto ref = formal_ref(node);
     if (!ref) return;
     formal_devices_.erase(node.tmpl->assigned_resource_id);
-    if((serial_device_domain_||fft_npu_window_) && node.job_id==device_lease_job_ && node.execution_payload){
+    if(!npu_timing_ && (serial_device_domain_||fft_npu_window_) && node.job_id==device_lease_job_ && node.execution_payload){
         const auto lease=node.execution_payload->trace_tags.find("device_transaction");
         if(!success || (lease!=node.execution_payload->trace_tags.end() && lease->second=="end"))device_lease_job_.clear();
     }
     formal_budgeted_.erase(*ref);
+    formal_wait_reasons_.erase(*ref);
     const auto batch = formal_batches_.find(node.execution_resource());
     if (batch!=formal_batches_.end()) {
         if (batch->second.members.empty() || !(batch->second.members.front()==*ref)) {
@@ -645,6 +660,17 @@ void RuntimeManager::formal_dispatch() {
     for (int resource : formal_->contract().npus) if (!formal_devices_.count(resource)) idle.insert(resource);
     const auto npu = formal_->select_npu(soft,idle,formal_weights_);
     if (npu) formal_launch(ready.at(npu->instances.front()),npu);
+    for(const auto& queue:soft){
+        const auto& demand=formal_->contract().tasks.at(queue.first.first).nodes.at(queue.first.second);
+        if(demand.type!=NodeType::NPU||queue.second.empty())continue;
+        const auto ref=queue.second.front().node;auto* node=ready.at(ref);
+        if(node->state.load()!=NodeState::READY)continue;
+        if(!idle.count(demand.resource))formal_wait(*node,"NPU_NONPREEMPTIVE_RESOURCE_BUSY");
+        else if(!npu||!(npu->instances.front()==ref)){
+            const auto assessment=formal_->assess({chapter4::ActionKind::Npu,demand.resource,demand.execution,0});
+            formal_wait(*node,!formal_->soft_enabled()?"SOFT_ADMISSION_SUSPENDED_FOR_SAFETY":assessment.accepted?"UTILITY_SELECTION_WAIT":assessment.reason);
+        }
+    }
 }
 
 void RuntimeManager::formal_commit_action(const chapter4::SoftAction& action,const std::string& identity) {

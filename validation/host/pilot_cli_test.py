@@ -20,6 +20,15 @@ def main():
         base = [executable, "--root", source, "--single-job", "--output", str(output)]
         inspected = subprocess.run(base + ["--inspect-only"], capture_output=True, text=True, check=True)
         report = json.loads(inspected.stdout)
+        timer = subprocess.run(base + ["--inspect-only", "--npu-mode", "timer"], capture_output=True, text=True, check=True)
+        timer = json.loads(timer.stdout)
+        assert timer["npu_mode"] == "timer" and timer["npu_sdk_sessions_created"] == 0
+        assert not timer["npu_hardware_inference"] and not timer["hardware_executed"]
+        assert sorted(item["duration_us"] for item in timer["npu_timing_parameters"]) == [92000, 308000, 480000, 480000]
+        assert all(not item["physical_dma"] and not item["rec"] for item in timer["npu_timing_parameters"])
+        assert not any("Session-resident DPR" in error for error in timer["preflight_errors"])
+        invalid_timer = subprocess.run(base + ["--inspect-only", "--npu-mode", "timer", "--device-mode", "fft-npu-window"], capture_output=True)
+        assert invalid_timer.returncode != 0
         directed = subprocess.run(base + ["--inspect-only", "--phase-scenario", "config/experiments/fft_npu_bidirectional.json"], capture_output=True, text=True)
         directed_report = json.loads(directed.stdout)
         assert directed_report["frozen_offsets_changed_in_memory_only"]

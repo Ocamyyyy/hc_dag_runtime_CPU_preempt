@@ -96,6 +96,7 @@ target_link_libraries(task_model_layer PUBLIC file_integrity)
 add_library(execution_backend
     src/backend/cpu_topology.cpp
     src/backend/npu_backend.cpp
+    src/backend/npu_timing_backend.cpp
     src/backend/mock_backend.cpp
     src/backend/rp_state_manager.cpp
     src/backend/execution_payload.cpp
@@ -334,9 +335,15 @@ if(HC_BUILD_HOST_TESTS)
     target_link_libraries(logical_budget_test PRIVATE runtime_layer)
     add_test(NAME logical_budget COMMAND logical_budget_test)
     add_executable(formal_pilot_test validation/host/formal_pilot_test.cpp)
+    add_executable(npu_timing_backend_test validation/host/npu_timing_backend_test.cpp)
+    target_link_libraries(npu_timing_backend_test PRIVATE execution_backend)
+    add_test(NAME npu_timing_backend COMMAND npu_timing_backend_test)
+    set_tests_properties(npu_timing_backend PROPERTIES TIMEOUT 10)
     target_link_libraries(formal_pilot_test PRIVATE runtime_layer satellite_applications)
     add_test(NAME formal_pilot COMMAND formal_pilot_test ${CMAKE_CURRENT_SOURCE_DIR})
     add_test(NAME formal_pilot_four_rm COMMAND formal_pilot_test ${CMAKE_CURRENT_SOURCE_DIR} --four-rm)
+    add_test(NAME formal_pilot_four_rm_timer COMMAND formal_pilot_test ${CMAKE_CURRENT_SOURCE_DIR} --timer)
+    set_tests_properties(formal_pilot_four_rm_timer PROPERTIES TIMEOUT 40)
     add_test(NAME formal_pilot_initialize COMMAND formal_pilot_test ${CMAKE_CURRENT_SOURCE_DIR} --initialize)
     add_test(NAME formal_pilot_first_submit COMMAND formal_pilot_test ${CMAKE_CURRENT_SOURCE_DIR} --first-submit)
     set_tests_properties(formal_pilot formal_pilot_four_rm formal_pilot_initialize formal_pilot_first_submit PROPERTIES TIMEOUT 40)

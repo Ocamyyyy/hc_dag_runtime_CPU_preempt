@@ -1,5 +1,11 @@
 # 4.5.3：四RM单Job与独立FFT/NPU验证
 
+当前增量包：`formal_joint_try9-npu-timer-r16.tar.gz`，覆盖已安装r15。
+新增显式 `--npu-mode timer`：CPU/FPGA/DPR真实，NPU使用冻结预算定时及参考输出，
+不创建真实推理Session；原 `--npu-mode real` 保留。混合时延实验不能写作真实NPU验收。
+本轮安装、冷启动、预检查、执行与回传命令见 `r16_npu_timing.md`。
+硬件运行前必须完全断电再上电；不删除lease，不自动重试，不启动周期实验。
+
 当前增量包：`formal_joint_try9-eo-reference-r15.tar.gz`，覆盖已安装r14。
 最新完整安装、冷启动、四任务EO/SAR参考模式及回传命令见`r15_reference_execution.md`。
 

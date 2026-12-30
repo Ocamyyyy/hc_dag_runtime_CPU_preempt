@@ -590,6 +590,13 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
         completion.driver_cpu_core = node.trace.driver_cpu_core;
         if (node.execution_payload) completion.tags = node.execution_payload->trace_tags;
         completion.tags["backend_name"] = node.trace.backend_name;
+        if(event.execution_result){
+            completion.tags["timing_simulated"]=event.execution_result->timing_simulated?"true":"false";
+            if(event.execution_result->timing_simulated){
+                completion.tags["execution_mode"]="NPU_TIMING_SIMULATION";
+                completion.tags["hardware_inference"]="false";
+            }
+        }
         if (event.execution_result) {
             const auto timings=execution_timing_tags(event.execution_result->timing);
             completion.tags.insert(timings.begin(),timings.end());
@@ -694,6 +701,7 @@ void RuntimeManager::retire_terminal_jobs() {
             for (auto owner = formal_owners_.begin(); owner != formal_owners_.end();) {
                 if (owner->second.first == job.job_id) {
                     formal_budgeted_.erase(owner->first);
+                    formal_wait_reasons_.erase(owner->first);
                     formal_service_.erase(owner->first);
                     owner = formal_owners_.erase(owner);
                 } else ++owner;

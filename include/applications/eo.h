@@ -7,9 +7,11 @@
 class EoReferenceData {
 public:
     static std::shared_ptr<EoReferenceData> load(const std::string& root,const std::string& manifest);
-    void prepare(const std::string& output_directory);
+    void prepare(const std::string& output_directory,bool preload_timing_outputs=false);
     void bind(int task_id,std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>>& payloads) const;
     std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>> instantiate(int task_id,const std::string& output_directory) const;
+    void attach_timing_context(int task_id,std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>>& payloads) const;
+    ExecutionResult timing_output(const ExecutionRequest& request) const;
     std::string manifest_sha256;
 private:
     std::map<std::string,std::shared_ptr<BufferStorage>> assets_;
@@ -28,6 +30,7 @@ struct EoMapping {
     bool fpga_nms{false};
     bool formal_shared_device{false};
     bool fft_npu_window{false};
+    bool npu_timing{false};
     int image_resource{40}, nms_resource{41}, npu_resource{50};
     int64_t period_us{30000000}, deadline_us{30000000}, offset_us{0};
 };
@@ -61,6 +64,7 @@ public:
     virtual bool supports_soft_model() const;
     bool configure_shared_device(std::string firmware_root);
     bool configure_fft_npu_window(bool enabled);
+    bool configure_npu_timing(bool enabled);
     virtual bool shared_device() const;
     virtual FpgaDriverResult configure(const ReconfigurationRequest& request,const std::string& basename,
                                uint64_t bytes,const std::string& sha256,const std::string& rm);

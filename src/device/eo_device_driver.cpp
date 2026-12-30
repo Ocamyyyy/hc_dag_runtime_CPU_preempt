@@ -44,6 +44,7 @@ public:
           device_core(core), firmware(std::move(bindings)) {
         const std::array<std::string,4> names{{"CONFIG","RP0","RP1","NPU"}};
         for (size_t index=0;index<lanes.size();++index) {
+            if(mapping.npu_timing&&index==3){lanes[index].statistics.name="NPU_SDK_DISABLED";continue;}
             lanes[index].statistics.name=names[index];
             lanes[index].statistics.target_core=core;
         }
@@ -55,6 +56,7 @@ public:
         if (closing || !session || !registry || (mapping.formal_shared_device && (!session->shared_device() || firmware.empty()))) return false;
         soft_supported=session->supports_soft_model();
         for (size_t index=0;index<lanes.size();++index) {
+            if(mapping.npu_timing&&index==3)continue;
             try { lanes[index].worker=std::thread([this,index] { loop(index); }); }
             catch (...) { closing=true;break; }
             condition.wait(lock,[&] { return lanes[index].startup; });
@@ -71,6 +73,7 @@ public:
     }
     bool execute_async(ExecutionRequest request,CompletionCallback callback) {
         const bool npu=request.target.node_type==NodeType::NPU;
+        if(npu&&mapping.npu_timing)return false;
         const int partition=request.target.rp_id;
         if (!npu && (request.target.node_type!=NodeType::FPGA || partition<0 || partition>1)) return false;
         std::lock_guard<std::mutex> lock(mutex);

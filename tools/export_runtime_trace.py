@@ -26,7 +26,8 @@ def export_trace(source, destination, rec_resource=99):
                   "callback_emit_monotonic_us", "completion_handler_monotonic_us", "callback_to_handler_us",
                   "eo_mode", "eo_reference_manifest_sha256", "eo_job_reference_binding_us", "compute_complete_monotonic_us",
                   "physical_resource_release_monotonic_us", "backend_resource_release_monotonic_us", "reference_dependencies_advanced_early", "eo_reference_inputs",
-                  "ready_us", "compute_complete_us", "physical_resource_release_us",
+                  "ready_us", "submitted_us", "ready_to_submit_us", "compute_complete_us", "physical_resource_release_us",
+                  "npu_mode", "timing_simulated", "execution_mode", "hardware_inference", "npu_output_source",
                   "actual_configuration_us", "start_error_us", "end_error_us", "potential_execution_saving_us",
                   "potential_configuration_saving_us", "certified_saving_us", "status", "error_code"],
         "jobs": ["task_id", "job_id", "release_us", "finish_us", "response_us", "deadline_us",
@@ -49,6 +50,7 @@ def export_trace(source, destination, rec_resource=99):
     slices, seen_cpu = {}, set()
     logical_slices = {}
     ready_times = {}
+    submitted_times = {}
     counters, rows = {}, 0
     resource_occupancy, control_cost = {}, dict(count=0, total_us=0, max_us=0)
     runtime_state, observation_end = {}, 0
@@ -99,6 +101,8 @@ def export_trace(source, destination, rec_resource=99):
                 tags, request = row.get("tags", {}), row.get("request_id")
                 if event == "NODE_READY":
                     ready_times[(row["job_id"], row["node_id"])] = row["time_us"]
+                if event == "SUBMIT":
+                    submitted_times[(row["job_id"], row["node_id"])] = row["time_us"]
                 if event == "NODE_COMPLETE":
                     for name, value in tags.items():
                         if name.startswith("component_") and name.endswith("_us"):
@@ -106,7 +110,7 @@ def export_trace(source, destination, rec_resource=99):
                             writers["components"].writerow(dict(row, component=component, duration_us=int(value),
                                 scope="NESTED_NOT_ADDITIVE" if component.startswith("nested_") else "SUBOPERATION_NOT_EXTRA_NODE_DEMAND"))
                 observation_end = max(observation_end, row["time_us"])
-                if event in ("SCHEDULER_DECISION", "PREDICTION_REPLAN", "RUNTIME_STATE"):
+                if event in ("SCHEDULER_DECISION", "PREDICTION_REPLAN", "RUNTIME_STATE", "DEVICE_ADMISSION_WAIT"):
                     writers["control"].writerow(dict(row, tags=json.dumps(tags, sort_keys=True)))
                     if event == "RUNTIME_STATE":
                         runtime_state = tags
@@ -151,8 +155,11 @@ def export_trace(source, destination, rec_resource=99):
                     planned_config, actual_config = int(tags.get("planned_configuration_us", 0)), int(tags.get("actual_configuration_us", 0))
                     node = {key: row.get(key) for key in columns["nodes"]}
                     node.update(tags)
+                    ready = ready_times.pop((row["job_id"], row["node_id"]), None)
+                    submitted = submitted_times.pop((row["job_id"], row["node_id"]), None)
                     node.update(actual_start_us=row["start_us"], actual_end_us=row["end_us"],
-                                ready_us=ready_times.pop((row["job_id"], row["node_id"]), None),
+                                ready_us=ready, submitted_us=submitted,
+                                ready_to_submit_us=submitted-ready if submitted is not None and ready is not None else None,
                                 compute_complete_us=int(tags["compute_complete_monotonic_us"])-row["experiment_epoch_monotonic_us"] if tags.get("compute_complete_monotonic_us") else row["end_us"],
                                 physical_resource_release_us=int(tags["physical_resource_release_monotonic_us"])-row["experiment_epoch_monotonic_us"] if tags.get("physical_resource_release_monotonic_us") else None,
                                 estimated_execution_us=row["conservative_execution_us"], actual_execution_us=measured,
@@ -168,7 +175,7 @@ def export_trace(source, destination, rec_resource=99):
                     if request in slices:
                         resource(row, "CPU_SERVICE_SLICE_WALL", slices.pop(request), row["end_us"])
                     elif request not in seen_cpu and row["start_us"] is not None:
-                        resource(row, tags.get("device_type", "UNKNOWN") + "_API", row["start_us"], row["end_us"])
+                        resource(row, "NPU_TIMING_SIMULATION" if tags.get("timing_simulated") == "true" else tags.get("device_type", "UNKNOWN") + "_API", row["start_us"], row["end_us"])
                     seen_cpu.discard(request)
                 elif event in ("CONFIG_COMPLETE", "CONFIG_FAIL"):
                     resource(row, "CONFIG", row["start_us"], row["end_us"])

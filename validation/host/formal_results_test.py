@@ -50,4 +50,19 @@ with tempfile.TemporaryDirectory(prefix="hc-four-rm-results-") as temporary:
     assert not module.check(directory)["runtime_milestone_passed"]
     status_path.unlink()
     assert not module.check(directory)["runtime_milestone_passed"]
+    write(status_path, dict(complete=True, failed=False, lost=0, accepted=4, written=4))
+    summary = json.loads((directory / "summary.json").read_text())
+    summary.update(execution_scope="MIXED_REAL_CPU_FPGA_DPR_TIMED_NPU", npu_mode="timer",
+                   npu_hardware_inference=False, timed_npu_completed_nodes=4)
+    write(directory / "summary.json", summary)
+    (device / "formal_device.jsonl").write_text("".join(json.dumps(row) + "\n" for row in records if row not in models))
+    (device / "identity.jsonl").write_text("")
+    timers = [dict(event="NODE_COMPLETE", resource_id=20, job_id=str(task), node_id=node, request_id=identity,
+                   tags=dict(timing_simulated="true")) for identity, (task, node) in enumerate(
+                       ((0, "InputUpload"), (0, "NPU"), (2, "E2_NPU"), (3, "E2_NPU")), 1)]
+    (directory / "events.jsonl").write_text("".join(json.dumps(row) + "\n" for row in timers))
+    result = module.check(directory)
+    assert result["runtime_milestone_passed"] and not result["npu_hardware_inference"], result
+    (directory / "events.jsonl").write_text("".join(json.dumps(row) + "\n" for row in timers + timers[:1]))
+    assert not module.check(directory)["runtime_milestone_passed"]
 print("FORMAL_RESULTS_PASS synthetic records only; not a board experiment")

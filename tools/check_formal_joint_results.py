@@ -9,7 +9,8 @@ def check(directory):
     summary = json.loads((directory / "summary.json").read_text())
     receipt = json.loads((directory / "events.jsonl.status.json").read_text())
     failures = []
-    if summary.get("execution_scope") != "PHYSICAL_DEVICES":
+    timed = summary.get("execution_scope") == "MIXED_REAL_CPU_FPGA_DPR_TIMED_NPU"
+    if summary.get("execution_scope") not in ("PHYSICAL_DEVICES", "MIXED_REAL_CPU_FPGA_DPR_TIMED_NPU"):
         failures.append("not a physical-device experiment")
     if not summary.get("passed") or summary.get("completed_jobs") != 4 or summary.get("completed_nodes") != 51:
         failures.append("four real Jobs / 51 nodes did not all complete")
@@ -49,13 +50,27 @@ def check(directory):
                     device_log_complete = True
     hard = [row for row in selected if row.get("model") == "hard640"]
     soft = [row for row in selected if row.get("model") == "soft352"]
-    if len(hard) != 1 or len(soft) != 2:
+    if timed:
+        if summary.get("npu_mode") != "timer" or summary.get("timed_npu_completed_nodes") != 4 or summary.get("npu_hardware_inference") is not False:
+            failures.append("timer scope/provenance or four timed NPU nodes missing")
+        if selected or cold_resets:
+            failures.append("real NPU invocation/reset appeared in SDK-disabled timer mode")
+        timers = []
+        with (directory / "events.jsonl").open() as stream:
+            for line in stream:
+                event = json.loads(line)
+                if event.get("event") == "NODE_COMPLETE" and event.get("tags", {}).get("timing_simulated") == "true":
+                    timers.append(event)
+        identities = {(event.get("job_id"), event.get("node_id"), event.get("request_id")) for event in timers}
+        if len(identities) != 4 or len(timers) != 4 or any(event.get("resource_id") != 20 for event in timers):
+            failures.append("four unique timer completion events on logical NPU resource required")
+    elif len(hard) != 1 or len(soft) != 2:
         failures.append("expected one Hard640 and two actual Soft352 forwards")
     devices = {row.get("Device_identity") for row in selected}
-    if len(devices) != 1 or None in devices or cold_resets != 1:
+    if not timed and (len(devices) != 1 or None in devices or cold_resets != 1):
         failures.append("single initialized physical NPU Device not established")
-    if len({row.get("Session_identity") for row in soft}) != 1 or (
-            hard and soft and hard[0].get("Session_identity") == soft[0].get("Session_identity")):
+    if not timed and (len({row.get("Session_identity") for row in soft}) != 1 or (
+            hard and soft and hard[0].get("Session_identity") == soft[0].get("Session_identity"))):
         failures.append("expected retained independent Hard/Soft Sessions")
     loaded = {(row.get("rp"), row.get("rm")) for row in configurations}
     required = {(0, "bypass"), (1, "bypass"), (0, "fft"), (0, "nms"), (1, "imagemake")}
@@ -95,6 +110,7 @@ def check(directory):
     if four_rm and any(not executed[rm] for rm in functions):
         failures.append("four-RM execution COMPLETE evidence missing; CONFIG is not computation")
     result = dict(schema="formal-joint-results-check-v1", runtime_milestone_passed=not failures,
+                  npu_mode="timer" if timed else "real", npu_hardware_inference=not timed,
                   failures=failures, completed_nodes=summary.get("completed_nodes"),
                   observed_npu_model_calls=dict(hard640=len(hard), soft352=len(soft)),
                   actual_restored_configurations=len(configurations), cold_device_initializations=cold_resets,

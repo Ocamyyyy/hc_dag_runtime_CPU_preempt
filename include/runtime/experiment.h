@@ -1,7 +1,7 @@
 #pragma once
 #include "runtime/runtime_manager.h"
 
-enum class ExperimentScope { PHYSICAL_DEVICES, HOST_PROTOCOL_VALIDATION };
+enum class ExperimentScope { PHYSICAL_DEVICES, HOST_PROTOCOL_VALIDATION, MIXED_TIMED_NPU };
 
 struct ExperimentResources {
     std::map<int,std::shared_ptr<ExecutionBackend>> backends;
@@ -13,6 +13,7 @@ struct ExperimentResources {
     std::vector<chapter4::ResidentIdentity> residency_whitelist;
     bool serial_device_domain{false};
     bool fft_npu_window{false};
+    bool npu_timing{false};
 };
 
 struct ExperimentOptions {

@@ -4,6 +4,7 @@
 #include "backend/execution_registry.h"
 #include "backend/fpga_backend.h"
 #include "backend/npu_backend.h"
+#include "backend/npu_timing_backend.h"
 #include <filesystem>
 #include <iostream>
 #include <set>
@@ -39,6 +40,7 @@ int main(int argc,char** argv) {
         check(argc==2||argc==3,"source directory required");const auto source=std::filesystem::path(argv[1]);
         const std::string mode=argc==3?argv[2]:"legacy";
         const bool four_rm=mode!="legacy";
+        const bool timer_mode=mode=="--timer";
         const bool initialize_only=mode=="--initialize";
         const bool first_submit=mode=="--first-submit";
         auto deployment=chapter4::FrozenDeployment::load((source/(four_rm?
@@ -110,6 +112,15 @@ int main(int argc,char** argv) {
         ExperimentResources devices;
         for(unsigned index=0;index<2;++index)devices.backends[index]=std::make_shared<CpuBackend>(std::make_shared<CpuWorker>(topology.compute_cores[index]),registry,true);
         devices.backends[10]=devices.backends[11]=fpga;devices.backends[20]=npu;
+        std::atomic<unsigned> timed_completions{0};
+        if(timer_mode){
+            devices.npu_timing=true;devices.serial_device_domain=true;
+            devices.backends[20]=std::make_shared<NpuTimingBackend>(registry,[&](const ExecutionRequest& request){
+                const auto payload=std::dynamic_pointer_cast<const InvocationPayload>(request.payload);
+                const uint64_t reference=42;check(payload->outputs[0].storage->write(0,&reference,8),"timer fixture output");
+                ++timed_completions;ExecutionResult result;result.status=ExecutionStatus::SUCCEEDED;result.completed_frames=1;return result;
+            },topology.device_core);
+        }
         unsigned preparations=0;devices.prepare_before_epoch=[&]{++preparations;return true;};
         devices.initialization_evidence="HOST_PROTOCOL_ONLY; no Bypass loaded; no NPU model switched";
         std::vector<std::weak_ptr<BufferStorage>> storage;
@@ -131,6 +142,12 @@ int main(int argc,char** argv) {
         const int result=run_formal_experiment(deployment,tasks,topology,devices,options);
         if(result)std::cerr<<"fixture trace retained at "<<scratch<<'\n';
         check(result==0,"51-node generic Runtime protocol completion; not real SAR/EO devices");
+        if(timer_mode){
+            check(timed_completions==4,"Hard upload and inference plus two independent Soft timers");
+            std::ifstream stream(scratch/"run/summary.json");nlohmann::json report;stream>>report;
+            check(report.at("execution_scope")=="HOST_PROTOCOL_VALIDATION"&&report.at("timed_npu_completed_nodes")==4&&
+                  !report.at("npu_hardware_inference").get<bool>(),"host protocol is never relabelled real hardware execution");
+        }
         check(preparations==1&&factories.size()==4&&storage.size()==51,"one initialization, four preloads, 51 independent contexts");
         if(!initialize_only&&!first_submit)check(actual_cpu_computations>0,"real CPU fixture arithmetic");
         if(initialize_only||first_submit) {

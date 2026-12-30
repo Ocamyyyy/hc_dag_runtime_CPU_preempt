@@ -144,6 +144,7 @@ public:
     void set_soft_queue_capacity(unsigned capacity);
     void set_serial_device_domain(bool enabled) { serial_device_domain_=enabled; }
     void set_fft_npu_window(bool enabled) { fft_npu_window_=enabled; }
+    void set_npu_timing(bool enabled) { npu_timing_=enabled; }
     void set_residency_verification(bool enabled) { verify_reuse_=enabled; }
     std::map<std::string,SoftStreamStatistics> soft_statistics() const;
 
@@ -196,6 +197,9 @@ private:
     std::map<uint64_t,int64_t> compute_completed_us_;
     std::set<uint64_t> reference_dependencies_released_;
     bool fft_npu_window_{false};
+    bool npu_timing_{false};
+    std::map<chapter4::Ref,std::string> formal_wait_reasons_;
+    void formal_wait(NodeInstance& node,const std::string& reason);
     std::string device_lease_job_;
     bool verify_reuse_{false};
     std::set<chapter4::Ref> verified_reuse_;

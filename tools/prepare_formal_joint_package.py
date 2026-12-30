@@ -124,7 +124,7 @@ def main():
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(manifest_path, target)
         for name in ("chapter453_deployment_commands.md", "chapter453_board_review_20230302.md",
-                     "r10_memory_and_startup_review.md", "r10_board_commands.md", "r11_fft_npu_probe.md", "r12_multiframe_and_joint.md", "r13_runtime_windows.md", "r14_bidirectional_runtime.md", "r15_reference_execution.md"):
+                     "r10_memory_and_startup_review.md", "r10_board_commands.md", "r11_fft_npu_probe.md", "r12_multiframe_and_joint.md", "r13_runtime_windows.md", "r14_bidirectional_runtime.md", "r15_reference_execution.md", "r16_npu_timing.md"):
             documentation = output / "docs" / name
             documentation.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(root / "docs" / name, documentation)
@@ -158,6 +158,9 @@ def main():
                       sar_reference_storage="SHA_VERIFIED_READ_ONLY_FILE", sar_reference_memfd_copy_bytes=0,
                       independent_memory_diagnostics=True, diagnostic_stages=["initialize", "first-submit", "full"],
                       board_run_performed=False, hardware_safety_certified=False, initial_bypass_loaded=False)
+        status.update(npu_modes=["real", "timer"], npu_timing_backend_available=True,
+                      timer_mode_scope="MIXED_REAL_CPU_FPGA_DPR_TIMED_NPU", timer_hardware_inference=False,
+                      timer_duration_source="FROZEN_PER_NODE_RESERVED_EXECUTION", timer_backend_board_validated=False)
         (output / "PACKAGE_STATUS.json").write_text(json.dumps(status, indent=2) + "\n")
         features = dict(schema="runtime-capabilities-v1", source_commit=status["source_commit"],
                         calibration_runner=True, calibration_cases=79, warmups=1, measurements=3,

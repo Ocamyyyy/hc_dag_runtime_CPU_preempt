@@ -203,11 +203,11 @@ public:
         if (closed || poisoned) return false;
         if (ready) {hc_runtime_diagnostic("EO_SESSION_INITIALIZE_REUSE","already initialized; no new physical Device");return true;}
 #ifdef HC_HAS_EO_SDK
-        if (experimental_dpr ? hc_experimental_eo_session_claim() : ffttest_session_claim()) return false;
+        if (npu_timing?hc_fpga_only_session_claim():(experimental_dpr ? hc_experimental_eo_session_claim() : ffttest_session_claim())) return false;
         owns_hardware = true;
         char error[512]{};
-        const DagConfig config{output.c_str(), 1, 1};
-        native = soft_json.empty()?dag_create(&config,error,sizeof(error)):
+        const DagConfig config{output.c_str(), 1, npu_timing?0:1};
+        native = npu_timing||soft_json.empty()?dag_create(&config,error,sizeof(error)):
             dag_create_dual(&config,soft_json.c_str(),soft_raw.c_str(),error,sizeof(error));
         if (!native) {
             std::cerr << "[EO] native initialization failed: " << error << '\n';
@@ -226,7 +226,7 @@ public:
             if(csa_execution.open(csa_execution.context)){poisoned=true;ffttest_session_quarantine();return false;}
         }
         initial_configuration_generation=hc_fpga_configuration_generation();
-        if (experimental_dpr && hc_experimental_eo_session_ready()) {
+        if ((experimental_dpr||npu_timing) && hc_experimental_eo_session_ready()) {
             poisoned = true;
             ffttest_session_quarantine();
             return false;
@@ -246,7 +246,8 @@ public:
 #ifdef HC_HAS_EO_SDK
         if (native) {
             if(shared_mode&&dag_shared_flush(1)){poisoned=true;std::cerr<<"[EO] native experiment log incomplete\n";}
-            if (!poisoned && !experimental_dpr && soft_json.empty()) dag_destroy(native);
+            if (!poisoned && !experimental_dpr && !npu_timing && soft_json.empty()) dag_destroy(native);
+            else if(npu_timing)std::cerr<<"[EO] FPGA-only context retained until process exit; no NPU Session created\n";
             else std::cerr << "[EO] quarantined native Session/context retained until process exit; no physical reuse\n";
             native = nullptr;
         }
@@ -282,6 +283,7 @@ public:
         timing.shared_wait_us=timing.api_start_us-waiting;
         timing.shared_domain="W3_GLOBAL_SESSION_LEASE_ENGINEERING_PROTECTION";
         if (!ready || closed || poisoned) return failure("EO SDK/session unavailable or quarantined", poisoned);
+        if(npu_timing&&request.target.node_type==NodeType::NPU)return failure("real NPU invocation disabled in timer mode");
 #ifdef HC_HAS_EO_SDK
         std::shared_ptr<void> completion_hook;
         if(request.target.node_type==NodeType::NPU&&(request.target.function_id==330||request.target.function_id==420)){
@@ -304,7 +306,7 @@ public:
             return failure("invalid invocation extent: EO requires one image; shared CSA requires a nonempty Batch");
         std::shared_ptr<void> transaction;
         bool window_fft=false;
-        if (experimental_dpr) {
+        if (experimental_dpr||npu_timing) {
             const bool npu_call=request.target.node_type==NodeType::NPU &&
                 (request.target.function_id==330 || request.target.function_id==420);
             const auto function=request.target.function_id;
@@ -648,6 +650,7 @@ public:
     bool experimental_dpr{false};
     bool shared_mode{false};
     bool window_enabled{false};
+    bool npu_timing{false};
     DeviceHandoff handoff;
     std::unique_lock<std::mutex>* window_lock{nullptr};
     std::string window_identity;
@@ -788,8 +791,13 @@ bool EoSession::configure_soft_model(std::string json_path,std::string raw_path)
 }
 bool EoSession::configure_fft_npu_window(bool enabled){
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    if(impl_->ready||impl_->closed||impl_->owns_hardware||(enabled&&!impl_->experimental_dpr))return false;
+    if(impl_->ready||impl_->closed||impl_->owns_hardware||(enabled&&(!impl_->experimental_dpr||impl_->npu_timing)))return false;
     impl_->window_enabled=enabled;return true;
+}
+bool EoSession::configure_npu_timing(bool enabled){
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    if(impl_->ready||impl_->closed||impl_->owns_hardware||(enabled&&impl_->window_enabled))return false;
+    impl_->npu_timing=enabled;return true;
 }
 bool EoSession::supports_soft_model() const {
     std::lock_guard<std::mutex> lock(impl_->mutex);
@@ -797,7 +805,7 @@ bool EoSession::supports_soft_model() const {
 }
 bool EoSession::configure_shared_device(std::string firmware_root){
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    if(impl_->ready||impl_->closed||impl_->owns_hardware||!impl_->experimental_dpr||firmware_root.empty())return false;
+    if(impl_->ready||impl_->closed||impl_->owns_hardware||(!impl_->experimental_dpr&&!impl_->npu_timing)||firmware_root.empty())return false;
     impl_->shared_mode=true;impl_->firmware_root=std::move(firmware_root);return true;
 }
 bool EoSession::shared_device()const{std::lock_guard<std::mutex> lock(impl_->mutex);return impl_->shared_mode;}
@@ -922,12 +930,12 @@ bool register_eo_functions(ExecutionRegistry& registry, const EoMapping& mapping
             !registry.add_capability({entry.resource_id, ResourceKind::DFX_RP, -1, entry.rp_id,
                 entry.function_id, entry.bitstream_id, "eo.shared-session-dma-cdma-npu", {}})) return false;
     }
-    if (!registry.add_implementation({322,NodeType::NPU,"icraft-owned-input-upload",{}}) ||
+    if (!registry.add_implementation({322,NodeType::NPU,mapping.npu_timing?"timed-input-upload-reference":"icraft-owned-input-upload",{}}) ||
         !registry.add_capability({mapping.npu_resource,ResourceKind::STATIC_NPU,-1,-1,322,-1,
-                                  mapping.fft_npu_window?"eo.npu.context":"eo.shared-session-dma-cdma-npu",{}})) return false;
-    return registry.add_implementation({330, NodeType::NPU, "icraft-3.6.2-static-buyi", {}}) &&
+                                  mapping.npu_timing?"npu.timing:20":mapping.fft_npu_window?"eo.npu.context":"eo.shared-session-dma-cdma-npu",{}})) return false;
+    return registry.add_implementation({330, NodeType::NPU, mapping.npu_timing?"timed-hard640-reference":"icraft-3.6.2-static-buyi", {}}) &&
         registry.add_capability({mapping.npu_resource, ResourceKind::STATIC_NPU, -1, -1,
-            330, -1, mapping.fft_npu_window?"eo.npu.context":"eo.shared-session-dma-cdma-npu", {}});
+            330, -1, mapping.npu_timing?"npu.timing:20":mapping.fft_npu_window?"eo.npu.context":"eo.shared-session-dma-cdma-npu", {}});
 }
 
 std::vector<RpCompatibilityEntry> eo_resident_compatibility(const EoMapping& mapping) {
@@ -1244,14 +1252,14 @@ bool register_soft_eo_cpu_functions(ExecutionRegistry& registry,const EoMapping&
 
 bool register_soft_eo_npu_function(ExecutionRegistry& registry,const EoMapping& mapping,
                                   std::shared_ptr<EoSession> session) {
-    if(!eo_sdk_available() || !session || !session->supports_soft_model())return false;
+    if(!eo_sdk_available() || !session || (!mapping.npu_timing&&!session->supports_soft_model()))return false;
     if(mapping.formal_shared_device&&(!registry.add_implementation({410,NodeType::FPGA,"rptest-real-352-Writer",{}})||
        !registry.add_capability({mapping.image_resource,ResourceKind::DFX_RP,-1,1,410,201,"eo.shared-session-dma-cdma-npu",{}})))return false;
     if(mapping.formal_shared_device&&(!registry.add_implementation({441,NodeType::FPGA,"rptest-class-aware-mask-q15-16384",{}})||
        !registry.add_capability({mapping.nms_resource,ResourceKind::DFX_RP,-1,0,441,101,"eo.shared-session-dma-cdma-npu",{}})))return false;
-    return registry.add_implementation({420,NodeType::NPU,"icraft-3.6.2-dual-resident-soft352",{}}) &&
+    return registry.add_implementation({420,NodeType::NPU,mapping.npu_timing?"timed-soft352-reference":"icraft-3.6.2-dual-resident-soft352",{}}) &&
         registry.add_capability({mapping.npu_resource,ResourceKind::STATIC_NPU,-1,-1,420,-1,
-                                mapping.fft_npu_window?"eo.npu.context":"eo.shared-session-dma-cdma-npu",{}});
+                                mapping.npu_timing?"npu.timing:20":mapping.fft_npu_window?"eo.npu.context":"eo.shared-session-dma-cdma-npu",{}});
 }
 
 TaskTemplate build_soft_eo_task(const EoMapping& mapping) {
@@ -1350,7 +1358,7 @@ std::shared_ptr<EoReferenceData> EoReferenceData::load(const std::string& root_p
     return data;
 }
 
-void EoReferenceData::prepare(const std::string& output){
+void EoReferenceData::prepare(const std::string& output,bool preload_timing_outputs){
     if(prepared_)throw std::logic_error("EO references prepared once before experiment epoch");
 #ifdef HC_HAS_EO_SDK
     const auto reference=[&](const std::string& node,const std::string& buffer,const std::string& key,uint64_t offset,uint64_t bytes){
@@ -1388,6 +1396,11 @@ void EoReferenceData::prepare(const std::string& output){
         const auto result=hard?execute_private_cpu(request):soft_cpu_execute(request);
         if(result.status!=ExecutionStatus::SUCCEEDED)throw std::runtime_error("EO reference CPU derivation failed: "+result.error_message);
     };
+    if(preload_timing_outputs)for(const auto& model:std::vector<std::string>{"hard","soft"})for(unsigned head=0;head<3;++head){
+        const auto key=model+"_head"+std::to_string(head);auto original=assets_.at(key);
+        auto frozen=seal(key,{key,"",original,0,original->capacity(),BufferAccess::READ});
+        for(auto& entry:inputs_)if(entry.second.storage==original)entry.second.storage=frozen;
+    }
     auto hard=bind_eo_private_payloads(0,output);execute(hard.at("Prepare"),300,true);
     auto decode=std::make_shared<InvocationPayload>(*std::dynamic_pointer_cast<const InvocationPayload>(hard.at("Decode")));
     for(auto& view:decode->inputs){const auto& saved=inputs_.at("Decode/"+view.buffer_id);view.storage=saved.storage;view.offset=saved.offset;}
@@ -1404,7 +1417,7 @@ void EoReferenceData::prepare(const std::string& output){
     reference("E5_RESULT","mask","soft_mask",0,1032);
     prepared_=true;
 #else
-    (void)output;throw std::runtime_error("real EO CPU reference preparation requires localized SDK/OpenCV");
+    (void)output;(void)preload_timing_outputs;throw std::runtime_error("real EO CPU reference preparation requires localized SDK/OpenCV");
 #endif
 }
 
@@ -1440,4 +1453,50 @@ void EoReferenceData::bind(int task,std::unordered_map<std::string,std::shared_p
 std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>> EoReferenceData::instantiate(int task,const std::string& output) const{
     auto payloads=task==0?bind_eo_private_payloads(0,output):bind_soft_eo_formal_payloads(assets_.at("soft_image"));
     bind(task,payloads);return payloads;
+}
+
+namespace {
+struct EoTimingContext final:ApplicationExecutionContext {
+    std::mutex mutex;std::string job;uint64_t upload_id{0};bool consumed{false};
+};
+}
+void EoReferenceData::attach_timing_context(int task,std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>>& payloads) const{
+    if(!prepared_||(task!=0&&task!=2&&task!=3))throw std::logic_error("timer reference context not prepared");
+    auto context=std::make_shared<EoTimingContext>();
+    for(auto& entry:payloads){
+        const auto data=std::dynamic_pointer_cast<const InvocationPayload>(entry.second);
+        if((task==0&&(entry.first=="InputUpload"||entry.first=="NPU"))||(task!=0&&entry.first=="E2_NPU")){
+            auto copy=std::make_shared<InvocationPayload>(*data);copy->application_context=context;entry.second=std::move(copy);
+        }
+    }
+}
+ExecutionResult EoReferenceData::timing_output(const ExecutionRequest& request) const{
+    const auto data=std::dynamic_pointer_cast<const InvocationPayload>(request.payload);
+    const auto context=data?std::dynamic_pointer_cast<EoTimingContext>(data->application_context):nullptr;
+    if(!prepared_||!data||!context||data->begin!=0||data->end!=1)return failure("NPU timer reference context/Batch mismatch");
+    const auto stream=data->trace_tags.find("task_stream_id");
+    const bool hard=request.target.function_id==322||request.target.function_id==330;
+    if(stream==data->trace_tags.end()||(hard?stream->second!="0":(stream->second!="2"&&stream->second!="3"))||
+       data->contract_version!=(hard?contract:soft_contract))return failure("NPU timer model/task/input contract mismatch");
+    std::lock_guard<std::mutex> lock(context->mutex);
+    if(context->consumed||(!context->job.empty()&&context->job!=request.job_id))return failure("NPU timing context cannot cross Jobs or consume twice");
+    const auto write=[&](size_t index,const void* bytes,size_t length){const auto& view=data->outputs.at(index);
+        if(view.length!=length||!view.storage->write(view.offset,bytes,length))throw std::runtime_error("NPU timer output extent/write");};
+    if(request.target.function_id==322&&request.node_id=="InputUpload"){
+        if(context->upload_id||data->inputs.at(0).length!=1638400||data->outputs.size()!=1)return failure("NPU timing upload token contract");
+        const uint64_t token_value[2]{request.request_id,1638400};write(0,token_value,sizeof token_value);
+        context->job=request.job_id;context->upload_id=request.request_id;
+    }else if((request.target.function_id==330&&request.node_id=="NPU")||(request.target.function_id==420&&request.node_id=="E2_NPU")){
+        if(data->outputs.size()!=3)return failure("NPU timer expected three reference heads");
+        if(hard){uint64_t token_value[2]{};const auto& view=data->inputs.at(0);
+            if(!context->upload_id||view.length!=sizeof token_value||!view.storage->read(view.offset,token_value,sizeof token_value)||
+               token_value[0]!=context->upload_id||token_value[1]!=1638400)return failure("NPU timer upload lease identity mismatch");
+        }else if(data->inputs.at(0).length!=901120)return failure("Soft timer input extent");
+        for(unsigned head=0;head<3;++head){const auto reference=assets_.at(std::string(hard?"hard":"soft")+"_head"+std::to_string(head));
+            std::vector<uint8_t> bytes(reference->capacity());if(!reference->read(0,bytes.data(),bytes.size()))throw std::runtime_error("NPU timer reference unavailable");
+            write(head,bytes.data(),bytes.size());
+        }
+        context->job=request.job_id;context->consumed=true;
+    }else return failure("unregistered NPU timing node/function");
+    ExecutionResult result;result.status=ExecutionStatus::SUCCEEDED;result.completed_frames=1;return result;
 }

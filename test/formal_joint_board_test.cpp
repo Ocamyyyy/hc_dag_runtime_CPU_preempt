@@ -3,6 +3,7 @@
 #include "applications/eo.h"
 #include "backend/fpga_backend.h"
 #include "backend/npu_backend.h"
+#include "backend/npu_timing_backend.h"
 #include "device/eo_device_driver.h"
 #include "runtime/cpu_worker.h"
 #include "runtime/experiment.h"
@@ -27,6 +28,7 @@ struct Options {
     std::filesystem::path root{"."},configuration{"config/runtime/formal_single_job.json"},hardware,scenario;
     std::string sar_mode{"ReferenceReplay"},output{"runs/formal-single-job"};
     std::string eo_mode{"Normal"};
+    std::string npu_mode{"real"};
     bool run{false},inspect{false},single{true},single_requested{false},periodic{false},verify_assets{false};
     bool experimental_npu_dpr{false},acknowledge_unverified_dpr{false};
     std::string firmware_root{"/lib/firmware"};
@@ -65,6 +67,7 @@ Options parse(int argc,char** argv) {
             else if(option=="--hardware-manifest")result.hardware=value;
             else if(option=="--sar-mode")result.sar_mode=value;
             else if(option=="--eo-mode")result.eo_mode=value;
+            else if(option=="--npu-mode")result.npu_mode=value;
             else if(option=="--output")result.output=value;
             else if(option=="--firmware-root")result.firmware_root=value;
             else if(option=="--firmware-mode")result.firmware_mode=value;
@@ -85,6 +88,8 @@ Options parse(int argc,char** argv) {
         }
     }
     if(result.run&&result.inspect)throw std::invalid_argument("--run and --inspect-only are exclusive");
+    if(result.npu_mode!="real"&&result.npu_mode!="timer")throw std::invalid_argument("npu-mode must be real or timer");
+    if(result.npu_mode=="timer"&&result.device_mode!="serial")throw std::invalid_argument("timer mode is not a physical FFT/NPU compute-window experiment");
     if(result.diagnostic_stage!="initialize"&&result.diagnostic_stage!="first-submit"&&result.diagnostic_stage!="full")
         throw std::invalid_argument("diagnostic-stage must be initialize, first-submit or full");
     if(result.reference_storage!="file"&&result.reference_storage!="sealed-memory")
@@ -215,12 +220,14 @@ int main(int argc,char** argv) {
         const auto counts=formal_pilot_release_counts(deployment,options.single,options.window_ms);
         EoMapping mapping;mapping.cpu_cores=topology.compute_cores;mapping.image_resource=11;mapping.nms_resource=10;mapping.npu_resource=20;mapping.fpga_nms=true;
         mapping.formal_shared_device=true;
+        mapping.npu_timing=options.npu_mode=="timer";
         mapping.fft_npu_window=options.device_mode=="fft-npu-window";
         auto registry=std::make_shared<ExecutionRegistry>();
         const auto output=std::filesystem::absolute(options.output);
         auto session=std::make_shared<EoSession>((output/"device").string(),options.experimental_npu_dpr);
+        if(!session->configure_npu_timing(mapping.npu_timing))throw std::runtime_error("NPU timing configuration rejected");
         if(!session->configure_fft_npu_window(mapping.fft_npu_window))throw std::runtime_error("compute-window configuration rejected");
-        if(!session->configure_soft_model(local(options.root,config_path.parent_path()/config.at("soft_model_json").get<std::string>()).string(),
+        if(!mapping.npu_timing&&!session->configure_soft_model(local(options.root,config_path.parent_path()/config.at("soft_model_json").get<std::string>()).string(),
             local(options.root,config_path.parent_path()/config.at("soft_model_raw").get<std::string>()).string()))
             throw std::runtime_error("dual-model paths must be configured before initialization");
         if(!register_csa_cpu_functions(*registry,0,topology.compute_cores[0]) ||
@@ -243,6 +250,14 @@ int main(int argc,char** argv) {
             {"control_core",topology.control_core},{"compute_cores",topology.compute_cores},{"housekeeping_core",topology.housekeeping_core},
             {"backend_blockers",config.at("execution_blockers")},{"sdk_linked",eo_sdk_available()}};
         report["dpr_admission_policy"]=options.experimental_npu_dpr?"EXPERIMENTAL_UNVERIFIED_NPU_DPR":"CONSERVATIVE";
+        report["npu_mode"]=options.npu_mode;
+        report["npu_hardware_inference"]=!mapping.npu_timing;
+        report["npu_sdk_sessions_created"]=mapping.npu_timing?Json(0):Json(nullptr);
+        report["npu_timing_parameters"]=Json::array();
+        for(const auto& task:deployment.contract.tasks)for(const auto& node:task.second.nodes)if(node.second.type==NodeType::NPU)
+            report["npu_timing_parameters"].push_back({{"task_id",task.first},{"node_id",node.first},
+                {"duration_us",node.second.execution*(deployment.contract.tick_ns/1000)},
+                {"source","FROZEN_NODE_RESERVED_EXECUTION_NO_EXTRA_MARGIN"},{"physical_dma",false},{"rec",false}});
         report["deployment"]={{"release",deployment.release},{"release_commit",deployment.release_commit},{"mapping_id",deployment.mapping_id},
             {"manifest_sha256",deployment.manifest_sha256},{"runtime_interface_sha256",deployment.contract.source_sha256}};
         report["directed_phase_scenario"]=phase_scenario;
@@ -317,7 +332,7 @@ int main(int argc,char** argv) {
         std::vector<std::string> errors;
         std::shared_ptr<EoReferenceData> eo_references;
         report["eo_mode"]=options.eo_mode;
-        if(options.eo_mode=="ReferenceReplay"){
+        if(options.eo_mode=="ReferenceReplay"||mapping.npu_timing){
             try{eo_references=EoReferenceData::load(options.root.string(),local(options.root,"config/applications/eo_reference.json").string());
                 const auto definitions=read_json(local(options.root,"config/applications/eo_reference.json"));
                 for(const auto& entry:std::vector<std::pair<std::string,std::string>>{{"soft_model_json","soft_model"},{"soft_model_raw","soft_weights"}}){
@@ -347,12 +362,17 @@ int main(int argc,char** argv) {
         if(!eo_sdk_available())errors.push_back("AArch64 real EO/SDK adapter not compiled");
         if(!all_bindings)errors.push_back("one or more real function/resource/CPU safe-point bindings missing");
         if(!assets_valid)errors.push_back("missing or mismatched local model/input/reference/SDK asset package");
-        if(!options.experimental_npu_dpr)errors.push_back("explicit --experimental-npu-dpr --acknowledge-unverified-dpr required for this Session-resident DPR experiment");
+        if(!mapping.npu_timing&&!options.experimental_npu_dpr)errors.push_back("explicit --experimental-npu-dpr --acknowledge-unverified-dpr required for this Session-resident DPR experiment");
         report["boot_file_checked"]=false;
         report["device_worker_architecture"]={{"workers",{"CONFIG","RP0","RP1","NPU"}},
             {"target_cpu",topology.device_core},{"physical_session_count",1},
             {"global_W3_engineering_lock_retained",!mapping.fft_npu_window},{"physical_parallelism_verified",false},
             {"whole_arena_ownership_retained",true},{"config_during_compute_window",false}};
+        if(mapping.npu_timing){
+            report["device_worker_architecture"]["workers"]={"CONFIG","RP0","RP1","NPU_TIMER"};
+            report["dpr_admission_policy"]="REAL_FPGA_ONLY_NO_RESIDENT_NPU_SESSION";
+            report["device_serialization"]="REAL_FPGA_SHARED_DOMAIN_RETAINED_LOGICAL_NPU_TIMER_INDEPENDENT";
+        }
         report["resource_capabilities"]=Json::array();
         for(const auto& capability:registry->capabilities())report["resource_capabilities"].push_back({
             {"function_id",capability.function_id},{"resource_id",capability.resource_id},
@@ -425,13 +445,15 @@ int main(int argc,char** argv) {
                     {"error_code",event.error_code},{"phase",event.request_id>=UINT64_MAX-1?"INITIALIZATION":"TASK"}}.dump());
             },FpgaBackendResourceMode::DYNAMIC_RECONFIGURABLE,registry);
             ExperimentResources resources;resources.backends[10]=resources.backends[11]=fpga;
-            resources.backends[20]=std::make_shared<NpuBackend>(driver,registry);
+            if(mapping.npu_timing)resources.backends[20]=std::make_shared<NpuTimingBackend>(registry,
+                [eo_references](const ExecutionRequest& request){return eo_references->timing_output(request);},topology.device_core);
+            else resources.backends[20]=std::make_shared<NpuBackend>(driver,registry);
             for(unsigned slot=0;slot<2;++slot){auto worker=std::make_shared<CpuWorker>(topology.compute_cores[slot]);
                 resources.backends[slot]=std::make_shared<CpuBackend>(worker,registry,true);}
             auto references=std::make_shared<std::shared_ptr<SarReferenceData>>();
             resources.prepare_before_epoch=[&,references,fpga]{
                 Json initial_configurations=Json::array();
-                if(eo_references)eo_references->prepare((output/"eo_reference_cpu_preparation").string());
+                if(eo_references)eo_references->prepare((output/"eo_reference_cpu_preparation").string(),mapping.npu_timing);
                 if(options.sar_mode=="ReferenceReplay")*references=SarReferenceData::load(
                     local(options.root,config_path.parent_path()/config.at("sar_reference_manifest").get<std::string>()).string(),
                     local(options.root,"data").string(),options.reference_storage=="file"?
@@ -450,6 +472,7 @@ int main(int argc,char** argv) {
                 }
                 std::ofstream initialization(output/"platform_initialization.json");
                 initialization<<Json{{"phase","BEFORE_EXPERIMENT_EPOCH"},{"included_in_job_response",false},
+                    {"npu_mode",options.npu_mode},{"npu_sdk_sessions_created",mapping.npu_timing?Json(0):Json(2)},
                     {"incoming_configuration","USER_CONFIRMED_FFT_PLUS_IMAGEMake"},{"firmware_mode",options.firmware_mode},
                     {"flags_written",false},{"session_ready",session->healthy()},{"initial_dpr",initial_configurations}}.dump(2)<<'\n';
                 initialization.close();return bool(initialization);
@@ -457,7 +480,7 @@ int main(int argc,char** argv) {
             resources.payload_factory=[&,references](int identity,uint64_t sequence){
                 const auto suffix="task"+std::to_string(identity)+"_job"+std::to_string(sequence);
                 RuntimeEvent event;event.type=EventType::JOB_RELEASE;event.task_template=tasks.at(identity);
-                if(eo_references&&identity!=1)event.node_payloads=eo_references->instantiate(identity,(output/("hard_eo_cpu_"+suffix)).string());
+                if(options.eo_mode=="ReferenceReplay"&&identity!=1)event.node_payloads=eo_references->instantiate(identity,(output/("hard_eo_cpu_"+suffix)).string());
                 else if(identity==0)event.node_payloads=bind_eo_private_payloads(0,(output/("hard_eo_cpu_"+suffix)).string());
                 else if(identity==1)event.node_payloads=bind_sar_payloads(local(options.root,"data/sar").string(),
                     (output/("sar_"+suffix)).string(),false,options.sar_mode=="ReferenceReplay"?SarDataMode::ReferenceReplay:SarDataMode::Normal,*references);
@@ -467,12 +490,21 @@ int main(int argc,char** argv) {
                     if(!stream.read((char*)storage->bytes.data(),bytes))throw std::runtime_error("Soft actual JPEG preload failed");
                     storage->validity=BufferValidity::VALID;event.node_payloads=bind_soft_eo_formal_payloads(storage);
                 }
+                if(mapping.npu_timing&&identity!=1)eo_references->attach_timing_context(identity,event.node_payloads);
                 for(const auto& node:tasks.at(identity)->nodes){
                     auto invocation=std::make_shared<InvocationPayload>(*std::dynamic_pointer_cast<const InvocationPayload>(event.node_payloads.at(node.node_id)));
                     invocation->trace_tags["task_stream_id"]=std::to_string(identity);
                     if(identity!=1){
                         invocation->trace_tags["eo_mode"]=options.eo_mode;
-                        if(!eo_references)invocation->trace_tags["input_source"]="ACTUAL_PREDECESSOR_OUTPUT_OR_FIXED_REAL_INPUT_AND_LIVE_NPU_INPUT_LEASE";
+                        if(options.eo_mode!="ReferenceReplay")invocation->trace_tags["input_source"]="ACTUAL_PREDECESSOR_OUTPUT_OR_FIXED_REAL_INPUT_AND_LIVE_NPU_INPUT_LEASE";
+                        invocation->trace_tags["npu_mode"]=options.npu_mode;
+                        if(mapping.npu_timing){
+                            invocation->trace_tags["npu_output_source"]="MODEL_IMAGE_NODE_MATCHED_VERIFIED_REFERENCE_NOT_HARDWARE_INFERENCE";
+                            if(node.node_type==NodeType::NPU){
+                                invocation->trace_tags["execution_mode"]="NPU_TIMING_SIMULATION";
+                                invocation->trace_tags["input_source"]="PRELOADED_VERIFIED_REFERENCE_BOUNDARY_TIMER_NO_DMA_NO_REC";
+                            }
+                        }
                     }
                     if(identity==0 && node.node_id=="InputUpload")invocation->trace_tags["device_transaction"]="begin";
                     if(identity==0 && node.node_id=="NPU")invocation->trace_tags["device_transaction"]="end";
@@ -489,10 +521,12 @@ int main(int argc,char** argv) {
             resources.archive_health=[device_events]{const auto state=device_events->stats();return !state.failed && !state.lost;};
             resources.serial_device_domain=!mapping.fft_npu_window;
             resources.fft_npu_window=mapping.fft_npu_window;
+            resources.npu_timing=mapping.npu_timing;
             for(const auto& entry:inventory.at("firmware"))resources.residency_whitelist.push_back({
                 entry.at("resource_id"),entry.at("rp_id"),inventory.at("hardware_profile"),entry.at("rm"),entry.at("sha256"),entry.at("configuration_id")});
             resources.initialization_evidence="EXPLICIT_EXPERIMENTAL_AUTHORIZATION; VERIFIED_ASSET_SHA; ACTUAL_INITIAL_BYPASS_CHECK_BEFORE_EPOCH; NOT_A_HARDWARE_SAFETY_CERTIFICATE";
             ExperimentOptions experiment;experiment.single_job=options.single;experiment.timeout_ms=options.timeout_ms;experiment.window_end=options.window_ms;
+            if(mapping.npu_timing)experiment.scope=ExperimentScope::MIXED_TIMED_NPU;
             experiment.initialize_only=options.diagnostic_stage=="initialize";
             experiment.first_submission_only=options.diagnostic_stage=="first-submit";
             experiment.timing_mode=options.timing_mode=="ACTUAL_FEEDBACK"?RuntimeTimingMode::ACTUAL_FEEDBACK:RuntimeTimingMode::CONSERVATIVE_COMPATIBLE;

@@ -87,6 +87,20 @@ def main():
             component = next(csv.DictReader(stream))
             assert component["duration_us"] == "9" and component["component"] == "stage_forward_ready"
         assert json.loads((destination / "summary.json").read_text())["scheduler_decision_cost"] == dict(count=123,total_us=456,max_us=78)
+        event("NODE_READY", 101, node_id="timer", request_id=0, resource_id=20)
+        event("SUBMIT", 102, node_id="timer", request_id=5, resource_id=20)
+        event("NODE_COMPLETE", 110, node_id="timer", request_id=5, resource_id=20, start_us=102, end_us=110,
+              actual_occupancy_us=8, conservative_execution_us=8, processor_service_us=-1, error_code=0,
+              tags=dict(device_type="NPU", timing_simulated="true", npu_mode="timer", hardware_inference="false"))
+        timer_source = root / "timer.jsonl"
+        timer_source.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        Path(str(timer_source) + ".status.json").write_text(json.dumps(dict(complete=True, written=len(rows), lost=0, failed=False)))
+        export(timer_source, root / "timer-export")
+        with (root / "timer-export/resources.csv").open() as stream:
+            assert list(csv.DictReader(stream))[-1]["kind"] == "NPU_TIMING_SIMULATION"
+        with (root / "timer-export/nodes.csv").open() as stream:
+            timer = list(csv.DictReader(stream))[-1]
+            assert timer["timing_simulated"] == "true" and timer["ready_to_submit_us"] == "1"
         status.write_text(json.dumps(dict(complete=False, written=len(rows), lost=1, failed=False)))
         try:
             export(source, root / "invalid")

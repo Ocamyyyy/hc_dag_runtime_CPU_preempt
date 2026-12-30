@@ -36,7 +36,10 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
     if(options.timeout_ms<=0 || options.window_end<=deployment.window_start || options.output_directory.empty() ||
        !resources.prepare_before_epoch || !resources.payload_factory || tasks.size()!=deployment.contract.tasks.size())
         throw std::invalid_argument("complete experiment configuration and prepared application bindings required");
-    const bool physical=options.scope==ExperimentScope::PHYSICAL_DEVICES;
+    const bool physical=options.scope!=ExperimentScope::HOST_PROTOCOL_VALIDATION;
+    const std::string execution_scope=!physical?"HOST_PROTOCOL_VALIDATION":resources.npu_timing?"MIXED_REAL_CPU_FPGA_DPR_TIMED_NPU":"PHYSICAL_DEVICES";
+    if(physical && resources.npu_timing!=(options.scope==ExperimentScope::MIXED_TIMED_NPU))
+        throw std::invalid_argument("timer NPU requires explicitly labelled mixed execution scope");
     if(physical && (!resources.hardware_qualified || deployment.contract.tick_ns!=1000000))
         throw std::runtime_error("physical execution requires qualified real devices and the unscaled frozen clock");
     for(const auto* group:{&deployment.contract.cpus,&deployment.contract.rps,&deployment.contract.npus})for(int resource:*group) {
@@ -44,6 +47,9 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
         if(backend==resources.backends.end() || !backend->second)throw std::invalid_argument("missing execution backend for resource "+std::to_string(resource));
         if(physical && (backend->second->backend_name().find("Mock")!=std::string::npos || backend->second->backend_name().find("Fake")!=std::string::npos))
             throw std::runtime_error("test backends are forbidden in physical experiments");
+        const bool timed=backend->second->backend_name()=="NpuTimingBackend";
+        if(physical && timed!=(resources.npu_timing&&std::find(deployment.contract.npus.begin(),deployment.contract.npus.end(),resource)!=deployment.contract.npus.end()))
+            throw std::runtime_error("mixed execution requires timer only on NPU resources; real mode forbids timer substitution");
     }
     std::map<int,unsigned> counts;
     uint64_t expected_jobs=0,expected_nodes=0;
@@ -104,6 +110,7 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
         manager.set_soft_queue_capacity(options.soft_queue_capacity);
         manager.set_serial_device_domain(resources.serial_device_domain);
         manager.set_fft_npu_window(resources.fft_npu_window);
+        manager.set_npu_timing(resources.npu_timing);
         manager.set_residency_verification(physical);
         if (options.configuration_reuse) manager.set_configuration_reuse(resources.residency_whitelist);
         for(const auto& task:tasks)for(const auto& node:task.second->nodes)
@@ -118,7 +125,7 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
         if(archive->stats().failed)throw std::runtime_error("trace writer affinity/startup failed");
         manager.set_trace_archive(archive);
         write_json(output/"initialization.json",{{"schema","formal-experiment-initialization-v1"},
-            {"execution_scope",physical?"PHYSICAL_DEVICES":"HOST_PROTOCOL_VALIDATION"},
+            {"execution_scope",execution_scope},{"npu_mode",resources.npu_timing?"timer":"real"},
             {"hardware_qualified",resources.hardware_qualified}, {"initialization_evidence",resources.initialization_evidence},
             {"backend_initialization_us",backend_ready-initialization_start},{"platform_preparation_us",platform_ready-backend_ready},
             {"payload_preparation_us",payloads_ready-platform_ready},{"trace_and_binding_startup_us",stamp_us()-payloads_ready},
@@ -183,11 +190,13 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
         const auto totals=manager.totals();
         const auto completed_jobs=totals.completed,completed_nodes=totals.completed_nodes;
         const bool hard_miss=totals.hard_deadline_misses>0;
+        uint64_t timed_nodes=0;
         if(options.single_job)for(const auto& entry:counts)for(unsigned sequence=1;sequence<=entry.second;++sequence) {
             const auto identity=tasks.at(entry.first)->task_id+"_job"+std::to_string(sequence);
             const auto outcome=manager.get_job_outcome(identity);
             if(!outcome){outcomes.push_back({{"job_id",identity},{"status","NOT_RELEASED_OR_HISTORY_RETIRED"}});continue;}
             const bool completed=outcome->state==JobState::COMPLETED;
+            for(const auto& node:outcome->node_traces)if(node.second.backend_name=="NpuTimingBackend"&&node.second.final_state==NodeState::COMPLETED)++timed_nodes;
             const bool miss=outcome->deadline_monotonic_us>0 && outcome->finish_monotonic_us>outcome->deadline_monotonic_us;
             outcomes.push_back({{"task_id",entry.first},{"job_id",identity},{"status",completed?"COMPLETED":"FAILED_OR_CANCELLED"},
                 {"completed_nodes",outcome->completed_nodes},{"total_nodes",outcome->total_nodes},
@@ -208,7 +217,10 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
         const bool target_met=options.single_job?(completed_jobs==expected_jobs && completed_nodes==expected_nodes):all_terminal;
         const bool passed=target_met && !failed && !hard_miss &&
             !timed_out && !cancelled && !trace_failed && archive->stats().complete();
-        write_json(output/"summary.json",{{"schema","formal-experiment-summary-v1"},{"execution_scope",physical?"PHYSICAL_DEVICES":"HOST_PROTOCOL_VALIDATION"},
+        write_json(output/"summary.json",{{"schema","formal-experiment-summary-v1"},{"execution_scope",execution_scope},
+            {"npu_mode",resources.npu_timing?"timer":"real"},{"npu_hardware_inference",!resources.npu_timing&&physical},
+            {"timed_npu_completed_nodes",options.single_job?Json(timed_nodes):Json(nullptr)},
+            {"npu_completion_scope",resources.npu_timing?"MONOTONIC_TIMER_AND_VERIFIED_REFERENCE_OUTPUT_NOT_INFERENCE":"DEVICE_API"},
             {"device_mode",resources.fft_npu_window?"fft-npu-window":"serial"},
             {"physical_compute_overlap_verified",false},{"functional_completion_only",true},
             {"passed",passed},{"completed_jobs",completed_jobs},{"completed_nodes",completed_nodes},{"expected_nodes",expected_nodes},
@@ -218,7 +230,7 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
             {"live_hard_predictions",usage.live_hard_predictions},{"numerical_acceptance","NOT_PERFORMED"},
             {"soft_streams",streams},{"certified_path_credit_ticks_sum_not_global",scheduler->certified_total()}});
         std::cout<<"FORMAL_EXPERIMENT jobs="<<completed_jobs<<" nodes="<<completed_nodes<<" passed="<<passed
-                 <<" scope="<<(physical?"PHYSICAL_DEVICES":"HOST_PROTOCOL_VALIDATION")<<'\n';
+                 <<" scope="<<execution_scope<<'\n';
         return passed?0:1;
     } catch(...) {
         hc_runtime_diagnostic("EXPERIMENT_EXCEPTION_CLEANUP_BEGIN","exception not yet rethrown; waiting for accepted work may block");

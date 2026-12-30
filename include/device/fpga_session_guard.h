@@ -7,6 +7,7 @@ void ffttest_session_release(void);
 void ffttest_session_quarantine(void);
 int ffttest_session_is_quarantined(void);
 int hc_experimental_eo_session_claim(void);
+int hc_fpga_only_session_claim(void);
 int hc_experimental_eo_session_ready(void);
 enum HcEoOperation { HC_EO_DEVICE_PREPARATION, HC_EO_NPU_INVOCATION, HC_EO_CPU_COMPUTATION };
 int hc_experimental_eo_operation_begin(int operation_kind);

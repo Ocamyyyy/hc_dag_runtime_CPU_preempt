@@ -31,6 +31,13 @@ void coordination_case() {
     check(!hc_experimental_eo_npu_window_begin()&&!hc_experimental_eo_output_begin(1000),"default resident-only hooks remain no-ops");
     check(hc_fpga_configuration_claim(1,nullptr)!=0,"experimental mode never bypasses legacy FFT/DMA owner");
     ffttest_session_release();
+    check(!hc_fpga_only_session_claim()&&!hc_experimental_eo_session_ready(),"FPGA-only owner without real NPU context");
+    int fpga_context=-1;
+    check(!hc_fpga_configuration_claim(0,&fpga_context)&&fpga_context==0,"FPGA-only DPR does not need NPU authorization");
+    hc_fpga_configuration_release();
+    check(!hc_experimental_eo_operation_begin(0),"actual FPGA operation owned");
+    check(hc_fpga_configuration_claim(0,nullptr)!=0,"timer does not remove physical FPGA/DMA conflict protection");
+    hc_experimental_eo_operation_end();ffttest_session_release();
     check(!hc_experimental_eo_session_claim(),"experimental EO owner");
     check(hc_fpga_configuration_claim(1,nullptr)!=0,"initialization remains exclusive");
     check(!hc_experimental_eo_session_ready(),"initialization complete");
