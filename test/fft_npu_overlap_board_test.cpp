@@ -42,7 +42,7 @@ void save(const fs::path& path,const void* data,size_t bytes){
 struct Options{
     fs::path root{"."},output{"runs/fft-npu-overlap"};
     std::string mode{"serial"},firmware{"/lib/firmware"};
-    fs::path input{"data/radarsat1/fft_input.bin"},reference{"data/radarsat1/fft_actual.bin"};
+    fs::path input{"data/radarsat1/fft_input.bin"},reference;
     bool run{false},inspect{false},acknowledge{false},device_ready{false};
 };
 Options parse(int argc,char** argv){
@@ -84,7 +84,10 @@ Json timing(const EoFftNpuProbeResult& value){
 }
 
 int main(int argc,char** argv){
-    Json report{{"schema","fft-npu-compute-probe-v1"},{"hardware_executed",false},{"passed",false}};
+    Json report{{"schema","fft-npu-compute-probe-v1"},{"hardware_executed",false},{"passed",false},
+        {"fft_numerical_validation","NOT_PERFORMED_USER_REQUESTED"},{"fft_numerical_acceptance",false},
+        {"fft_reference_sha256",nullptr},
+        {"pass_scope","DEVICE_COMPLETION_NPU_VALIDATION_AND_REQUESTED_OVERLAP_EVIDENCE"}};
     fs::path report_path;
     try{
         const auto options=parse(argc,argv);
@@ -105,9 +108,9 @@ int main(int argc,char** argv){
         verify(fs::path(options.firmware)/basename,fft);
         const auto catalog=read_json(inside(options.root,"config/assets/local_assets.json"));
         for(const auto& entry:catalog.at("groups").at("eo").at("files"))verify(inside(options.root,entry.at("path").get<std::string>()),entry);
-        const auto input=fft_data(inside(options.root,options.input)),reference=fft_data(inside(options.root,options.reference));
+        const auto input=fft_data(inside(options.root,options.input));
         report["fft_input_sha256"]=hash(inside(options.root,options.input));
-        report["fft_reference_sha256"]=hash(inside(options.root,options.reference));
+        report["fft_reference_option_ignored"]=!options.reference.empty();
         report["firmware"]=fft;report["mode"]=options.mode;
         for(const auto& entry:std::vector<std::pair<std::string,int>>{
             {"/dev/mem",R_OK|W_OK},{"/dev/udmabuf0",R_OK|W_OK},
@@ -145,19 +148,21 @@ int main(int argc,char** argv){
         require(configuration.success,"initial real RP0 FFT CONFIG failed");
         std::vector<uint8_t> serial_fft(8192),parallel_fft(8192);
         const auto serial=session.fft_npu_probe(input,serial_fft,false);
-        report["serial"]=timing(serial);report["serial"]["fft_golden_bit_exact"]=serial_fft==reference;
+        report["serial"]=timing(serial);report["serial"]["fft_golden_bit_exact"]=nullptr;
         save(options.output/"serial_fft.bin",serial_fft.data(),serial_fft.size());
+        report["serial"]["fft_output_sha256"]=hash(options.output/"serial_fft.bin");
         for(unsigned head=0;head<3;++head)save(options.output/("serial_head"+std::to_string(head)+".bin"),serial.heads[head].data(),serial.heads[head].size());
-        require(serial.success&&serial_fft==reference,"serial real FFT/NPU baseline failed; no overlap attempted");
+        require(serial.success,"serial hardware execution or NPU verification failed; no overlap attempted: "+serial.error);
         if(options.mode=="overlap"){
             require(!interrupted,"interrupted before overlap, no new request");
             const auto parallel=session.fft_npu_probe(input,parallel_fft,true);
             report["overlap"]=timing(parallel);
-            report["overlap"]["fft_golden_bit_exact"]=parallel_fft==reference;
+            report["overlap"]["fft_golden_bit_exact"]=nullptr;
             report["overlap"]["npu_all_heads_serial_bit_exact"]=parallel.heads==serial.heads;
             save(options.output/"overlap_fft.bin",parallel_fft.data(),parallel_fft.size());
+            report["overlap"]["fft_output_sha256"]=hash(options.output/"overlap_fft.bin");
             for(unsigned head=0;head<3;++head)save(options.output/("overlap_head"+std::to_string(head)+".bin"),parallel.heads[head].data(),parallel.heads[head].size());
-            require(parallel.success&&parallel_fft==reference&&parallel.heads==serial.heads,"overlap real computation or numerical comparison failed: "+parallel.error);
+            require(parallel.success&&parallel.heads==serial.heads,"overlap hardware execution or NPU numerical validation failed: "+parallel.error);
             require(report.at("overlap").at("hardware_progress_during_dma_fft_envelope").get<bool>(),
                 "INCONCLUSIVE: no bounded NPU layer progress during FFT DMA envelope; not an overlap PASS");
         }

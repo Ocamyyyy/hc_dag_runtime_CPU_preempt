@@ -187,6 +187,7 @@ int main(int argc,char** argv) {
             throw std::runtime_error("dual-model paths must be configured before initialization");
         if(!register_csa_cpu_functions(*registry,0,topology.compute_cores[0]) ||
            !register_csa_cpu_resource(*registry,1,topology.compute_cores[1]) || !register_csa_fpga_functions(*registry,10,"eo.shared-session-dma-cdma-npu",0,100) ||
+           !register_csa_fpga_functions(*registry,11,"eo.shared-session-dma-cdma-npu",1,200) ||
            !register_eo_functions(*registry,mapping,session) || !register_soft_eo_cpu_functions(*registry,mapping))
             throw std::runtime_error("existing application registry construction failed");
         if(eo_sdk_available()&&!register_soft_eo_npu_function(*registry,mapping,session))

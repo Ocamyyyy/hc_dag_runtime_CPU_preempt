@@ -28,6 +28,14 @@ def main():
         mapping = json.loads((Path(source) / "references/chapter4/calibrated_r4_four_rm_single_job_20261230/candidate_identity.json").read_text())["complete_mapping"]
         for index, node in enumerate(sar):
             assert node["resource_id"] == mapping["1:" + str(index)]
+        fpga_nodes = [node for node in sar if node["resource_id"] in (10, 11)]
+        m2_nodes = [node for node in fpga_nodes if node["resource_id"] == 11]
+        assert m2_nodes
+        for node in fpga_nodes:
+            assert node["implementation_present"] and node["capability_matches"], node
+        for node in m2_nodes:
+            assert node["function_id"] in (110, 130, 150), node
+            assert node["rp_id"] == 1 and node["configuration_id"] == 200, node
         qualification = report["npu_switch_qualification"]
         assert qualification["status"] == "VERIFIED_TWO_RESIDENT_SESSIONS_ABA_BIT_EXACT_PASS"
         assert qualification["DPR_count"] == 0 and not qualification["post_session_DPR_qualified"]

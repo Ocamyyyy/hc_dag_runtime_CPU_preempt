@@ -1,5 +1,10 @@
 # 4.5.3：四RM单Job与独立FFT/NPU验证
 
+最新增量包：`formal_joint_try9-rp1-m2-binding-r9.tar.gz`，覆盖已安装的r7+r8。
+修复联合入口遗漏RP1 M2注册的问题；不改变冻结映射、调度安全检查或硬件执行时序。
+安装时仍使用`--strip-components=1`覆盖`/home/fmsh/experiment`，不覆盖`runs/`和lease。
+保留r8的FFT数值检查禁用策略；实际DMA完成及NPU数值检查仍保留。
+
 本次包名：`formal_joint_try9-four-rm-probe-r7.tar.gz`，同目录提供`.sha256`。
 共享目录固定为`/mnt/hgfs/ubuntu_share/experiment4.5.3/`，板端固定为
 `/home/fmsh/experiment`。包包含程序、SDK、模型、SAR/EO数据及完整冻结合同；
@@ -85,6 +90,11 @@ firmware或flags。六份BIN名称、大小、SHA及静态Shell匹配条件仍�
 
 ## 独立FFT＋NPU：串行及受控重叠
 
+最新探针增量包为`fft_npu_overlap_try9-no-fft-check-r8.tar.gz`，覆盖已安装的r7完整包。
+按用户要求，不再读取FFT参考输出或进行FFT数值比较；实际输出仍保存并记录SHA。
+`fft_golden_bit_exact=null`表示未验证，`passed=true`不能作为FFT数值验收。
+旧`--fft-reference`参数仅兼容接收，不读取文件。DMA、超时、配置和NPU验证仍严格检查。
+
 建议每个硬件验证从用户确认的恢复状态启动，绝不删除同启动周期lease绕过保护。
 先运行串行；完成后如需单独再次运行，应依照既有恢复协议，不盲目重启进程复用硬件。
 `overlap`模式自身已先执行串行对照，再在同一Session中执行一次受控重叠：
@@ -102,7 +112,7 @@ cat "$RUN/result.json"
 
 仅跑串行时将`--mode overlap`替换成`--mode serial`。数据使用独立PS FFT分配和
 原NPU PLDDR分配；NPU真实结果比较冻结有效通道，三头原始数据再与串行逐字节比较；
-FFT两次实际输出都比较`data/radarsat1/fft_actual.bin`。串行失败即停止，不开始重叠。
+FFT两次实际输出只归档，不比较参考数据。硬件或NPU验证失败即停止，不开始重叠。
 `result.json`保留MM2S提交、S2MM完成、NPU RUN及层计数观测时间。若观察不到层进展，
 返回非零并标记INCONCLUSIVE，不自动重试。DMA/FFT窗口不是纯FFT IP busy区间；
 `pure_fft_ip_overlap_proven=false`必须保留，不从API重叠计算纯硬件重叠比例。

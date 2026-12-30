@@ -14,7 +14,18 @@ with tempfile.TemporaryDirectory(prefix="hc-compute-probe-cli-") as temporary:
     report = json.loads(inspected.stdout)
     assert not report["hardware_executed"] and not report["ready_for_run"]
     assert report["mode"] == "serial" and report["errors"]
-    assert len(report["fft_input_sha256"]) == len(report["fft_reference_sha256"]) == 64
+    assert len(report["fft_input_sha256"]) == 64
+    assert report["fft_reference_sha256"] is None
+    assert report["fft_numerical_validation"] == "NOT_PERFORMED_USER_REQUESTED"
+    assert report["fft_numerical_acceptance"] is False
+    assert report["pass_scope"] == "DEVICE_COMPLETION_NPU_VALIDATION_AND_REQUESTED_OVERLAP_EVIDENCE"
+    assert not report["fft_reference_option_ignored"]
+    ignored = subprocess.run(base + ["--inspect-only", "--fft-reference", "/not-present/ignored-fft-reference.bin"],
+                             capture_output=True, text=True, timeout=30)
+    assert ignored.returncode == inspected.returncode, ignored.stderr
+    ignored_report = json.loads(ignored.stdout)
+    assert ignored_report["fft_reference_option_ignored"] and ignored_report["fft_reference_sha256"] is None
+    assert ignored_report["errors"] == report["errors"]
     assert report["firmware"]["rp_id"] == 0 and report["firmware"]["configuration_id"] == 100
     assert not output.exists()
     for arguments in (["--run"], ["--run", "--acknowledge-unverified-npu-fpga", "--acknowledge-device-ready"],
