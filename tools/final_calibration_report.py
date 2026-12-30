@@ -117,10 +117,10 @@ def generate(shared, output, repository):
                 nodes.append(item)
 
     archives = {version: sorted(shared.glob(version + '-*.tar.gz'))
-                for version in ['r12', 'r13', 'r14', 'r15', 'r16', 'r17']}
+                for version in ['r12', 'r13', 'r14', 'r15', 'r16', 'r17', 'r18']}
     for version, paths in archives.items():
         if not paths:
-            missing.append(dict(version=version, reason='PENDING_BOARD_RUN' if version == 'r17' else 'RAW_ARCHIVE_NOT_FOUND'))
+            missing.append(dict(version=version, reason='PENDING_BOARD_RUN' if version in ['r17', 'r18'] else 'RAW_ARCHIVE_NOT_FOUND'))
         for path in paths:
             if version == 'r12' and 'four-rm' not in path.name:
                 continue
@@ -260,13 +260,18 @@ def generate(shared, output, repository):
     node_stats, dpr_stats, reuse_stats = statistics_rows(nodes), statistics_rows(dpr), statistics_rows(reuse)
     model_stats = statistics_rows([row for row in nodes if str(row.get('case_id', '')).startswith('MODEL:')])
     proposals = json.loads(json.dumps(parameters))
-    proposals.update(version='r17-pre-board-historical-observations-v1', eligible_for_formal_parameter_freeze=False,
+    observed_versions = sorted({row['version'] for row in nodes})
+    review_status = 'PENDING_MAINLINE1_AND_MAINLINE2_REVIEW' if 'r18' in observed_versions else 'PENDING_R18_AND_JOINT_REVIEW'
+    proposals.update(version='r18-real-npu-comparison-observations-v1', eligible_for_formal_parameter_freeze=False,
                      deterministic_RTA_input_ready=False, requires_adapter_and_boundary_review=True,
-                     final_r17_board_results_available=False, empirical_margin_policy='NOT_FIXED_AWAIT_R17_AND_JOINT_REVIEW',
+                     final_r17_board_results_available='r17' in observed_versions,
+                     r18_observations_available='r18' in observed_versions,
+                     empirical_margin_policy='NOT_FIXED_' + review_status,
                      minimum_is_theoretical_lower_bound=False, measured_shared_resource_concurrency=False,
-                     runtime_revision='r17 range leases + phase settlement + event/boundary scheduling; pending board',
+                     runtime_revision='r17 interval leases/event boundaries retained; r18 acceptance reviewed separately from parameter observations',
                      resource_constraints=['same RP compute/config exclusive', 'single Rec', 'FPGA W3 DMA/Router shared protection retained',
                                            'NPU timer20 single nonpreemptive; no DMA/Rec; not a real NPU measurement',
+                                           'real NPU20 uses resident Hard640/Soft352 sessions; serial W3 shared protection retained',
                                            'Buffer permissions apply by inode/storage and byte interval, not physical DDR noninterference'])
     comparisons = []
     for old, section in [(parameters['parameter_classes'], 'parameter_classes'), (parameters['DPR'], 'DPR')]:
@@ -283,13 +288,13 @@ def generate(shared, output, repository):
                             observed_min_ns=min((row['demand_ns'] for row in candidates), default=None),
                             statistics_scope='valid r4 formal samples plus completed historical joint-operation observations; warmups and timers excluded',
                             proposed_scheduling_demand_ns=floor, proposal_scope='OBSERVATION_COVERAGE_FLOOR_NOT_SAFE_UPPER_BOUND',
-                            suggested_final_reservation_ns=None, margin_fraction=None, recommended_margin='PENDING_R17',
+                            suggested_final_reservation_ns=None, margin_fraction=None, recommended_margin=review_status,
                             real_activity_ns=None, energy_basis='CPU measured service; device activity unavailable unless independently instrumented; API is not pure IP energy time')
             if section == 'DPR':
                 proposal['formal_samples'] = len(candidates)
             comparisons.append(dict(parameter_key=key, old_reserved_ns=entry['proposed_scheduling_demand_ns'],
                                     merged_observed_max_ns=observed, provisional_observation_coverage_floor_ns=floor,
-                                    final_reservation_ns=None, status='PENDING_R17_AND_MAINLINE1_REVIEW'))
+                                    final_reservation_ns=None, status=review_status))
     for filename, rows in [('raw_node_samples.csv', nodes), ('raw_dpr_samples.csv', dpr), ('raw_reuse_samples.csv', reuse),
                            ('node_execution_statistics.csv', node_stats), ('dpr_statistics.csv', dpr_stats), ('reuse_statistics.csv', reuse_stats),
                            ('runtime_overhead_statistics.csv', overhead), ('old_new_parameter_comparison.csv', comparisons)]:
@@ -301,19 +306,36 @@ def generate(shared, output, repository):
     (output / 'source_manifest.json').write_text(json.dumps(dict(schema='historical-calibration-evidence-v1', sources=sources,
         generator_sha256=digest(Path(__file__)),
         missing_evidence=missing, warmups_excluded=True, no_outlier_removal=True, original_sources_modified=False,
-        observed_versions=sorted({row['version'] for row in nodes}), samples=dict(nodes=len(nodes), dpr=len(dpr), reuse=len(reuse)),
+        observed_versions=observed_versions, samples=dict(nodes=len(nodes), dpr=len(dpr), reuse=len(reuse)),
         timer_samples_separate=True, final_freeze=False), indent=2)+'\n')
-    (output / 'README.md').write_text('# Historical parameter pre-release before r17 board test\n\n'
-        'Sources: r4 canonical 79-case evidence and available r12-r16 raw board archives; r17 is pending.\n'
+    (output / 'README.md').write_text('# r18 real-NPU comparison: historical parameter observations\n\n'
+        + 'Observed node versions: ' + ', '.join(observed_versions) + '. Missing evidence is listed in source_manifest.json.\n'
+        + 'Sources: r4 canonical 79-case evidence and available r12-r18 raw board archives. See 中文参数报告.md.\n'
         'Raw rows preserve warmups but statistics exclude warmups and failed/unavailable observations. No tails are removed.\n'
         'Timer NPU observations use separate TIMER keys and never update real NPU parameters.\n'
         'Completed r14 operations are retained despite run trace loss; they do not prove full-run completion or deadlines.\n'
         'DPR statistics separate ACTUAL_DPR from INITIAL_BYPASS; reuse/verification is not DPR. Load envelope is not pure configuration activity.\n'
         'Parameter classes retain frozen node aliases and CPU/RP identity. Different modes/rounds remain tagged in each raw row.\n'
         'proposed_scheduling_demand_ns is a provisional observation-coverage floor: max(old reserved, ceil observed max to 1ms).\n'
-        'It is NOT a new safe upper bound or WCET. No new 25%/2x/3x margin is assumed. Final suggested budgets remain null pending r17 and joint review.\n'
+        'It is NOT a new safe upper bound or WCET. No new 25%/2x/3x margin is assumed. Final suggested budgets remain null pending joint review.\n'
         'API time, CPU service, processor energy activity and end-to-end waiting must not be interchanged.\n'
-        'To add r17, place its raw results archive beside prior runs and regenerate to a new local output; review before publishing.\n')
+        'To add r18, place its raw results archive beside prior runs and regenerate to a new local output; review before publishing.\n')
+    chinese = ['# 历史参数汇总与r18真实NPU对照准备', '',
+        '节点证据版本：' + '、'.join(observed_versions) + '。r18是否已收到原始节点证据：' + str('r18' in observed_versions) + '。',
+        '此报告不是最终参数冻结或板级验收结论。具体缺项、原始包路径与SHA见source_manifest.json。', '',
+        '## 统计边界',
+        '- CPU以线程服务时间统计；墙钟占用、排队、文件I/O和安全点间隔另见原始行及components，不得忽略其响应时间影响。',
+        '- FPGA/NPU以完整设备API统计；RUN至层完成、上传、回传、lease/fsync为分项，不将嵌套项相加，也不将完整API当作纯硬核活动。',
+        '- TIMER类别不进入真实NPU参数；预热、失败及不可用值不进入有效样本统计；保留历史长尾及部分实验中已完成操作。',
+        '- DPR、初始化Bypass、配置复用及驻留验证分开统计；未取得独立活动时间时能耗输入为不可用。',
+        '- proposed_scheduling_demand_ns仅覆盖旧预算与向上取整至1ms的历史最大观测，不是安全上界；最终建议仍为空，不重复叠加经验裕量。', '',
+        '## 节点有效样本与最大观测', '', '| 参数类别 | 样本数 | 最大观测/ms | 超预算数 |', '|---|---:|---:|---:|']
+    for row in node_stats:
+        chinese.append('| {} | {} | {} | {} |'.format(row['parameter_key'], row['samples'],
+            '-' if row['maximum_ns'] is None else f"{row['maximum_ns']/1000000:.6f}", row['budget_overruns']))
+    chinese += ['', '## 当前资源约束', *['- ' + item for item in proposals['resource_constraints']], '',
+        '本轮不修改部署合同、RTA、映射或历史原始数据；r18结果回传后再增量整理并与主线①共同确认正式预留。']
+    (output / '中文参数报告.md').write_text('\n'.join(chinese)+'\n', encoding='utf-8')
     (output / 'scheduler_implementation_notes.md').write_text('# r17 implementation and review boundary\n\n'
         'Range leases: shared reads; overlapping read/write or writes conflict; file aliases share inode identity; acquisition is all-or-none.\n'
         'Hardware W3/Rec/RP protections remain. Byte disjointness is not a proof of DMA/DDR independence.\n'
@@ -322,7 +344,7 @@ def generate(shared, output, repository):
         'Fatal Trace/device failures, infeasible prediction and unbounded Hard CPU work remain blocking. Measured checkpoint gaps are not certified bounds.\n'
         'Runtime uses events and predictive/budget/admission boundaries; unknown in-flight overrun monitoring is bounded and cannot authorize unsafe Soft work.\n'
         'Wall and control-thread service costs are separate. P95 is an upper histogram bound (25us buckets), not an exact percentile.\n'
-        'No frozen mapping, RTA result, historical raw record or hardware protocol is rewritten. r17 board test and mainline1 reanalysis remain required.\n')
+        'No frozen mapping, RTA result, historical raw record or hardware protocol is rewritten. Board acceptance is reviewed separately; mainline1 reanalysis remains required.\n')
     (output / 'SHA256SUMS').write_text(''.join(digest(path)+'  '+path.name+'\n' for path in sorted(output.iterdir()) if path.is_file()))
     return dict(output=str(output), sources=len(sources), missing=missing, nodes=len(nodes), dpr=len(dpr), reuse=len(reuse), frozen=False)
 

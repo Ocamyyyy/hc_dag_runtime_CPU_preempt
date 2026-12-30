@@ -20,9 +20,18 @@ def main():
         base = [executable, "--root", source, "--single-job", "--output", str(output)]
         inspected = subprocess.run(base + ["--inspect-only"], capture_output=True, text=True, check=True)
         report = json.loads(inspected.stdout)
+        explicit_real = subprocess.run(base + ["--inspect-only", "--npu-mode", "real"], capture_output=True, text=True, check=True)
+        explicit_real = json.loads(explicit_real.stdout)
+        assert report["npu_mode"] == explicit_real["npu_mode"] == "real"
+        assert explicit_real["npu_hardware_inference"] and not explicit_real["hardware_executed"]
+        assert explicit_real["deployment"] == report["deployment"]
+        assert explicit_real["tasks"] == report["tasks"]
         timer = subprocess.run(base + ["--inspect-only", "--npu-mode", "timer"], capture_output=True, text=True, check=True)
         timer = json.loads(timer.stdout)
         assert timer["npu_mode"] == "timer" and timer["npu_sdk_sessions_created"] == 0
+        assert timer["deployment"] == explicit_real["deployment"]
+        assert [(task["task_id"], task["offset_us"], task["period_us"], task["release_count"]) for task in timer["tasks"]] == [
+            (task["task_id"], task["offset_us"], task["period_us"], task["release_count"]) for task in explicit_real["tasks"]]
         assert not timer["npu_hardware_inference"] and not timer["hardware_executed"]
         assert sorted(item["duration_us"] for item in timer["npu_timing_parameters"]) == [92000, 308000, 480000, 480000]
         assert all(not item["physical_dma"] and not item["rec"] for item in timer["npu_timing_parameters"])

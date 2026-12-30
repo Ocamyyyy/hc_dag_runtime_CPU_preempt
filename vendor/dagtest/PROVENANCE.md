@@ -321,3 +321,12 @@ protect JSON lines, not complete device operations. Soft inference stage timings
 and per-inference sample reset are instrumentation/lifetime changes, not algorithms.
 Source baseline and original register sequencing remain as in the upstream manifests.
 This is explicitly authorized experimental software, not a hardware/RTA certificate.
+
+## r18 local comparison instrumentation
+
+`dag/runtime.cpp` retains the original SDK, DMA, clear, RUN, completion, output
+and lease sequence. Additional samples expose Hard input model preparation and
+Soft FRAME_ACTIVE/OUTPUTS_CAPTURED lease envelopes plus the existing observed
+RUN-to-layer-ready duration. Lease/fsync native timings remain nested, not additive
+to full API time. No register operation, numerical algorithm or safety gate changes.
+Upstream source checksums remain the baseline; local modifications are tracked by Git.

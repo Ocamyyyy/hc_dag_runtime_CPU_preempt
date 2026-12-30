@@ -93,6 +93,7 @@ struct DagRuntime {
   require(has_npu&&input&&n==bytes,"NPU input geometry");check_resident();
   model.prepare_invocation();
   model_select_ns=w3_ns()-selecting;
+  record("NPU",DAG_CPU,"model_select_prepare",selecting);
   if(!probe){
    auto control=w3_ns();require(!eo_begin(++npu_epoch),"NPU frame admission");
    record("Control",DAG_CPU,"lease_begin",control,0);
@@ -412,7 +413,8 @@ extern "C" int dag_soft_npu(DagRuntime *r,const void *input,size_t input_bytes,c
  r->record("NPU",DAG_CPU,"model_select_prepare",selecting);
  model.ctx.trace("MODEL_SELECTED",{{"model","soft352"},{"Session_identity",(uintptr_t)model.session.get()},
                                   {"Device_identity",(uintptr_t)model.device.get()},{"prior_invocations",r->soft_runs}});
- require(!eo_begin(++r->npu_epoch),"Soft inference epoch");
+ auto lease_begin=w3_ns();require(!eo_begin(++r->npu_epoch),"Soft inference epoch");
+ r->record("Control",DAG_CPU,"lease_begin",lease_begin,0);
  auto component_start=w3_ns();model.chunk.write(model.offset,(char*)input,input_bytes);
  r->record("NPU",DAG_FPGA,"input_upload_verified",component_start);
  component_start=w3_ns();vector<char> observed(input_bytes);model.chunk.read(observed.data(),model.offset,observed.size());
@@ -438,7 +440,10 @@ extern "C" int dag_soft_npu(DagRuntime *r,const void *input,size_t input_bytes,c
  }
  model.ctx.trace("L6_OUTPUTS_CAPTURED",{{"model","352"},{"epoch",r->npu_epoch}});
  r->record("NPU",DAG_FPGA,"output_return",component_start);
- uint64_t run_ns=0;require(!eo_done(&run_ns),"Soft full API/CDMA completion");++r->soft_runs;
+ auto lease_end=w3_ns();uint64_t run_ns=0;require(!eo_done(&run_ns),"Soft full API/CDMA completion");
+ r->record("Control",DAG_CPU,"lease_trace_end",lease_end,0);
+ r->record("NPU",DAG_FPGA,"run_to_layer_ready",w3_ns(),0,"forward_ready");
+ r->samples.back().duration_ns=run_ns;++r->soft_runs;
 });}
 extern "C" int dag_npu(DagRuntime *r,const unsigned char *data,size_t n){if(dag_upload_input(r,data,n))return -1;return dag_run_npu(r);}
 extern "C" int dag_transfer_probe(DagRuntime *r,const unsigned char *data,size_t n){return call(r,[&]{

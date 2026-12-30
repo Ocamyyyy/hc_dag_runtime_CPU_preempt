@@ -500,6 +500,12 @@ int main(int argc,char** argv) {
                         invocation->trace_tags["eo_mode"]=options.eo_mode;
                         if(options.eo_mode!="ReferenceReplay")invocation->trace_tags["input_source"]="ACTUAL_PREDECESSOR_OUTPUT_OR_FIXED_REAL_INPUT_AND_LIVE_NPU_INPUT_LEASE";
                         invocation->trace_tags["npu_mode"]=options.npu_mode;
+                        if(!mapping.npu_timing&&node.node_type==NodeType::NPU){
+                            invocation->trace_tags["npu_output_source"]=node.function_id==322?
+                                "ACTUAL_SDK_INPUT_UPLOAD_LIVE_LEASE_TOKEN":"ACTUAL_SDK_FORWARD_PRIVATE_JOB_HEAD_BUFFERS";
+                            invocation->trace_tags["hardware_inference"]=node.function_id==322?"false":"true";
+                            invocation->trace_tags["execution_mode"]="REAL_NPU_SDK";
+                        }
                         if(mapping.npu_timing){
                             invocation->trace_tags["npu_output_source"]="MODEL_IMAGE_NODE_MATCHED_VERIFIED_REFERENCE_NOT_HARDWARE_INFERENCE";
                             if(node.node_type==NodeType::NPU){

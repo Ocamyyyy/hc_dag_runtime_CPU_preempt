@@ -48,7 +48,23 @@ with tempfile.TemporaryDirectory(prefix='hc-final-calibration-') as temporary:
     assert output['parameter_classes'][0]['suggested_final_reservation_ns'] is None
     assert not output['eligible_for_formal_parameter_freeze']
     assert any(item['version']=='r17' for item in json.loads((shared / 'output/source_manifest.json').read_text())['missing_evidence'])
+    assert not output['r18_observations_available']
+    assert any(item['version']=='r18' for item in json.loads((shared / 'output/source_manifest.json').read_text())['missing_evidence'])
+    assert '不是安全上界' in (shared / 'output/中文参数报告.md').read_text(encoding='utf-8')
     for line in (shared / 'output/SHA256SUMS').read_text().splitlines():
         checksum, name = line.split('  ', 1)
         assert report.digest(shared / 'output' / name) == checksum
+    actual = dict(node, request_id=4, tags=dict(node['tags'], timing_simulated='false', backend_name='NpuBackend'))
+    with tarfile.open(shared / 'r18-fixture.tar.gz', 'w:gz') as archive:
+        data = (json.dumps(actual)+'\n').encode()
+        entry = tarfile.TarInfo('runs/fixture/events.jsonl')
+        entry.size = len(data)
+        archive.addfile(entry, io.BytesIO(data))
+    report.generate(shared, shared / 'with-r18', root)
+    merged = json.loads((shared / 'with-r18/parameters_for_reanalysis.json').read_text())
+    assert merged['r18_observations_available'] and not merged['eligible_for_formal_parameter_freeze']
+    stats = list(csv.DictReader((shared / 'with-r18/node_execution_statistics.csv').open(encoding='utf-8-sig')))
+    assert len([row for row in stats if row['parameter_key'].startswith('TIMER:')]) == 1
+    raw = list(csv.DictReader((shared / 'with-r18/raw_node_samples.csv').open(encoding='utf-8-sig')))
+    assert all(not row['parameter_key'].startswith('TIMER:') for row in raw if row['version']=='r18')
 print('FINAL_CALIBRATION_REPORT_PASS warmups excluded, timer segregated, no invented margin, missing evidence and SHA explicit')
