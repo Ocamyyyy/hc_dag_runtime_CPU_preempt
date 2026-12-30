@@ -52,6 +52,7 @@ if(HC_BUILD_EO_DEVICE)
         ${EO_ROOT}/dag/image_hw.c ${EO_ROOT}/dag/runtime.cpp
         ${EO_ROOT}/dag/nms.c ${EO_ROOT}/dag/nms_hw.c
         ${EO_ROOT}/dag/io.c ${EO_ROOT}/dag/trace.c ${EO_ROOT}/dag/resident_only.c)
+    add_dependencies(eo_native_nodes fpga_manager_loader)
     target_sources(eo_native_nodes PRIVATE ${EO_ROOT}/dag/shared_device.c
         ${EO_ROOT}/dag/shared_dfx_transport.c ${EO_ROOT}/dag/shared_rp_protocol.c)
     set_target_properties(eo_native_nodes PROPERTIES C_EXTENSIONS YES CXX_EXTENSIONS YES)

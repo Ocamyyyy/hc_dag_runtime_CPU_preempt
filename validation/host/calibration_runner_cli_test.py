@@ -47,6 +47,7 @@ with tempfile.TemporaryDirectory(prefix="hc-calibration-resume-") as temporary:
     assert subprocess.run(command, capture_output=True, timeout=60).returncode != 0
     assert subprocess.run(command + ["--resume-r2-m2-fix"], capture_output=True, timeout=60).returncode != 0
     metadata["identity"] = dict(inspection["identity"], binary_sha256="13ac50d9f44c6433a8f905fb256f28267adfb4edf142ef75e8d14b91f56deb59")
+    journal.write_text("".join(json.dumps(row) + "\n" for row in samples))
     (previous / "provenance.json").write_text(json.dumps(metadata))
     assert subprocess.run(command, capture_output=True, timeout=60).returncode != 0
     resumed = subprocess.run(command + ["--resume-r3-config-fix"], capture_output=True, text=True, timeout=60)
