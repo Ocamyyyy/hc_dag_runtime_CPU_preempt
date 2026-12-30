@@ -74,6 +74,8 @@ public:
         const int partition=request.target.rp_id;
         if (!npu && (request.target.node_type!=NodeType::FPGA || partition<0 || partition>1)) return false;
         std::lock_guard<std::mutex> lock(mutex);
+        const auto implementation=registry?registry->implementation(request.target.function_id,request.target.node_type):std::nullopt;
+        if(mapping.fft_npu_window&&npu_owned&&!npu&&(!implementation||!implementation->independent_npu_compute))return false;
         auto& lane=lanes[npu?3:static_cast<size_t>(partition+1)];
         if (!initialized || closing || !callback || identities.count(request.request_id) || identities.size()>=65536 ||
             lane.pending.size()>=8 || (npu?npu_owned:rp_owned[partition]) || registry->validate(request)!=SubmitStatus::ACCEPTED) return false;
@@ -90,6 +92,9 @@ public:
     }
     bool configure_async(ReconfigurationRequest request,CompletionCallback callback,bool inspection=false) {
         std::lock_guard<std::mutex> lock(mutex);
+        const auto implementation=registry?registry->implementation(request.function_id,NodeType::FPGA):std::nullopt;
+        if(mapping.fft_npu_window&&(rp_owned[0]||rp_owned[1]||(npu_owned&&(!inspection||
+            !implementation||!implementation->independent_npu_compute))))return false;
         if (!mapping.formal_shared_device || !initialized || closing || !callback || !request.configuration_request_id ||
             request.rp_id<0 || request.rp_id>1 || rp_owned[request.rp_id] || lanes[0].pending.size()>=8 ||
             configuration_identities.size()>=65536 || configuration_identities.count(request.configuration_request_id)) return false;

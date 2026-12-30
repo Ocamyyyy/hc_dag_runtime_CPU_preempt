@@ -143,11 +143,15 @@ public:
     void set_configuration_reuse(std::vector<chapter4::ResidentIdentity> whitelist);
     void set_soft_queue_capacity(unsigned capacity);
     void set_serial_device_domain(bool enabled) { serial_device_domain_=enabled; }
+    void set_fft_npu_window(bool enabled) { fft_npu_window_=enabled; }
     void set_residency_verification(bool enabled) { verify_reuse_=enabled; }
     std::map<std::string,SoftStreamStatistics> soft_statistics() const;
 
 private:
     bool first_submission_diagnosed_{false};
+    uint64_t scheduler_calls_{0},scheduler_total_us_{0},scheduler_max_us_{0};
+    int64_t scheduler_last_report_us_{0};
+    chapter4::Tick last_plan_tick_{-1},last_plan_trace_tick_{-1};
     bool first_prediction_diagnosed_{false};
     void event_loop();
     void handle_job_release(const RuntimeEvent&);
@@ -187,6 +191,7 @@ private:
     };
     std::map<int,DeviceFlight> formal_devices_;
     bool serial_device_domain_{false}, formal_dirty_{true};
+    bool fft_npu_window_{false};
     std::string device_lease_job_;
     bool verify_reuse_{false};
     std::set<chapter4::Ref> verified_reuse_;

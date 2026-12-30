@@ -470,6 +470,16 @@ public:
         static_execution_busy.store(false);
     }
 
+    bool supports_npu_compute_window(const ExecutionTarget& target) const {
+        if(!registry||target.node_type!=NodeType::FPGA)return false;
+        const auto implementation=registry->implementation(target.function_id,NodeType::FPGA);
+        if(!implementation||!implementation->independent_npu_compute)return false;
+        for(const auto& capability:registry->capabilities())
+            if((capability.kind==ResourceKind::DFX_RP||capability.kind==ResourceKind::STATIC_FPGA)&&
+               capability.resource_id==target.resource_id&&capability.function_id==target.function_id&&
+               capability.rp_id==target.rp_id&&capability.configuration_id==target.configuration_id)return true;
+        return false;
+    }
 private:
     bool is_static_target_supported(const ExecutionTarget& target) const {
         for (const auto& entry : compatibility_entries) {
@@ -537,6 +547,9 @@ void FpgaBackend::shutdown() {
 }
 
 bool FpgaBackend::cancel(uint64_t request_id) { return impl_->driver_cancel(request_id); }
+bool FpgaBackend::supports_npu_compute_window(const ExecutionTarget& target) const {
+    return impl_->supports_npu_compute_window(target);
+}
 
 ReconfigurationSubmitStatus FpgaBackend::configure(
     ReconfigurationRequest request,

@@ -12,6 +12,7 @@ def export_trace(source, destination, rec_resource=99):
         raise ValueError("incomplete trace archive; not eligible for experiment export")
     destination.mkdir(parents=True, exist_ok=False)
     columns = {
+        "components": ["task_id", "job_id", "node_id", "request_id", "resource_id", "component", "duration_us", "scope"],
         "nodes": ["task_id", "job_id", "node_id", "request_id", "resource_id", "device_type",
                   "timing_mode", "logical_budget_us", "logical_service_us", "logical_start_us", "logical_release_us",
                   "sar_mode", "input_source", "output_source", "reference_manifest_sha256", "job_reference_binding_us",
@@ -91,11 +92,20 @@ def export_trace(source, destination, rec_resource=99):
                 if row.get("schema") != "runtime-event-v2":
                     raise ValueError("unsupported event schema")
                 tags, request = row.get("tags", {}), row.get("request_id")
+                if event == "NODE_COMPLETE":
+                    for name, value in tags.items():
+                        if name.startswith("component_") and name.endswith("_us"):
+                            component = name[len("component_"):-len("_us")]
+                            writers["components"].writerow(dict(row, component=component, duration_us=int(value),
+                                scope="NESTED_NOT_ADDITIVE" if component.startswith("nested_") else "SUBOPERATION_NOT_EXTRA_NODE_DEMAND"))
                 observation_end = max(observation_end, row["time_us"])
                 if event in ("SCHEDULER_DECISION", "PREDICTION_REPLAN", "RUNTIME_STATE"):
                     writers["control"].writerow(dict(row, tags=json.dumps(tags, sort_keys=True)))
                     if event == "RUNTIME_STATE":
                         runtime_state = tags
+                        if "scheduler_calls" in tags:
+                            control_cost = dict(count=int(tags["scheduler_calls"]),
+                                total_us=int(tags["scheduler_total_us"]),max_us=int(tags["scheduler_max_us"]))
                     if event == "SCHEDULER_DECISION":
                         cost = row["actual_occupancy_us"]
                         control_cost["count"] += 1

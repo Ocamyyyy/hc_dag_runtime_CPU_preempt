@@ -122,6 +122,8 @@ void RuntimeManager::stop() {
         {"live_jobs",std::to_string(usage_.live_jobs)}, {"live_requests",std::to_string(usage_.live_requests)},
         {"live_hard_predictions",std::to_string(usage_.live_hard_predictions)},
         {"retired_outcomes",std::to_string(usage_.retired_outcomes)},
+        {"scheduler_calls",std::to_string(scheduler_calls_)},{"scheduler_total_us",std::to_string(scheduler_total_us_)},
+        {"scheduler_max_us",std::to_string(scheduler_max_us_)},
         {"runtime_history_evictions",std::to_string(trace_history_evictions())}};
     record_trace(std::move(final));
     hc_runtime_diagnostic("TRACE_CLOSE_BEGIN","");
@@ -597,7 +599,7 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
         if (node.tmpl->wcet_us > 0 && measured > node.tmpl->wcet_us)
             record_trace({"BUDGET_OVERRUN_OBSERVED", job.task_id, node.job_id, node.node_id,
                           node.trace.request_id, node.tmpl->assigned_resource_id, time_us(), node.tmpl->wcet_us,
-                          measured, node.trace.processor_service_us, 0, "observed only; BaselineScheduler is not Hard-Safe"});
+                          measured, node.trace.processor_service_us, 0, formal_?"actual demand observation; FormalScheduler feedback settles budget separately":"observed only; BaselineScheduler is not Hard-Safe"});
         if (job.state.load() != JobState::ACTIVE) {
             save_job_outcome(job, job.state.load());
             return;
@@ -713,12 +715,20 @@ void RuntimeManager::try_dispatch() {
     }
     if (formal_) {
         const auto begin = time_us();
+        const bool state_changed=formal_dirty_;
         try { formal_dispatch(); }
         catch (const std::exception& error) {
             formal_->suspend_soft(error.what());
             record_trace({"FORMAL_RUNTIME_BLOCKED",{},{},{},0,-1,time_us(),0,0,-1,0,error.what()});
         }
-        record_trace({"SCHEDULER_DECISION",{},{},{},0,-1,time_us(),0,time_us()-begin});
+        const auto ended=time_us();const auto elapsed=std::max<int64_t>(0,ended-begin);
+        ++scheduler_calls_;scheduler_total_us_+=elapsed;scheduler_max_us_=std::max(scheduler_max_us_,static_cast<uint64_t>(elapsed));
+        if(state_changed||ended-scheduler_last_report_us_>=1000000){
+            RuntimeTraceRecord record{"SCHEDULER_DECISION",{},{},{},0,-1,ended,0,elapsed};
+            record.tags={{"calls",std::to_string(scheduler_calls_)},{"total_us",std::to_string(scheduler_total_us_)},
+                {"max_us",std::to_string(scheduler_max_us_)},{"aggregate_counters","true"}};
+            record_trace(std::move(record));scheduler_last_report_us_=ended;
+        }
         return;
     }
     if (!running_ || !scheduler_ || !dispatcher_) return;

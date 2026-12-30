@@ -33,6 +33,8 @@ struct Options {
     std::string timing_mode{"ACTUAL_FEEDBACK"};
     std::string diagnostic_stage{"full"};
     std::string reference_storage{"file"};
+    std::string device_mode{"serial"};
+    bool acknowledge_compute_window{false};
     bool configuration_reuse{true};
     bool reuse_requested{false};
     unsigned soft_queue_capacity{3};
@@ -51,6 +53,7 @@ Options parse(int argc,char** argv) {
         else if(option=="--rm-reuse"){result.configuration_reuse=true;result.reuse_requested=true;}
         else if(option=="--experimental-npu-dpr")result.experimental_npu_dpr=true;
         else if(option=="--acknowledge-unverified-dpr")result.acknowledge_unverified_dpr=true;
+        else if(option=="--acknowledge-unverified-compute-window")result.acknowledge_compute_window=true;
         else if(option=="--confirm-current-boot"){}
         else {
             if(++index>=argc)throw std::invalid_argument("missing argument for "+option);
@@ -65,6 +68,7 @@ Options parse(int argc,char** argv) {
             else if(option=="--timing-mode")result.timing_mode=value;
             else if(option=="--diagnostic-stage")result.diagnostic_stage=value;
             else if(option=="--sar-reference-storage")result.reference_storage=value;
+            else if(option=="--device-mode")result.device_mode=value;
             else if(option=="--soft-queue-capacity") {
                 size_t consumed=0;const auto capacity=std::stoul(value,&consumed);
                 if(consumed!=value.size() || !capacity || capacity>3)throw std::invalid_argument("Soft capacity must be 1..3 within frozen capacity");
@@ -82,6 +86,9 @@ Options parse(int argc,char** argv) {
         throw std::invalid_argument("diagnostic-stage must be initialize, first-submit or full");
     if(result.reference_storage!="file"&&result.reference_storage!="sealed-memory")
         throw std::invalid_argument("sar-reference-storage must be file or sealed-memory");
+    if(result.device_mode!="serial"&&result.device_mode!="fft-npu-window")throw std::invalid_argument("device mode must be serial or fft-npu-window");
+    if(result.run&&result.device_mode=="fft-npu-window"&&!result.acknowledge_compute_window)throw std::invalid_argument("compute window requires --acknowledge-unverified-compute-window");
+    if(result.device_mode=="fft-npu-window"&&(!result.experimental_npu_dpr||!result.acknowledge_unverified_dpr))throw std::invalid_argument("FFT/NPU window requires explicit experimental authorization");
     if(result.experimental_npu_dpr!=result.acknowledge_unverified_dpr)
         throw std::invalid_argument("experimental NPU/DPR requires both --experimental-npu-dpr and --acknowledge-unverified-dpr");
     if(result.single_requested&&result.periodic)throw std::invalid_argument("--single-job and --periodic are exclusive");
@@ -187,9 +194,11 @@ int main(int argc,char** argv) {
         const auto counts=formal_pilot_release_counts(deployment,options.single,options.window_ms);
         EoMapping mapping;mapping.cpu_cores=topology.compute_cores;mapping.image_resource=11;mapping.nms_resource=10;mapping.npu_resource=20;mapping.fpga_nms=true;
         mapping.formal_shared_device=true;
+        mapping.fft_npu_window=options.device_mode=="fft-npu-window";
         auto registry=std::make_shared<ExecutionRegistry>();
         const auto output=std::filesystem::absolute(options.output);
         auto session=std::make_shared<EoSession>((output/"device").string(),options.experimental_npu_dpr);
+        if(!session->configure_fft_npu_window(mapping.fft_npu_window))throw std::runtime_error("compute-window configuration rejected");
         if(!session->configure_soft_model(local(options.root,config_path.parent_path()/config.at("soft_model_json").get<std::string>()).string(),
             local(options.root,config_path.parent_path()/config.at("soft_model_raw").get<std::string>()).string()))
             throw std::runtime_error("dual-model paths must be configured before initialization");
@@ -207,6 +216,7 @@ int main(int argc,char** argv) {
             {"diagnostic_stage",options.diagnostic_stage},{"sar_reference_storage",options.reference_storage},
             {"reference_storage_timing_review_required",options.reference_storage=="file"},
             {"configuration_reuse",options.configuration_reuse},{"soft_queue_capacity",options.soft_queue_capacity},
+            {"device_mode",options.device_mode},{"compute_window_hardware_validated",false},
             {"timeout_ms",options.timeout_ms},{"release_horizon_ms",options.window_ms},{"output_directory",options.output},
             {"frozen_periods_changed",false},{"future_reservation_rules_changed",false},{"initial_bypass_confirmed",false},
             {"control_core",topology.control_core},{"compute_cores",topology.compute_cores},{"housekeeping_core",topology.housekeeping_core},
@@ -221,7 +231,7 @@ int main(int argc,char** argv) {
         report["dpr_experimental_authorization"]=options.acknowledge_unverified_dpr;
         report["real_entrypoint_wired"]=true;
         report["planned_physical_device_sessions"]=1;
-        report["device_serialization"]="ENGINEERING_SHARED_DMA_CDMA_ROUTER_WORKER_NOT_A_HARDWARE_PARALLELISM_CLAIM";
+        report["device_serialization"]=mapping.fft_npu_window?"EXPERIMENTAL_FFT_ONLY_NPU_COMPUTE_PHASE_SHARED_ARENA_LEASE":"ENGINEERING_SHARED_DMA_CDMA_ROUTER_WORKER_NOT_A_HARDWARE_PARALLELISM_CLAIM";
         report["cpu_preemption_scope"]="ACTUAL_SAFEPOINTS_OPAQUE_CODEC_RESIZE_SORT_SPANS_NOT_WCET_CERTIFIED";
         bool all_bindings=true;
         unsigned total=0;
@@ -304,7 +314,8 @@ int main(int argc,char** argv) {
         report["boot_file_checked"]=false;
         report["device_worker_architecture"]={{"workers",{"CONFIG","RP0","RP1","NPU"}},
             {"target_cpu",topology.device_core},{"physical_session_count",1},
-            {"global_W3_engineering_lock_retained",true},{"physical_parallelism_verified",false}};
+            {"global_W3_engineering_lock_retained",!mapping.fft_npu_window},{"physical_parallelism_verified",false},
+            {"whole_arena_ownership_retained",true},{"config_during_compute_window",false}};
         report["resource_capabilities"]=Json::array();
         for(const auto& capability:registry->capabilities())report["resource_capabilities"].push_back({
             {"function_id",capability.function_id},{"resource_id",capability.resource_id},
@@ -433,7 +444,8 @@ int main(int argc,char** argv) {
             };
             resources.hardware_qualified=true;
             resources.archive_health=[device_events]{const auto state=device_events->stats();return !state.failed && !state.lost;};
-            resources.serial_device_domain=true;
+            resources.serial_device_domain=!mapping.fft_npu_window;
+            resources.fft_npu_window=mapping.fft_npu_window;
             for(const auto& entry:inventory.at("firmware"))resources.residency_whitelist.push_back({
                 entry.at("resource_id"),entry.at("rp_id"),inventory.at("hardware_profile"),entry.at("rm"),entry.at("sha256"),entry.at("configuration_id")});
             resources.initialization_evidence="EXPLICIT_EXPERIMENTAL_AUTHORIZATION; VERIFIED_ASSET_SHA; ACTUAL_INITIAL_BYPASS_CHECK_BEFORE_EPOCH; NOT_A_HARDWARE_SAFETY_CERTIFICATE";

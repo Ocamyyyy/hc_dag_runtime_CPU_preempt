@@ -283,3 +283,15 @@ RUN and layer progress logs include monotonic boundaries and RUN identity; FFT
 transaction logs distinguish actual DMA from full API/drain. No general SDK
 concurrency, static-shell change, register sequence change or numerical acceptance
 is claimed. The original source manifests remain the upstream version reference.
+# r13 local Runtime compute-phase integration
+
+Native provider hooks release the existing Session only after the original RUN
+store, retain layer polling, and reacquire before shared SDK/CDMA/output operations.
+Current clear/input epoch and callback-thread identity are checked. A native
+thread-local FFT lease reuses the original route/cache/DMA/wait/drain implementation;
+no alternative DMA engine or external application scheduler is introduced. Raw
+NPU/RX-status observations do not mutate SDK poll state. Short FILE record locks
+protect JSON lines, not complete device operations. Soft inference stage timings
+and per-inference sample reset are instrumentation/lifetime changes, not algorithms.
+Source baseline and original register sequencing remain as in the upstream manifests.
+This is explicitly authorized experimental software, not a hardware/RTA certificate.

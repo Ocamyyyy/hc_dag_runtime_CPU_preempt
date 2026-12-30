@@ -407,22 +407,29 @@ extern "C" int dag_run_npu(DagRuntime *r){return call(r,[&]{
 extern "C" int dag_soft_npu(DagRuntime *r,const void *input,size_t input_bytes,const int8_t **heads,size_t sizes[3]){return call(r,[&]{
  require(r->soft_model&&!r->input_ready&&input&&input_bytes==901120&&heads&&sizes,"Soft model input/lease contract");
  std::unique_lock<std::mutex> lock(r->resource,std::try_to_lock);require(lock.owns_lock(),"shared device busy");
+ r->samples.clear();
  auto selecting=w3_ns();auto &model=*r->soft_model;model.prepare_invocation();r->model_select_ns=w3_ns()-selecting;
+ r->record("NPU",DAG_CPU,"model_select_prepare",selecting);
  model.ctx.trace("MODEL_SELECTED",{{"model","soft352"},{"Session_identity",(uintptr_t)model.session.get()},
                                   {"Device_identity",(uintptr_t)model.device.get()},{"prior_invocations",r->soft_runs}});
  require(!eo_begin(++r->npu_epoch),"Soft inference epoch");
- model.chunk.write(model.offset,(char*)input,input_bytes);
- vector<char> observed(input_bytes);model.chunk.read(observed.data(),model.offset,observed.size());
+ auto component_start=w3_ns();model.chunk.write(model.offset,(char*)input,input_bytes);
+ r->record("NPU",DAG_FPGA,"input_upload_verified",component_start);
+ component_start=w3_ns();vector<char> observed(input_bytes);model.chunk.read(observed.data(),model.offset,observed.size());
+ r->record("NPU",DAG_FPGA,"input_readback",component_start);
  require(!memcmp(observed.data(),input,input_bytes),"Soft INPUT readback");
  model.ctx.trace("L6_INPUT_VERIFIED",{{"model","352"},{"epoch",r->npu_epoch}});
- model.device.reset(1);require(model.policy.clear_verified&&model.device.layerCount()==0,"Soft clear acknowledgement");
+ component_start=w3_ns();model.device.reset(1);require(model.policy.clear_verified&&model.device.layerCount()==0,"Soft clear acknowledgement");
+ r->record("NPU",DAG_FPGA,"prepare_clear",component_start);component_start=w3_ns();
  model.ctx.deadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);model.ctx.forward_active=true;
  require(!hc_experimental_eo_npu_window_begin(),"Soft NPU API window");
  auto tensors=model.session.forward({model.input});require(tensors.size()==3,"Soft real heads");
  for(auto &tensor:tensors)require(tensor.waitForReady(std::chrono::milliseconds(10000),std::chrono::milliseconds(1)),"Soft NPU timeout");
  require(model.policy.submitted&&model.device.layerCount()==72,"Soft actual RUN/layer completion");model.ctx.forward_active=false;
+ r->record("NPU",DAG_FPGA,"forward_ready",component_start);
  model.ctx.trace("NPU_OUTPUTS_READY",{{"model","352"},{"epoch",r->npu_epoch}});
- require(!hc_experimental_eo_output_begin(10000000),"Soft configuration/output ownership barrier");
+ component_start=w3_ns();require(!hc_experimental_eo_output_begin(10000000),"Soft configuration/output ownership barrier");
+ r->record("NPU",DAG_CPU,"output_ownership_barrier",component_start);component_start=w3_ns();
  for(unsigned head=0;head<3;++head){
   auto expected=model.backend->forward_info->value_map.at(model.view.outputs()[head]->v_id);
   require(tensors[head].dtype().bytes()==r->soft_heads[head].size()&&tensors[head].chunk()->begin.addr()+tensors[head].offset()==expected->phy_addr,"Soft head address/extent");
@@ -430,6 +437,7 @@ extern "C" int dag_soft_npu(DagRuntime *r,const void *input,size_t input_bytes,c
   heads[head]=r->soft_heads[head].data();sizes[head]=r->soft_heads[head].size();
  }
  model.ctx.trace("L6_OUTPUTS_CAPTURED",{{"model","352"},{"epoch",r->npu_epoch}});
+ r->record("NPU",DAG_FPGA,"output_return",component_start);
  uint64_t run_ns=0;require(!eo_done(&run_ns),"Soft full API/CDMA completion");++r->soft_runs;
 });}
 extern "C" int dag_npu(DagRuntime *r,const unsigned char *data,size_t n){if(dag_upload_input(r,data,n))return -1;return dag_run_npu(r);}

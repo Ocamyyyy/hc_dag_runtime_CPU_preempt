@@ -31,6 +31,14 @@ def main():
         assert report["single_job_only_contract"] and not report["serial_deadline_certified"]
         assert report["calibration_budget_match"]
         assert report["sar_reference_storage"] == "file" and report["diagnostic_stage"] == "full"
+        assert report["device_mode"] == "serial" and not report["compute_window_hardware_validated"]
+        experimental = subprocess.run(base + ["--inspect-only", "--device-mode", "fft-npu-window",
+            "--experimental-npu-dpr", "--acknowledge-unverified-dpr"], capture_output=True, text=True, check=True)
+        experimental_report = json.loads(experimental.stdout)
+        assert experimental_report["device_mode"] == "fft-npu-window" and not experimental_report["hardware_executed"]
+        domains = {item["serialization_domain"] for item in experimental_report["resource_capabilities"] if item["resource_id"]==20}
+        assert domains == ({"eo.npu.context"} if experimental_report["sdk_linked"] else set())
+        assert subprocess.run(base + ["--device-mode", "fft-npu-window"], capture_output=True).returncode != 0
         assert report["w3_current_boot_admission"]["read_only_check"]
         for stage in ("initialize", "first-submit"):
             inspected_stage = subprocess.run(base + ["--inspect-only", "--diagnostic-stage", stage],

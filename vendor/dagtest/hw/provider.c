@@ -38,16 +38,16 @@ static int provider_write(void *p,uint64_t a,uint32_t v){W3Context *c=p;B1 *b=&c
  const int result=b1_runtime_write(b,a,v);
  return result?result:(a==0x40010&&v?dag_shared_probe_after_run(c):0);
 }
-static int provider_alloc(void *p,size_t n,uint64_t *a){W3Context *c=p;if(dag_shared_probe_reserves_arena(c))return errorf("probe owns PS arena; no interleaved allocation");int rc=manual_npu_alloc(&c->b,n,a);return rc?rc:w3_lease(c,"MODEL_ALLOCATIONS_HELD");}
+static int provider_alloc(void *p,size_t n,uint64_t *a){dag_shared_compute_phase(0);W3Context *c=p;if(dag_shared_probe_reserves_arena(c))return errorf("probe owns PS arena; no interleaved allocation");int rc=manual_npu_alloc(&c->b,n,a);return rc?rc:w3_lease(c,"MODEL_ALLOCATIONS_HELD");}
 static int provider_mr(void *p,uint64_t a,void *d,size_t n){W3Context *c=p;if(dag_shared_probe_reserves_arena(c))return errorf("probe owns PS arena; no interleaved CDMA read");int s=w3_span_begin(c,"Runtime_PL_read_and_sync","transport",n);if(s<0)return -1;int rc=b1_pl_read(&c->b,a,d,n);w3_span_end(c,s,rc);return rc;}
 static int provider_mw(void *p,uint64_t a,const void *d,size_t n){W3Context *c=p;if(dag_shared_probe_reserves_arena(c))return errorf("probe owns PS arena; no interleaved CDMA upload");int s=w3_span_begin(c,"Runtime_PL_upload_verify","transport",n);if(s<0)return -1;int rc=b1_pl_write(&c->b,a,d,n);w3_span_end(c,s,rc);return rc;}
 static void provider_trace(void *p,const char *what,const char *detail){W3Context *c=p;dag_shared_record(what,detail);if(!strcmp(what,"L6_INPUT_VERIFIED"))c->input_verify_epoch=c->current_epoch;if(!strcmp(what,"NPU_OUTPUTS_READY")){c->run_ready_ns=w3_ns();c->b.npu_pending=0;w3_span_end(c,c->run_span,0);w3_phase(c,"RESULT_READY");}fprintf(c->b.hw.log,"{\"event\":");json_quote(c->b.hw.log,what);fprintf(c->b.hw.log,",\"ns\":%" PRIu64 ",\"job\":%" PRIu64 ",\"detail\":",w3_ns(),c->current_epoch);json_quote(c->b.hw.log,detail);fputs("}\n",c->b.hw.log);}
-int w3_provider_read(void *p,uint64_t a,uint32_t *v){pthread_mutex_lock(&provider_mutex);int rc=provider_read(p,a,v);pthread_mutex_unlock(&provider_mutex);return rc;}
-int w3_provider_write(void *p,uint64_t a,uint32_t v){pthread_mutex_lock(&provider_mutex);int rc=provider_write(p,a,v);pthread_mutex_unlock(&provider_mutex);return rc;}
+int w3_provider_read(void *p,uint64_t a,uint32_t *v){pthread_mutex_lock(&provider_mutex);int rc=a!=0xc?dag_shared_compute_phase(0):0;if(!rc)rc=provider_read(p,a,v);pthread_mutex_unlock(&provider_mutex);return rc;}
+int w3_provider_write(void *p,uint64_t a,uint32_t v){pthread_mutex_lock(&provider_mutex);int rc=dag_shared_compute_phase(0);if(!rc)rc=provider_write(p,a,v);if(!rc&&a==0x40010&&v)rc=dag_shared_compute_phase(1);pthread_mutex_unlock(&provider_mutex);return rc;}
 static int alloc(void *p,size_t n,uint64_t *a){pthread_mutex_lock(&provider_mutex);int rc=provider_alloc(p,n,a);pthread_mutex_unlock(&provider_mutex);return rc;}
-static int mr(void *p,uint64_t a,void *d,size_t n){pthread_mutex_lock(&provider_mutex);int rc=provider_mr(p,a,d,n);pthread_mutex_unlock(&provider_mutex);return rc;}
-static int mw(void *p,uint64_t a,const void *d,size_t n){pthread_mutex_lock(&provider_mutex);int rc=provider_mw(p,a,d,n);pthread_mutex_unlock(&provider_mutex);return rc;}
-static void trace(void *p,const char *what,const char *detail){pthread_mutex_lock(&provider_mutex);provider_trace(p,what,detail);pthread_mutex_unlock(&provider_mutex);}
+static int mr(void *p,uint64_t a,void *d,size_t n){pthread_mutex_lock(&provider_mutex);int rc=dag_shared_compute_phase(0);if(!rc)rc=provider_mr(p,a,d,n);pthread_mutex_unlock(&provider_mutex);return rc;}
+static int mw(void *p,uint64_t a,const void *d,size_t n){pthread_mutex_lock(&provider_mutex);int rc=dag_shared_compute_phase(0);if(!rc)rc=provider_mw(p,a,d,n);pthread_mutex_unlock(&provider_mutex);return rc;}
+static void trace(void *p,const char *what,const char *detail){pthread_mutex_lock(&provider_mutex);int rc=!strcmp(what,"NPU_OUTPUTS_READY")?dag_shared_compute_phase(0):0;if(!rc){FILE *log=((W3Context*)p)->b.hw.log;flockfile(log);provider_trace(p,what,detail);funlockfile(log);}else ((W3Context*)p)->failed=1;pthread_mutex_unlock(&provider_mutex);}
 static W3Context ctx;
 void eo_device_timing(uint64_t *begin,uint64_t *end){
  pthread_mutex_lock(&provider_mutex);*begin=eo_submit_ns;*end=eo_layer_ns;pthread_mutex_unlock(&provider_mutex);

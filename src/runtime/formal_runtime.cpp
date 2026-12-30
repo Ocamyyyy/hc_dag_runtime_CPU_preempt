@@ -128,8 +128,9 @@ bool RuntimeManager::formal_release(JobInstance& job) {
 void RuntimeManager::formal_plan() {
     const auto now = formal_tick();
     formal_->advance_clock(now);
+    if(!formal_dirty_&&last_plan_tick_==now)return;
     if(!formal_dirty_ && std::none_of(formal_devices_.begin(),formal_devices_.end(),[&](const auto& entry){return now>(entry.second.configuring&&!entry.second.verifying?entry.second.rec_end:entry.second.end);} ))return;
-    formal_dirty_=false;
+    const bool changed=formal_dirty_;formal_dirty_=false;last_plan_tick_=now;
     std::vector<chapter4::FixedOccupancy> fixed;
     for (const auto& entry : formal_devices_) {
         const auto& flight = entry.second;
@@ -199,7 +200,9 @@ void RuntimeManager::formal_plan() {
             {"schedule_revision",std::to_string(trace.initial_schedule_revision)}};
         record_trace(std::move(record));
     }
-    record_trace({"PREDICTION_REPLAN",{},{},{},0,-1,start_time_us_+now_us()});
+    if(changed||last_plan_trace_tick_<0||now-last_plan_trace_tick_>=std::max<chapter4::Tick>(1,1000000000/formal_->contract().tick_ns)){
+        record_trace({"PREDICTION_REPLAN",{},{},{},0,-1,start_time_us_+now_us()});last_plan_trace_tick_=now;
+    }
 }
 
 void RuntimeManager::formal_submitted(NodeInstance& node) {
@@ -234,6 +237,17 @@ void RuntimeManager::formal_submitted(NodeInstance& node) {
 bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapter4::SoftAction>& action) {
     const auto ref = *formal_ref(*node);
     const auto& demand = formal_->contract().tasks.at(ref.task).nodes.at(ref.node);
+    if(fft_npu_window_ && node->tmpl->node_type!=NodeType::CPU){
+        const bool npu=node->tmpl->node_type==NodeType::NPU;
+        const bool fft=!npu&&dispatcher_->supports_npu_compute_window(*node);
+        if(npu&&!device_lease_job_.empty()&&device_lease_job_!=node->job_id)return false;
+        for(const auto& active:formal_devices_){
+            if(active.second.ref==ref)continue;
+            const auto kind=formal_->contract().tasks.at(active.second.ref.task).nodes.at(active.second.ref.node).type;
+            if(active.second.configuring||(!npu&&!fft)||npu||
+               (!npu&&kind!=NodeType::NPU))return false;
+        }
+    }
     if(serial_device_domain_ && node->tmpl->node_type!=NodeType::CPU){
         if(!device_lease_job_.empty() && device_lease_job_!=node->job_id)return false;
         for(const auto& active:formal_devices_)if(!(active.second.ref==ref))return false;
@@ -252,6 +266,7 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
     const auto state = node->tmpl->node_type == NodeType::FPGA ? dispatcher_->rp_state(node->execution_resource(),node->tmpl->assigned_region_id) : std::nullopt;
     const bool reuse = residency_ && target && state && state->state == RpState::READY &&
         state->current_bitstream_id == target->configuration_id && residency_->reusable(*target,true,true);
+    if(fft_npu_window_ && node->tmpl->node_type==NodeType::FPGA && !formal_devices_.empty() && !reuse)return false;
     if(reuse && verify_reuse_ && !verified_reuse_.count(ref) && !formal_budgeted_.count(ref)){
         const auto identity=next_configuration_id_++;
         if(!dispatcher_->verify_residency(node,identity))return false;
@@ -298,15 +313,10 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
                       demand.resource,start_time_us_+now_us()});
         return true;
     }
-    if (reuse && (!formal_budgeted_.count(ref) || verified_reuse_.count(ref))) {
+    const bool reused_configuration=reuse && (!formal_budgeted_.count(ref) || verified_reuse_.count(ref));
+    if (reused_configuration) {
         node->trace.planned_configuration_us = node->tmpl->conservative_reconfiguration_us;
         node->trace.actual_configuration_us = std::max<int64_t>(0,node->trace.actual_configuration_us);
-        RuntimeTraceRecord reused{"CONFIG_REUSE",node->tmpl->task_id,node->job_id,node->node_id,0,
-            node->execution_resource(),start_time_us_+now_us(),node->tmpl->conservative_reconfiguration_us};
-        reused.tags = {{"rm",target->rm},{"bitstream_sha256",target->bitstream_sha256},
-            {"configuration_id",std::to_string(target->configuration_id)},{"rec_occupied","false"},
-            {"hard",formal_->contract().tasks.at(ref.task).hard ? "true" : "false"}};
-        record_trace(std::move(reused));
     }
     submit_node(node);
     if (node->state.load() != NodeState::DISPATCHED) {
@@ -316,11 +326,20 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
         }
         return false;
     }
+    if(reused_configuration){
+        RuntimeTraceRecord reused{"CONFIG_REUSE",node->tmpl->task_id,node->job_id,node->node_id,node->trace.request_id,
+            node->execution_resource(),start_time_us_+now_us(),node->tmpl->conservative_reconfiguration_us};
+        reused.tags={{"rm",target->rm},{"bitstream_sha256",target->bitstream_sha256},
+            {"configuration_id",std::to_string(target->configuration_id)},
+            {"rp_id",std::to_string(target->rp)},{"rec_occupied","false"},{"accepted_execution","true"},
+            {"hard",formal_->contract().tasks.at(ref.task).hard?"true":"false"}};
+        record_trace(std::move(reused));
+    }
     if (action && !formal_budgeted_.count(ref))
         formal_commit_action(*action,"execute-"+std::to_string(node->trace.request_id));
     formal_budgeted_.insert(ref);
     verified_reuse_.erase(ref);
-    if(serial_device_domain_ && node->execution_payload){
+    if((serial_device_domain_||fft_npu_window_) && node->execution_payload){
         const auto lease=node->execution_payload->trace_tags.find("device_transaction");
         if(lease!=node->execution_payload->trace_tags.end() && lease->second=="begin")device_lease_job_=node->job_id;
     }
@@ -475,7 +494,7 @@ void RuntimeManager::formal_completed(NodeInstance& node, bool success) {
     const auto ref = formal_ref(node);
     if (!ref) return;
     formal_devices_.erase(node.tmpl->assigned_resource_id);
-    if(serial_device_domain_ && node.job_id==device_lease_job_ && node.execution_payload){
+    if((serial_device_domain_||fft_npu_window_) && node.job_id==device_lease_job_ && node.execution_payload){
         const auto lease=node.execution_payload->trace_tags.find("device_transaction");
         if(!success || (lease!=node.execution_payload->trace_tags.end() && lease->second=="end"))device_lease_job_.clear();
     }

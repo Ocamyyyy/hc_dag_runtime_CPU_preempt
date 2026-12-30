@@ -12,6 +12,8 @@ enum HcEoOperation { HC_EO_DEVICE_PREPARATION, HC_EO_NPU_INVOCATION, HC_EO_CPU_C
 int hc_experimental_eo_operation_begin(int operation_kind);
 void hc_experimental_eo_operation_end(void);
 int hc_experimental_eo_npu_window_begin(void);
+int hc_experimental_eo_fft_begin(void);
+void hc_experimental_eo_fft_end(void);
 int hc_experimental_eo_output_begin(long long timeout_us);
 int hc_fpga_configuration_claim(int allow_unverified_npu_dpr, int *npu_context);
 void hc_fpga_configuration_release(void);

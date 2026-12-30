@@ -18,9 +18,41 @@ static DagFftNpuProbe *armed_probe;
 static DagFftNpuProbe *prepared_probe;
 static int probe_quarantined;
 static _Thread_local DagFftNpuProbe *active_probe;
+static _Thread_local int generic_compute;
+static DagComputePhaseCallback compute_callback;
+static void *compute_callback_owner;
+static int compute_open;
+static pthread_t compute_thread;
+int dag_shared_compute_hook(DagComputePhaseCallback callback,void *owner){
+ if(callback&&(armed_probe||compute_callback||!w3_current||w3_current->b.npu_pending))return -1;
+ if(!callback&&dag_shared_compute_phase(0))return -1;
+ compute_callback=callback;compute_callback_owner=owner;compute_thread=pthread_self();return 0;
+}
+int dag_shared_compute_phase(int open){
+ if(!compute_callback)return 0;
+ if(!pthread_equal(pthread_self(),compute_thread))return -1;
+ if(open){
+  if(__atomic_load_n(&compute_open,__ATOMIC_ACQUIRE))return 0;
+  if(!w3_current||!w3_current->b.npu_pending||!w3_current->current_epoch||
+     w3_current->last_clear_job!=w3_current->current_epoch||!w3_current->clear_software_zero||
+     w3_current->input_verify_epoch!=w3_current->current_epoch)return -1;
+  __atomic_store_n(&compute_open,1,__ATOMIC_RELEASE);compute_callback(compute_callback_owner,1);
+ }else if(__atomic_load_n(&compute_open,__ATOMIC_ACQUIRE)){
+  compute_callback(compute_callback_owner,0);__atomic_store_n(&compute_open,0,__ATOMIC_RELEASE);
+ }
+ return 0;
+}
+int dag_shared_compute_enter(void){
+ if(!__atomic_load_n(&compute_open,__ATOMIC_ACQUIRE))return 1;
+ if(generic_compute||armed_probe||probe_quarantined||!w3_current||!w3_current->b.npu_pending)return -1;
+ generic_compute=1;
+ if(dag_shared_ready()){generic_compute=0;return -1;}
+ return 0;
+}
+void dag_shared_compute_leave(void){generic_compute=0;}
 void dag_shared_record(const char *event_name,const char *detail){
  if(!operation_log)return;
- if(strncmp(event_name,"CONFIG_",7)&&strcmp(event_name,"MODEL_SELECTED")&&strcmp(event_name,"NPU_OUTPUTS_READY")&&strcmp(event_name,"L6_INPUT_VERIFIED")&&strcmp(event_name,"L6_OUTPUTS_CAPTURED"))return;
+ if(strncmp(event_name,"CONFIG_",7)&&strncmp(event_name,"BACKEND_FRAME_",14)&&strncmp(event_name,"NPU_COMPUTE_WINDOW_",19)&&strcmp(event_name,"MODEL_SELECTED")&&strcmp(event_name,"NPU_OUTPUTS_READY")&&strcmp(event_name,"L6_INPUT_VERIFIED")&&strcmp(event_name,"L6_OUTPUTS_CAPTURED"))return;
  fputs("{\"event\":",operation_log);json_quote(operation_log,event_name);
  fprintf(operation_log,",\"ns\":%" PRIu64 ",\"detail\":",w3_ns());json_quote(operation_log,detail);fputs("}\n",operation_log);
  if(!strncmp(event_name,"CONFIG_",7)){fflush(operation_log);fsync(fileno(operation_log));fprintf(stderr,"%s %s\n",event_name,detail);fflush(stderr);}
@@ -56,7 +88,7 @@ int dag_shared_ready(void){
  if(probe_quarantined||(armed_probe&&active_probe!=armed_probe))return -1;
  if(live())return -1;
  W3Context *context=w3_current;Hardware *hardware=&context->b.hw;
- const int compute_only=active_probe&&context->b.npu_pending;
+ const int compute_only=(active_probe||generic_compute)&&context->b.npu_pending;
  if((context->b.npu_pending&&!compute_only)||context->command.active||context->command.error||
     hardware->cache_device||(!hardware->clean&&!compute_only)||!hardware->input_drained||hardware->active||hardware->tainted||hardware->p.fault)return -1;
  uint32_t status,error,accepted,done,outstanding;
@@ -168,6 +200,20 @@ static int probe_busy_samples(Protocol *protocol){
  }
  return 0;
 }
+static void generic_busy_sample(Protocol *protocol){
+ if(!generic_compute)return;
+ extern uint64_t eo_submit_ns;
+ extern unsigned eo_expected_layers;
+ const uint64_t before=w3_ns();
+ const uint32_t status_before=protocol->bus.read(protocol->bus.opaque,0,0x34);
+ __sync_synchronize();
+ const uint64_t reading=w3_ns();
+ const uint32_t layers=*(volatile uint32_t *)((unsigned char *)w3_current->b.gp[0]+0xc)&65535u;
+ __sync_synchronize();
+ const uint64_t observed=w3_ns();
+ const uint32_t status_after=protocol->bus.read(protocol->bus.opaque,0,0x34);
+ fprintf(operation_log,"{\"event\":\"NPU_COUNTER_DURING_FFT_DMA\",\"run_begin_ns\":%" PRIu64 ",\"dma_before_ns\":%" PRIu64 ",\"read_begin_ns\":%" PRIu64 ",\"read_end_ns\":%" PRIu64 ",\"dma_after_ns\":%" PRIu64 ",\"status_before\":%u,\"status_after\":%u,\"layers\":%u,\"expected_layers\":%u,\"scope\":\"RAW_READ_NO_SDK_COUNTER_STATE_MUTATION\"}\n",eo_submit_ns,before,reading,observed,w3_ns(),status_before,status_after,layers,eo_expected_layers);
+}
 static int fft_execute_prepared(unsigned char *output,unsigned bytes,int clean_after){
  Hardware *hardware=&w3_current->b.hw;Protocol *protocol=&hardware->p;
  DagFftNpuProbeTimeline *timeline=active_probe?&active_probe->timeline:NULL;
@@ -189,6 +235,8 @@ static int fft_execute_prepared(unsigned char *output,unsigned bytes,int clean_a
  if(dma_submit(protocol,0,source.phys,bytes))goto failed;
  const uint64_t mm2s_end=w3_ns();
  if(timeline)timeline->mm2s_end_ns=w3_ns();
+ generic_busy_sample(protocol);
+ generic_busy_sample(protocol);
  if(probe_busy_samples(protocol))goto failed;
  if(dma_wait(protocol,0,bytes)||dma_wait(protocol,1,bytes))goto failed;
  const uint64_t completion=w3_ns();
@@ -214,7 +262,7 @@ failed:
 int dag_shared_fft_frame(const unsigned char *input,unsigned char *output,unsigned bytes){
  if(!input||!output||bytes!=fft_samples*4||!fft_samples||dag_shared_ready())return -1;
  if(fft_prepare_frame(input,bytes))return -1;
- return fft_execute_prepared(output,bytes,1);
+ return fft_execute_prepared(output,bytes,generic_compute?0:1);
 }
 
 static int probe_valid(const DagFftNpuProbe *probe){

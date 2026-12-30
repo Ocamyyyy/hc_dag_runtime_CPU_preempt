@@ -12,6 +12,7 @@ struct ExperimentResources {
     std::string initialization_evidence;
     std::vector<chapter4::ResidentIdentity> residency_whitelist;
     bool serial_device_domain{false};
+    bool fft_npu_window{false};
 };
 
 struct ExperimentOptions {

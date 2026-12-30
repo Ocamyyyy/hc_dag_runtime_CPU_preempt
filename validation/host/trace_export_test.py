@@ -26,6 +26,7 @@ def main():
               actual_occupancy_us=30, processor_service_us=20, actual_cpu_core=0, error_code=0,
               tags=dict(device_type="CPU", initial_planned_start_us="10", initial_planned_end_us="80",
                         reference_read_us="3",
+                        component_stage_forward_ready_us="9",
                         formal_task_id="0", formal_job_id="1", formal_node_id="0",
                         initial_schedule_revision="1", submitted_planned_start_us="15",
                         submitted_planned_end_us="70", submitted_schedule_revision="2"))
@@ -40,6 +41,7 @@ def main():
               start_us=60, end_us=80, tags=dict(logical_start_us="60", logical_release_us="85"))
         event("JOB_COMPLETE", 90, node_id="", start_us=0, end_us=90,
               tags=dict(deadline_us="100", completed_nodes="2", total_nodes="2", unsettled_nodes="0", deadline_miss="false"))
+        event("RUNTIME_STATE",91,actual_occupancy_us=0,tags=dict(scheduler_calls="123",scheduler_total_us="456",scheduler_max_us="78"))
         rows.append(dict(schema="chapter4-scheduling-trace-v1", event="PATH_RETIRED", logical_tick=1, tick_ns=1000000,
                          remaining_path_slack_ticks=5, certified_saving_ticks=0))
         rows.append(dict(schema="chapter4-scheduling-trace-v1", event="PATH_RECLAIM", logical_tick=1,tick_ns=1000,
@@ -74,6 +76,10 @@ def main():
             backend = next(csv.DictReader(stream))
             assert backend["end_us"] == "50" and backend["processor_service_us"] == "20"
         assert json.loads((destination / "summary.json").read_text())["complete"]
+        with (destination / "components.csv").open() as stream:
+            component = next(csv.DictReader(stream))
+            assert component["duration_us"] == "9" and component["component"] == "stage_forward_ready"
+        assert json.loads((destination / "summary.json").read_text())["scheduler_decision_cost"] == dict(count=123,total_us=456,max_us=78)
         status.write_text(json.dumps(dict(complete=False, written=len(rows), lost=1, failed=False)))
         try:
             export(source, root / "invalid")

@@ -13,6 +13,7 @@ struct EoMapping {
     std::array<bool, 2> fpga_image{{false, false}};
     bool fpga_nms{false};
     bool formal_shared_device{false};
+    bool fft_npu_window{false};
     int image_resource{40}, nms_resource{41}, npu_resource{50};
     int64_t period_us{30000000}, deadline_us{30000000}, offset_us{0};
 };
@@ -45,6 +46,7 @@ public:
     bool configure_soft_model(std::string json_path,std::string raw_path);
     virtual bool supports_soft_model() const;
     bool configure_shared_device(std::string firmware_root);
+    bool configure_fft_npu_window(bool enabled);
     virtual bool shared_device() const;
     virtual FpgaDriverResult configure(const ReconfigurationRequest& request,const std::string& basename,
                                uint64_t bytes,const std::string& sha256,const std::string& rm);

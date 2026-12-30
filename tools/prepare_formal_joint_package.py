@@ -121,11 +121,15 @@ def main():
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(manifest_path, target)
         for name in ("chapter453_deployment_commands.md", "chapter453_board_review_20230302.md",
-                     "r10_memory_and_startup_review.md", "r10_board_commands.md", "r11_fft_npu_probe.md", "r12_multiframe_and_joint.md"):
+                     "r10_memory_and_startup_review.md", "r10_board_commands.md", "r11_fft_npu_probe.md", "r12_multiframe_and_joint.md", "r13_runtime_windows.md"):
             documentation = output / "docs" / name
             documentation.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(root / "docs" / name, documentation)
         verify(output, records + present)
+        for name in ("memory_diagnostics.py", "export_runtime_trace.py", "audit_board_budgets.py"):
+            utility = output / "tools" / name
+            utility.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(root / "tools" / name, utility)
         status = dict(schema="formal-joint-package-v1", deployment_assets_complete=not missing,
                       formal_contract_requires_calibrated_budget_match=True,
                       default_timing_mode="ACTUAL_FEEDBACK", shared_device_domain="W3_GLOBAL_SERIAL_SUBMISSION",
@@ -156,6 +160,8 @@ def main():
                         calibration_runner=True, calibration_cases=79, warmups=1, measurements=3,
                         serial_real_backend_worker_execution=True, resume_supported=True,
                         w3_global_lock_retained=True, w3_parallelism_certified=False,
+                        default_device_mode="serial", experimental_runtime_fft_npu_window_available=True,
+                        compute_window_requires_explicit_acknowledgement=True, compute_window_board_validated=False,
                         isolated_fft_npu_compute_probe=True, probe_requires_explicit_risk_acknowledgement=True,
                         fft_route_prepared_before_npu_run=True, fft_probe_numerical_validation=False,
                         probe_variant="BOUNDED_MULTI_FRAME_CURRENT_EPOCH_V2", probe_default_frames=8, probe_max_frames=32,

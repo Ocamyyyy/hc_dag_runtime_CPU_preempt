@@ -42,6 +42,7 @@ struct FunctionImplementation {
     std::string implementation_id;
     FunctionExecutor execute;
     bool cooperative_cpu{false};
+    bool independent_npu_compute{false};
 };
 
 class ExecutionRegistry {

@@ -14,6 +14,9 @@ static uint64_t ticks;
 static unsigned reads,submits,fail_dma,completed_before_probe,fft_initializations,stale_zero;
 static unsigned base_writes,size_writes,run_writes,device_syncs,cpu_syncs,uploads,transports,fail_prepare,frozen_layers;
 static unsigned fail_after_submits,cancel_after_submits;
+static pthread_mutex_t phase_mutex=PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t phase_condition=PTHREAD_COND_INITIALIZER;
+static int phase_opened,phase_closed,worker_entered,worker_completed,closing_requested;
 static void check(int valid,const char *message){if(!valid){fprintf(stderr,"FAIL %s\n",message);exit(1);}}
 int errorf(const char *format,...){(void)format;return -1;}
 int w3_valid_lease(void *owner){return owner==&context?0:-1;}
@@ -31,13 +34,13 @@ int control(Protocol *protocol,unsigned target,int reset,int run,int stream,int 
 int cfg(Protocol *protocol,unsigned offset,int write_value,uint32_t value,uint32_t *output){
  (void)protocol;(void)write_value;(void)value;*output=offset==0xc4?0xb:0;return 0;
 }
-int fft_init(Protocol *protocol,unsigned mode){(void)protocol;++fft_initializations;check(!context.b.npu_pending,"FFT route/mode prepared before NPU RUN");return mode? -1:0;}
+int fft_init(Protocol *protocol,unsigned mode){(void)protocol;++fft_initializations;check(!context.b.npu_pending||generic_compute,"live NPU permits only admitted FFT scope");return mode? -1:0;}
 int buffer_upload(Hardware *hardware,const Buffer *buffer,const unsigned char *input,int fill){
- (void)buffer;(void)input;(void)fill;check(!context.b.npu_pending||active_probe,"post-RUN fill restricted to admitted compute scope");++uploads;return hardware->cache_device?-1:0;
+ (void)buffer;(void)input;(void)fill;check(!context.b.npu_pending||active_probe||generic_compute,"post-RUN fill restricted to admitted compute scope");++uploads;return hardware->cache_device?-1:0;
 }
 int cache_sync(Hardware *hardware,int cpu){
  if(cpu){check(!hardware->active&&!hardware->p.active,"no arena release before all DMA channels settle");++cpu_syncs;}
- else {check(!context.b.npu_pending||active_probe,"device sync requires admitted ownership");++device_syncs;}
+ else {check(!context.b.npu_pending||active_probe||generic_compute,"device sync requires admitted ownership");++device_syncs;}
  hardware->cache_device=!cpu;return 0;
 }
 int buffer_canaries(Hardware *hardware,const Buffer *buffer,int entire){(void)buffer;(void)entire;return hardware->cache_device?-1:0;}
@@ -45,7 +48,7 @@ int buffer_download(Hardware *hardware,const Buffer *buffer,unsigned char *outpu
  (void)entire;check(!hardware->cache_device,"output synchronized before CPU access");memset(output,7,buffer->bytes);return 0;
 }
 int dma_prepare(Protocol *protocol,int receive){
- check((!context.b.npu_pending||active_probe)&&context.b.hw.cache_device,"DMA prepared under admitted device arena ownership");
+ check((!context.b.npu_pending||active_probe||generic_compute)&&context.b.hw.cache_device,"DMA prepared under admitted device arena ownership");
  if(fail_prepare)return -1;protocol->prepared|=1u<<receive;return 0;
 }
 int dma_submit(Protocol *protocol,int receive,uint32_t physical,size_t bytes){
@@ -53,7 +56,7 @@ int dma_submit(Protocol *protocol,int receive,uint32_t physical,size_t bytes){
  check(protocol->prepared&(1u<<receive),"real prepare before submit");protocol->prepared&=~(1u<<receive);
  protocol->active|=1u<<receive;++submits;return 0;
 }
-int dma_wait(Protocol *protocol,int receive,size_t bytes){(void)bytes;if(fail_dma||(fail_after_submits&&submits>=fail_after_submits))return -1;protocol->active&=~(1u<<receive);if(receive&&cancel_after_submits&&submits>=cancel_after_submits)interrupted=1;return 0;}
+int dma_wait(Protocol *protocol,int receive,size_t bytes){(void)bytes;if(generic_compute){pthread_mutex_lock(&phase_mutex);while(!closing_requested)pthread_cond_wait(&phase_condition,&phase_mutex);pthread_mutex_unlock(&phase_mutex);}if(fail_dma||(fail_after_submits&&submits>=fail_after_submits))return -1;protocol->active&=~(1u<<receive);if(receive&&cancel_after_submits&&submits>=cancel_after_submits)interrupted=1;return 0;}
 int b1_runtime_read(void *owner,uint64_t address,uint32_t *value){
  check(owner==&context.b&&address==0xc,"only real layer register observed");
  if(context.b.npu_pending){++reads;*value=completed_before_probe?72:frozen_layers?1:reads;}
@@ -62,7 +65,7 @@ int b1_runtime_read(void *owner,uint64_t address,uint32_t *value){
 }
 int b1_runtime_write(void *owner,uint64_t address,uint32_t value){
  check(owner==&context.b&&value,"real provider forwards descriptor identity");
- if(address==0x40008){check(!base_writes&&!size_writes&&!run_writes&&prepared_probe,"FFT fully prepared before BASE");++base_writes;}
+ if(address==0x40008){check(!base_writes&&!size_writes&&!run_writes&&(prepared_probe||compute_callback),"FFT prepared or generic compute hook installed before BASE");++base_writes;}
  else if(address==0x4000c){check(base_writes==1&&!size_writes&&!run_writes,"BASE then SIZE");++size_writes;}
  else if(address==0x40010){
   check(base_writes==1&&size_writes==1&&!run_writes,"one unchanged BASE/SIZE/RUN sequence");++run_writes;
@@ -82,7 +85,7 @@ static int descriptor(void){return w3_provider_write(&context,0x40008,4096)||w3_
 static int run(void){return w3_provider_write(&context,0x40010,1);}
 static void reset(void){
  memset(&context,0,sizeof context);memset(mirrors,0,sizeof mirrors);
- mirrors[0x80/4]=mirrors[0x41080/4]=1;context.b.gp[1]=mirrors;
+ mirrors[0x80/4]=mirrors[0x41080/4]=1;context.b.gp[0]=context.b.gp[1]=mirrors;
  context.b.hw.p.bus.read=read_bus;context.b.hw.p.bus.write=write_bus;
  context.b.hw.clean=context.b.hw.input_drained=1;context.command.completed=1;context.timeout=10;
  context.current_epoch=context.last_clear_job=context.input_verify_epoch=1;
@@ -92,6 +95,45 @@ static void reset(void){
  stale_zero=base_writes=size_writes=run_writes=device_syncs=cpu_syncs=uploads=transports=fail_prepare=frozen_layers=0;
  eo_submit_ns=eo_submit_end_ns=eo_layer_ns=0;
  fail_after_submits=cancel_after_submits=0;
+ compute_callback=NULL;compute_callback_owner=NULL;compute_open=generic_compute=0;
+}
+static pthread_mutex_t simulated_session=PTHREAD_MUTEX_INITIALIZER;
+static unsigned char generic_input[8192],generic_output[8192];
+static void phase_callback(void *owner,int open){
+ check(owner==&context,"compute window owner identity");
+ if(open){
+  check(context.b.npu_pending&&run_writes==1,"open only after real RUN");
+  pthread_mutex_unlock(&simulated_session);
+  pthread_mutex_lock(&phase_mutex);phase_opened=1;pthread_cond_broadcast(&phase_condition);pthread_mutex_unlock(&phase_mutex);
+ }else{
+  pthread_mutex_lock(&phase_mutex);closing_requested=1;pthread_cond_broadcast(&phase_condition);pthread_mutex_unlock(&phase_mutex);
+  pthread_mutex_lock(&simulated_session);
+  check(worker_completed&&!context.b.hw.active&&!context.b.hw.p.active&&!context.b.hw.cache_device,"NPU output waits for real DMA and cache recovery");
+  phase_closed=1;
+ }
+}
+static void *compute_worker(void *unused){
+ (void)unused;
+ pthread_mutex_lock(&phase_mutex);while(!phase_opened)pthread_cond_wait(&phase_condition,&phase_mutex);pthread_mutex_unlock(&phase_mutex);
+ pthread_mutex_lock(&simulated_session);
+ check(!dag_shared_compute_enter()&&!dag_shared_fft_route(0,2048),"generic RP Worker admitted during NPU compute");
+ pthread_mutex_lock(&phase_mutex);worker_entered=1;pthread_cond_broadcast(&phase_condition);pthread_mutex_unlock(&phase_mutex);
+ check(!dag_shared_fft_frame(generic_input,generic_output,8192),"generic frame checks both DMA waits and output sync");
+ dag_shared_compute_leave();worker_completed=1;pthread_mutex_unlock(&simulated_session);return NULL;
+}
+static void *foreign_phase(void *unused){(void)unused;check(dag_shared_compute_phase(0)!=0,"foreign SDK callback cannot acquire owner-thread unique lock");return NULL;}
+static void generic_window_case(void){
+ reset();phase_opened=phase_closed=worker_entered=worker_completed=closing_requested=0;
+ pthread_mutex_lock(&simulated_session);
+ check(!dag_shared_compute_hook(phase_callback,&context),"install one NPU owner-thread hook");
+ pthread_t worker;check(!pthread_create(&worker,NULL,compute_worker,NULL),"RP Worker thread");
+ check(!descriptor()&&!run(),"original provider RUN opens generic compute window");
+ pthread_mutex_lock(&phase_mutex);while(!worker_entered)pthread_cond_wait(&phase_condition,&phase_mutex);pthread_mutex_unlock(&phase_mutex);
+ pthread_t foreign;check(!pthread_create(&foreign,NULL,foreign_phase,NULL)&&!pthread_join(foreign,NULL),"foreign callback test");
+ check(!mw(&context,4096,generic_input,64),"output transfer closes compute window first");
+ check(!pthread_join(worker,NULL)&&phase_closed&&worker_completed&&submits==2&&transports==1,"generic callback and RP Worker resource handoff settles");
+ check(!dag_shared_compute_hook(NULL,NULL)&&dag_shared_compute_enter()==1,"removed hook cannot accept late RP work");
+ pthread_mutex_unlock(&simulated_session);
 }
 int main(void){
  unsigned char input[8192]={0},output[8192]={0};
@@ -173,5 +215,6 @@ int main(void){
  check(!dag_shared_probe_arm(&multi)&&!descriptor()&&run()!=0&&submits==2&&multi.completed_frames==1,"cancel between frames stops new DMA and does not discard completed output");
  check(!dag_shared_probe_disarm(&multi),"cancelled train disarm");
  reset();multi.frame_count=33;check(dag_shared_probe_arm(&multi)!=0&&!submits,"bounded frame capacity rejects before hardware");
+ generic_window_case();
  fclose(operation_log);puts("FFT_NPU_PROBE_PROTOCOL_PASS software only; no hardware overlap or numerical claim");return 0;
 }

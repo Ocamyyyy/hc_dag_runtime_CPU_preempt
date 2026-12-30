@@ -274,8 +274,12 @@ void residency_and_queue_cases() {
     check(manager.get_job_outcome("hard-nms")->state==JobState::COMPLETED,"queue rejection does not affect Hard");
     check(manager.usage_after_stop().live_jobs==0 && manager.usage_after_stop().live_requests==0,"accepted lifetimes settle and retire");
     unsigned reuse=0;
-    for(const auto& row:manager.trace_snapshot())if(row.event=="CONFIG_REUSE")++reuse;
-    check(reuse>=2,"cross Job/cross criticality reuse Trace");
+    std::set<std::pair<std::string,std::string>> reused_nodes;
+    for(const auto& row:manager.trace_snapshot())if(row.event=="CONFIG_REUSE"){
+        ++reuse;check(row.request_id>0&&row.tags.at("accepted_execution")=="true","reuse belongs to an accepted execution identity");
+        check(reused_nodes.insert({row.job_id,row.node_id}).second,"busy retries never duplicate configuration reuse");
+    }
+    check(reuse==2,"exact cross Job/cross criticality reuse count");
     check(scheduler->soft_enabled(),"early execution and zero configuration are not lower-bound errors");
 }
 }

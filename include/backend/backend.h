@@ -88,11 +88,12 @@ struct ExecutionTiming {
     int64_t configuration_prepare_us{-1}, configuration_load_call_us{-1}, configuration_restore_us{-1};
     int64_t model_select_us{-1};
     int64_t reference_read_us{-1};
+    std::map<std::string,int64_t> components_us;
     std::string shared_domain;
 };
 
 inline std::map<std::string,std::string> execution_timing_tags(const ExecutionTiming& timing) {
-    return {{"worker_queue_wait_us",std::to_string(timing.enqueued_us && timing.worker_start_us>=timing.enqueued_us ? timing.worker_start_us-timing.enqueued_us : -1)},
+    std::map<std::string,std::string> tags{{"worker_queue_wait_us",std::to_string(timing.enqueued_us && timing.worker_start_us>=timing.enqueued_us ? timing.worker_start_us-timing.enqueued_us : -1)},
         {"shared_resource_wait_us",std::to_string(timing.shared_wait_us)},
         {"device_api_us",std::to_string(timing.api_start_us && timing.api_end_us>=timing.api_start_us ? timing.api_end_us-timing.api_start_us : -1)},
         {"data_transfer_us",std::to_string(timing.transfer_us)},{"hardware_active_us",std::to_string(timing.hardware_active_us)},
@@ -102,6 +103,8 @@ inline std::map<std::string,std::string> execution_timing_tags(const ExecutionTi
         {"model_select_us",std::to_string(timing.model_select_us)},
         {"reference_read_us",std::to_string(timing.reference_read_us)},
         {"shared_resource_domain",timing.shared_domain}};
+    for(const auto& component:timing.components_us)tags["component_"+component.first+"_us"]=std::to_string(component.second);
+    return tags;
 }
 
 struct ExecutionResult {
@@ -137,6 +140,7 @@ public:
     virtual std::string backend_name() const = 0;
     virtual bool is_preemptable() const = 0;
     virtual bool supports_preemption(int) const { return false; }
+    virtual bool supports_npu_compute_window(const ExecutionTarget&) const { return false; }
 };
 
 using Backend = ExecutionBackend;

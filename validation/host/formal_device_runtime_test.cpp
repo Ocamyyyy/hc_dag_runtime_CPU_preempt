@@ -206,6 +206,55 @@ void dynamic_cpu_case() {
     check(task->find_node("right")->assigned_resource_id==0,"static template not rewritten");
 }
 
+void compute_window_dispatch_case() {
+    chapter4::Contract contract;contract.tick_ns=1000000;contract.cpus={0,1};contract.rps={10};contract.npus={20};contract.rec=99;
+    for(int identity:{0,1}){
+        chapter4::Task task;task.id=identity;task.name=identity?"window-npu":"window-fpga";task.hard=false;
+        task.priority=identity;task.period=100000;task.deadline=100000;
+        chapter4::Node node;node.id=0;node.external_id="work";node.type=identity?NodeType::NPU:NodeType::FPGA;
+        node.resource=identity?20:10;node.execution=10000;node.minimum_execution=0;
+        node.reconfiguration=identity?0:1;node.minimum_reconfiguration=0;if(!identity)node.rm="FFT";
+        task.nodes[0]=node;task.analyze();contract.tasks[identity]=task;
+    }
+    auto registry=std::make_shared<ExecutionRegistry>();
+    for(int identity:{0,1}){
+        const auto type=identity?NodeType::NPU:NodeType::FPGA;
+        check(registry->add_function({7000+identity,"window-unit","unit",{},{},{}})&&
+            registry->add_implementation({7000+identity,type,"HOST_PROTOCOL_ONLY",{},false,!identity})&&
+            registry->add_capability({identity?20:10,identity?ResourceKind::STATIC_NPU:ResourceKind::DFX_RP,
+                -1,identity?-1:0,7000+identity,identity?-1:1,identity?"unit-npu":"unit-fpga",{}}),"window registry traits");
+    }
+    check(registry->freeze(),"window registry frozen");
+    auto fpga_driver=std::make_shared<ControlledDriver>(),npu_driver=std::make_shared<ControlledDriver>();
+    auto fpga=std::make_shared<FpgaBackend>(fpga_driver,std::vector<RpCompatibilityEntry>{{10,0,7000,1}},
+        FpgaBackend::EventCallback{},FpgaBackendResourceMode::DYNAMIC_RECONFIGURABLE,registry);
+    auto npu=std::make_shared<NpuBackend>(npu_driver,registry);
+    check(fpga->initialize()&&npu->initialize(),"window test backends");
+    check(fpga->supports_npu_compute_window({NodeType::FPGA,10,-1,0,7000,1})&&
+        !fpga->supports_npu_compute_window({NodeType::FPGA,11,-1,1,7000,1}),"eligibility is target-qualified");
+    RuntimeManager manager(available_cpu_cores().at(2));auto dispatcher=std::make_shared<Dispatcher>(&manager);
+    dispatcher->register_execution_backend(10,fpga);dispatcher->register_execution_backend(20,npu);manager.set_dispatcher(dispatcher);
+    auto scheduler=std::make_shared<chapter4::FormalScheduler>(contract);scheduler->enable_actual_feedback();
+    manager.set_formal_scheduler(scheduler);manager.set_fft_npu_window(true);
+    manager.set_configuration_reuse({{10,0,"test-shell","FFT",std::string(64,'a'),1}});manager.start();
+    const auto release=[&](int identity,const std::string& name){
+        RuntimeEvent event;event.type=EventType::JOB_RELEASE;event.job_id=name;
+        event.task_template=std::make_shared<TaskTemplate>(chapter4::instantiate_template(contract,identity,
+            {{"work",{7000+identity,-1,-1,identity?-1:0,identity?-1:1}}}));
+        auto payload=std::make_shared<InvocationPayload>();payload->contract_version="unit";event.node_payloads={{"work",payload}};
+        manager.post_event(std::move(event));
+    };
+    release(0,"configured-first");until([&]{return fpga_driver->pending(true);});fpga_driver->finish();
+    until([&]{return fpga_driver->pending(false);});fpga_driver->finish();
+    until([&]{return bool(manager.get_job_outcome("configured-first"));});
+    release(1,"held-npu");until([&]{return npu_driver->pending(false);});
+    release(0,"concurrent-fpga");until([&]{return fpga_driver->pending(false);});
+    check(npu_driver->pending(false)&&fpga_driver->configurations()==1,"eligible requests coexist without duplicate CONFIG or global Job exclusion");
+    npu_driver->finish();fpga_driver->finish();
+    until([&]{return bool(manager.get_job_outcome("held-npu"))&&bool(manager.get_job_outcome("concurrent-fpga"));});manager.stop();
+    check(manager.totals().completed==3&&manager.usage_after_stop().live_requests==0,"window identities complete once and retire");
+}
+
 void unified_budget_case() {
     const auto cores=available_cpu_cores();check(cores.size()>=3,"three cores");
     chapter4::Contract contract;contract.tick_ns=1000000;contract.cpus={0,1};contract.rps={10};contract.npus={20};contract.rec=99;
@@ -263,6 +312,6 @@ void unified_budget_case() {
 }
 
 int main() {
-    try {dynamic_cpu_case();batch_case(false);batch_case(true);unified_budget_case();std::cout<<"FORMAL_BATCH_PASS host protocol only; real two-CPU selection, FIFO, CONFIG separation, shared FPGA/NPU future budget, failure isolation\n";return 0;}
+    try {dynamic_cpu_case();batch_case(false);batch_case(true);unified_budget_case();compute_window_dispatch_case();std::cout<<"FORMAL_BATCH_PASS host protocol only; real two-CPU selection, FIFO, CONFIG separation, shared FPGA/NPU future budget, failure isolation\n";return 0;}
     catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}
 }

@@ -41,6 +41,7 @@ public:
     bool cancel(uint64_t request_id);
     std::string backend_name() const override { return "FpgaBackend"; }
     bool is_preemptable() const override { return false; }
+    bool supports_npu_compute_window(const ExecutionTarget& target) const override;
 
     ReconfigurationSubmitStatus configure(
         ReconfigurationRequest request,

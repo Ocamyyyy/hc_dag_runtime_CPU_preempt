@@ -58,7 +58,7 @@ int main(){
               !writer_complete(0x21,0xeb,0,14080,14080,1,450560,225280,225280,14080),"partial output/outstanding AXI writes cannot complete");
         ExecutionRegistry registry;
         check(register_csa_cpu_functions(registry,0,0)&&register_csa_fpga_functions(registry,10,"joint-hardware",0,100)&&registry.freeze(),"reused registry dynamic FFT binding");
-        for(int function:{100,120,140,160})check(registry.implementation(function,NodeType::FPGA).has_value(),"real shared FFT/IFFT signature");
+        for(int function:{100,120,140,160})check(registry.implementation(function,NodeType::FPGA)->independent_npu_compute,"FFT compute eligibility is a Registry trait, not Runtime function numbers");
         check(!registry.implementation(110,NodeType::FPGA)&&!registry.implementation(130,NodeType::FPGA),"unimplemented dynamic M2 not advertised");
         for(const auto& capability:registry.capabilities())if(capability.resource_id==10)
             check(capability.kind==ResourceKind::DFX_RP&&capability.rp_id==0&&capability.configuration_id==100,"dynamic RP is not falsely registered as static PL");

@@ -10,6 +10,14 @@ int64_t time_us() {
 }
 }
 
+bool Dispatcher::supports_npu_compute_window(const NodeInstance& node) const {
+    const auto backend=backends_.find(node.execution_resource());
+    if(backend==backends_.end())return false;
+    const auto& model=*node.tmpl;
+    return backend->second->supports_npu_compute_window({model.node_type,node.execution_resource(),
+        model.assigned_cpu_core,model.assigned_region_id,model.function_id,model.configuration_id});
+}
+
 void CpuWorker::submit(NodeInstance* node) {
     if (!node || !mgr_) return;
     const bool posted = post(node->trace.task_priority, [this, node] {

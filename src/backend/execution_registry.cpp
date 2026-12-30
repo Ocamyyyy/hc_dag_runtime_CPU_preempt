@@ -48,7 +48,8 @@ bool ExecutionRegistry::add_implementation(FunctionImplementation implementation
     if (frozen_ || implementation.implementation_id.empty() ||
         (implementation.device != NodeType::CPU && implementation.device != NodeType::FPGA &&
          implementation.device != NodeType::NPU) ||
-        (implementation.device == NodeType::CPU && !implementation.execute)) return false;
+        (implementation.device == NodeType::CPU && !implementation.execute)||
+        (implementation.independent_npu_compute&&implementation.device!=NodeType::FPGA)) return false;
     for (const auto& entry : implementations_)
         if (entry.function_id == implementation.function_id &&
             entry.device == implementation.device) return false;

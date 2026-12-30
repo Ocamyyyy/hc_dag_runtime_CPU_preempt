@@ -8,12 +8,14 @@ static uint32_t rd(Protocol *p,unsigned space,unsigned off){
 }
 void event(Protocol *p,const char *what,const char *name,uint64_t value){
     if(!p->log)return;
+    flockfile(p->log);
     fprintf(p->log,"{\"ms\":%" PRIu64 ",\"event\":",tick(p));
     json_quote(p->log,what);
     fputs(",\"name\":",p->log);
     json_quote(p->log,name);
     fprintf(p->log,",\"value\":%" PRIu64 "}\n",value);
     fflush(p->log);
+    funlockfile(p->log);
 }
 int dma_quiet(Protocol *p){
     if(p->active)return errorf("DMA software transaction still active");

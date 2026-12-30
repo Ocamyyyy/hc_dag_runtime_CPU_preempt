@@ -103,6 +103,7 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
         manager.set_dispatcher(dispatcher);manager.set_timing_mode(options.timing_mode);manager.set_formal_scheduler(scheduler,weights);
         manager.set_soft_queue_capacity(options.soft_queue_capacity);
         manager.set_serial_device_domain(resources.serial_device_domain);
+        manager.set_fft_npu_window(resources.fft_npu_window);
         manager.set_residency_verification(physical);
         if (options.configuration_reuse) manager.set_configuration_reuse(resources.residency_whitelist);
         for(const auto& task:tasks)for(const auto& node:task.second->nodes)
@@ -208,6 +209,8 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
         const bool passed=target_met && !failed && !hard_miss &&
             !timed_out && !cancelled && !trace_failed && archive->stats().complete();
         write_json(output/"summary.json",{{"schema","formal-experiment-summary-v1"},{"execution_scope",physical?"PHYSICAL_DEVICES":"HOST_PROTOCOL_VALIDATION"},
+            {"device_mode",resources.fft_npu_window?"fft-npu-window":"serial"},
+            {"physical_compute_overlap_verified",false},{"functional_completion_only",true},
             {"passed",passed},{"completed_jobs",completed_jobs},{"completed_nodes",completed_nodes},{"expected_nodes",expected_nodes},
             {"released_jobs",totals.released},{"dropped_jobs",totals.dropped},
             {"timed_out",timed_out},{"cancelled",cancelled},{"trace_failed",trace_failed},{"hard_deadline_miss",hard_miss},{"jobs",outcomes},

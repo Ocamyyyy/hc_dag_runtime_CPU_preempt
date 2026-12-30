@@ -96,6 +96,9 @@ void driver_case(const std::filesystem::path& root) {
           "resident idle CONFIG succeeds, experiment provenance reaches ReconfigurationResult");
     check(hc_fpga_configuration_generation()==1,"confirmed configuration invalidates prior resident-only assumptions");
     check(!hc_experimental_eo_operation_begin(1)&&!hc_experimental_eo_npu_window_begin(),"NPU API window active");
+    check(!hc_experimental_eo_fft_begin()&&hc_experimental_eo_fft_begin()!=0,"one FFT lease within NPU compute activity");
+    int context=0;check(hc_fpga_configuration_claim(1,&context)!=0,"FFT lease excludes CONFIG and shared arena access");
+    hc_experimental_eo_fft_end();
     auto second=submit(3);
     check(second.status==ReconfigurationStatus::SUCCEEDED&&second.npu_call_active_at_submit,"CONFIG admitted during modeled NPU API call, not proof of physical overlap");
     check(hc_fpga_configuration_generation()==2,"each successful CONFIG advances identity generation once");

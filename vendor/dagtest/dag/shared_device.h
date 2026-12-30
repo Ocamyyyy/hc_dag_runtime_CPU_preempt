@@ -59,6 +59,11 @@ int dag_shared_probe_after_run(void *);
 int dag_shared_probe_before_descriptor(void *);
 int dag_shared_probe_run_allowed(void *);
 int dag_shared_probe_reserves_arena(void *);
+typedef void (*DagComputePhaseCallback)(void *,int);
+int dag_shared_compute_hook(DagComputePhaseCallback,void *);
+int dag_shared_compute_phase(int);
+int dag_shared_compute_enter(void);
+void dag_shared_compute_leave(void);
 int im_soft(const unsigned char *,unsigned char *,void *);
 #ifdef __cplusplus
 }

@@ -12,6 +12,8 @@ static int quarantined;
 static int configuration_active;
 static unsigned long long configuration_generation;
 static int npu_operation;
+static int fft_window_owned;
+static pthread_t fft_window_thread;
 static pthread_cond_t configuration_done;
 static pthread_once_t condition_once = PTHREAD_ONCE_INIT;
 static int condition_error;
@@ -109,6 +111,21 @@ int hc_experimental_eo_npu_window_begin(void) {
     pthread_mutex_unlock(&guard_mutex);
     return result;
 }
+int hc_experimental_eo_fft_begin(void) {
+    pthread_mutex_lock(&guard_mutex);
+    const int result=quarantined||configuration_active||fft_window_owned||
+        owner!=OWNER_EXPERIMENTAL_EO||activity!=ACTIVITY_NPU_CALL||!npu_operation?-1:0;
+    if(!result){fft_window_owned=1;fft_window_thread=pthread_self();}
+    pthread_mutex_unlock(&guard_mutex);return result;
+}
+void hc_experimental_eo_fft_end(void) {
+    pthread_once(&condition_once,initialize_condition);
+    pthread_mutex_lock(&guard_mutex);
+    if(fft_window_owned&&!pthread_equal(fft_window_thread,pthread_self()))quarantined=1;
+    else fft_window_owned=0;
+    if(!condition_error)pthread_cond_broadcast(&configuration_done);
+    pthread_mutex_unlock(&guard_mutex);
+}
 
 int hc_experimental_eo_output_begin(long long timeout_us) {
     if (timeout_us <= 0 || timeout_us > 60000000) return -1;
@@ -127,7 +144,7 @@ int hc_experimental_eo_output_begin(long long timeout_us) {
     int result = 0;
     if (owner == OWNER_EXPERIMENTAL_EO) {
         if (!npu_operation || activity != ACTIVITY_NPU_CALL) result = -1;
-        while (!result && !quarantined && configuration_active)
+        while (!result && !quarantined && (configuration_active||fft_window_owned))
             result = pthread_cond_timedwait(&configuration_done,&guard_mutex,&deadline);
         if (result || quarantined) { quarantined = 1; result = -1; }
         activity = ACTIVITY_EXCLUSIVE;
@@ -140,7 +157,7 @@ int hc_fpga_configuration_claim(int allow_unverified_npu_dpr, int *npu_context) 
     pthread_mutex_lock(&guard_mutex);
     int result = -1;
     if (npu_context) *npu_context = 0;
-    if (!quarantined && !configuration_active && (owner == OWNER_NONE ||
+    if (!quarantined && !configuration_active && !fft_window_owned && (owner == OWNER_NONE ||
         (allow_unverified_npu_dpr && owner == OWNER_EXPERIMENTAL_EO && activity != ACTIVITY_EXCLUSIVE))) {
         configuration_active = 1;
         if (npu_context && owner == OWNER_EXPERIMENTAL_EO)

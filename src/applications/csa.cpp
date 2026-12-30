@@ -211,7 +211,7 @@ bool register_csa_fpga_functions(ExecutionRegistry& registry, int resource, cons
         if(rp_id>=0&&((rp_id==1)!=m2))continue;
         std::vector<ParameterConstraint> parameters;
         if (function == 160) parameters.push_back({"peak_safe", 0, 0});
-        if (!registry.add_implementation({function, NodeType::FPGA, "csa-formal-hardware-session", {}}) ||
+        if (!registry.add_implementation({function, NodeType::FPGA, "csa-formal-hardware-session", {},false,!m2&&function!=2048}) ||
             !registry.add_capability({resource, rp_id<0?ResourceKind::STATIC_FPGA:ResourceKind::DFX_RP, -1, rp_id, function, configuration_id,
                                       domain, parameters})) return false;
     }
