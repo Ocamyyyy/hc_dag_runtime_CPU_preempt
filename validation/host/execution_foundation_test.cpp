@@ -184,6 +184,13 @@ void test_buffer_views() {
     second->outputs[0].storage=shared;
     second->outputs[0].offset=4;
     BufferLease lease, other;
+    std::promise<void> buffer_locked,unlock_buffer;
+    auto unlocked=unlock_buffer.get_future();
+    std::thread holding([&]{std::lock_guard<std::mutex> lock(shared->mutex);buffer_locked.set_value();unlocked.wait();});
+    buffer_locked.get_future().wait();
+    const auto waiting=other.acquire(*first);
+    unlock_buffer.set_value();holding.join();
+    require(waiting==SubmitStatus::RESOURCE_BUSY,"control-side lease acquisition must not wait for a computing owner");
     require(lease.acquire(*first)==SubmitStatus::ACCEPTED,"lease accept");
     require(other.acquire(*second)==SubmitStatus::RESOURCE_BUSY,"conservative shared-storage serialization");
     lease.finish(true,false);

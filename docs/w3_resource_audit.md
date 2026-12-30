@@ -1,0 +1,68 @@
+# W3资源冲突审计及未完成的并行通路
+
+本文件记录实际实现，不把独立Worker、异步在途或API窗口重叠称为硬件计算并行。
+本轮没有删除native安全检查，没有改变DMA顺序、cache同步或全局排空条件。
+
+## 冲突矩阵
+
+H=真实资源必须互斥；S=当前软件/接口保护导致串行；D=仅在共享可写Buffer时冲突；
+U=物理可能独立但尚未具有可安全并发调用的native接口。对称矩阵。
+
+| 操作 | CPU私有上下文 | RP0 FFT/NMS | RP1 M2/ImageMake | DPR0 | DPR1 | InputUpload | Hard/Soft NPU |
+|---|---|---|---|---|---|---|---|
+| CPU私有上下文 | D | D | D | 无 | 无 | D | D |
+| RP0 FFT/NMS | D | H:RP0/DMA/Router | H:DMA/Router；S:cache池 | H:目标RP | U/S:全局排空 | S:W3状态/cache池 | U/S:W3状态/cache池 |
+| RP1 M2/ImageMake | D | H:DMA/Router | H:RP1/MM2S | U/S:全局排空 | H:目标RP | S:W3状态/cache池 | U/S:W3状态/cache池 |
+| DPR0 | 无 | H | U/S | H:RP0/Rec | H:Rec | S:租约/全局排空 | U/S:全局排空 |
+| DPR1 | 无 | U/S | H | H:Rec | H:RP1/Rec | S:租约/全局排空 | U/S:全局排空 |
+| InputUpload | D | S | S | S | S | H:CDMA/SDK INPUT | H:NPU模型/INPUT/CDMA |
+| Hard/Soft NPU | D | U/S | U/S | U/S | U/S | H | H:同一NPU/Device/MMU |
+
+RP0 FFT和NMS的互斥不仅来自RP0，还来自相同AXI DMA与Router。
+RP1 ImageMake的Writer输出独立于S2MM，但MM2S输入、Router和缓存协议仍共享；
+现有API没有暴露“输入已排空而Writer尚未完成”的可交接阶段，不能提前释放整个Batch。
+
+## 实际证据
+
+- `src/applications/eo.cpp:EoSession::Impl::execute/configure`：整个native调用持有
+  `Impl::mutex`；这是一项额外软件串行化，不能解释成硬件天然串行。
+- `src/device/eo_device_driver.cpp:Impl::loop`：四Worker本身独立；目前不能越过
+  Session/native约束。`execute_async`的RP/NPU占用保持到实际回调前。
+- `vendor/dagtest/dag/shared_device.c:dag_shared_ready`：读取全局`w3_current`、
+  `b.npu_pending`、`command.active/error`、`hw.cache_device/clean/input_drained`，
+  要求两个RP的GPIO就绪位及Writer计数满足条件。不能仅去掉C++锁就并发。
+- `vendor/dagtest/hw/transport.c:w3_transport`、`platform_w3.c`：CDMA也修改
+  同一个`Hardware::clean/cache_device`与缓存同步域，并共享`W3Context::command`。
+- `vendor/dagtest/hw/linux_w3.c:cache_sync/buffer_upload/buffer_download`：
+  所有权是整个arena的单个布尔值，不是每个Buffer或每条传输通道的租约。
+- `vendor/dagtest/dag/runtime.cpp:DagRuntime::resource/record/run_npu`：
+  NPU API内部再次持有共享resource；任务票据、samples容器、Job/模型状态不是
+  并发容器。`dag_soft_npu`包含选择、上传、forward、等待及回传，不是纯forward接口。
+- `vendor/dagtest/hw/provider.c`：SDK回调修改同一W3Context的pending、span、
+  epoch、command和故障状态；部分状态不是atomic，也没有分域同步。
+- `vendor/dagtest/dag/shared_dfx_transport.c:dag_shared_load_partial`：DPR前要求
+  全局DMA quiet、Writer安全及全局GPIO排空；快照和非目标RP一致性校验读取共享协议。
+- `vendor/dagtest/dag/shared_rp_protocol.c:fft_init`：RP0模式位和RP1序列位共享
+  `Protocol::shadow`；并发读改写不能无保护。
+- `ExecutionRegistry::try_acquire_domain`还持有应用注册的共享设备域；它也是
+  独立于Session mutex的串行保护，不能只删其中一层便宣称通路独立。
+
+## 当前已实现与边界
+
+CPU0/CPU1私有上下文与设备可异步执行。提交端采用非阻塞Buffer租约，冲突返回
+RESOURCE_BUSY；设备共享域在Runtime侧优先级派发，不累计低优先级锁前队列。
+CONFIG、RP0、RP1、NPU仍独立Worker，真实回调后才释放对应生命周期。
+
+**尚未实现真正的FPGA计算与NPU前向重叠，以及非目标RP计算与DPR重叠。**
+目前保留的串行后备是上述可变状态和缓存合同的限制，不是“因为同一个Session”。
+不提供一个绕过`npu_pending`、全局quiesce或cache所有权的伪并行开关。
+
+安全拆分的最小后续工作是：分离NPU上传/纯forward/输出三个生命周期并提供Worker
+阶段事件；将缓存所有权从arena布尔值改为经硬件约定支持的范围租约；隔离或同步
+W3故障、command、trace容器；再将各阶段声明为RP、DMA/Router、CDMA、NPU、Rec的
+具体资源集合。没有完成这些接口前，不能将现有完整NPU API按“只占NPU”建模。
+这会实质影响API边界，按用户要求只针对受影响的FFT/NPU组合开展定向复测，
+不重跑79组，也不修改原始样本或冻结的独立标定数据。
+
+现有Worker主机测试只能验证受控Session替身的并发、同RP互斥与配置串行，
+不能作为真实W3分域已经完成的验收。4.5.3部署说明中的串行后备仍有效。

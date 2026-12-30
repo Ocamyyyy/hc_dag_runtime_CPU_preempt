@@ -21,6 +21,7 @@ public:
     bool supports_preemption(int resource, int function_id) const;
     int cpu_core(int resource) const;
     ReconfigurationSubmitStatus configure(NodeInstance* node, uint64_t identity);
+    bool verify_residency(NodeInstance* node,uint64_t identity);
     std::optional<RpStateSnapshot> rp_state(int resource, int rp) const;
     void shutdown();
     const std::unordered_map<int, std::shared_ptr<CpuWorker>>& get_cpu_workers() const {

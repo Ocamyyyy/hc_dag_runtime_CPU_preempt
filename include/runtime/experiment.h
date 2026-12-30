@@ -7,16 +7,18 @@ struct ExperimentResources {
     std::map<int,std::shared_ptr<ExecutionBackend>> backends;
     std::function<bool()> prepare_before_epoch;
     std::function<RuntimeEvent(int,uint64_t)> payload_factory;
+    std::function<bool()> archive_health;
     bool hardware_qualified{false};
     std::string initialization_evidence;
     std::vector<chapter4::ResidentIdentity> residency_whitelist;
+    bool serial_device_domain{false};
 };
 
 struct ExperimentOptions {
     bool single_job{true};
     chapter4::Tick window_end{900001};
     int64_t timeout_ms{180000};
-    RuntimeTimingMode timing_mode{RuntimeTimingMode::CONSERVATIVE_COMPATIBLE};
+    RuntimeTimingMode timing_mode{RuntimeTimingMode::ACTUAL_FEEDBACK};
     bool configuration_reuse{false};
     unsigned soft_queue_capacity{3};
     ExperimentScope scope{ExperimentScope::PHYSICAL_DEVICES};

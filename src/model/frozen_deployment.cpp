@@ -30,18 +30,20 @@ std::filesystem::path payload_path(const std::filesystem::path& root,const std::
 }
 }
 
-FrozenDeployment FrozenDeployment::load(const std::string& package_root) {
+FrozenDeployment FrozenDeployment::load(const std::string& package_root,const std::string& expected_manifest_sha256) {
     using Json=nlohmann::json;
     const auto root=std::filesystem::canonical(package_root);
     const auto manifest_path=root/"manifest.json";
     const auto identity=file_digest(manifest_path);
     const bool version2=identity=="70a51eeb9816710e1a118944f31a7b1b60707c097cf0f2b5b909799d97b79004";
-    if(!version2 && identity!="7fa8bbb8ea44ac410f4276dce654592763f18da7425e881da60bdab23c85eae1")
+    const bool external=!expected_manifest_sha256.empty();
+    if(external && (expected_manifest_sha256.size()!=64 || identity!=expected_manifest_sha256))throw std::invalid_argument("deployment manifest differs from explicit pin");
+    if(!external && !version2 && identity!="7fa8bbb8ea44ac410f4276dce654592763f18da7425e881da60bdab23c85eae1")
         throw std::invalid_argument("manifest differs from pinned formal v1/v2 deployment");
     std::ifstream manifest_stream(manifest_path);const auto manifest=Json::parse(manifest_stream);
-    if(manifest.at("release")!=(version2?"chapter4-formal-dual-soft-20261229-v2":"chapter4-formal-dual-soft-20261229"))
+    if(!external && manifest.at("release")!=(version2?"chapter4-formal-dual-soft-20261229-v2":"chapter4-formal-dual-soft-20261229"))
         throw std::invalid_argument("wrong frozen release");
-    if(version2 && (manifest.at("candidate").at("mapping_id")!="72ee495fa78ee209" ||
+    if(!external && version2 && (manifest.at("candidate").at("mapping_id")!="72ee495fa78ee209" ||
         manifest.at("candidate").at("seed")!=91834))throw std::invalid_argument("wrong v2 QHA candidate");
     std::set<std::string> listed;
     for(const auto& item:manifest.at("files")) {
@@ -72,7 +74,7 @@ FrozenDeployment FrozenDeployment::load(const std::string& package_root) {
        scenario.at("hard_resident_dpr_skip_enabled")!=false)throw std::invalid_argument("unsupported deployment semantics");
     FrozenDeployment result;std::map<int,std::string> names;
     result.release=manifest.at("release").get<std::string>();
-    result.release_commit=version2?"167a0c14f8695eb932bd55deae16de5c800c07e7":
+    result.release_commit=external?manifest.value("release_commit",std::string("EXPLICIT_MANIFEST_PIN")):version2?"167a0c14f8695eb932bd55deae16de5c800c07e7":
         "51323ca00819b0d93b9d08925987faafca226166";
     result.manifest_sha256=identity;
     result.mapping_id=scenario.at("selection").value("mapping_id",std::string{});
@@ -82,12 +84,12 @@ FrozenDeployment FrozenDeployment::load(const std::string& package_root) {
         result.max_active_jobs[identity]=instance.at("max_active_jobs").get<unsigned>();
     }
     result.contract=Contract::load((root/"runtime_interface.json").string(),
-        version2?"8a15e7900abb66ee15d00cfa18a0d0790567fddfab7c9c4dfa5b4ea1700901e6":
+        external?file_digest(root/"runtime_interface.json"):version2?"8a15e7900abb66ee15d00cfa18a0d0790567fddfab7c9c4dfa5b4ea1700901e6":
         "d8837128a916cf4e0cfb7fc4a7260ec6c1adb8438347dd5711fb33bbb17ef9ef",names);
     result.window_start=scenario.at("experiment_window").at("start_ms").get<Tick>();
     result.window_end=scenario.at("experiment_window").at("end_ms").get<Tick>();
     result.policy_weights=scenario.at("soft_policy").get<std::map<std::string,double>>();
-    if(result.window_start!=0 || result.window_end!=900001 || result.contract.initial_rm.at(10)!="Bypass" ||
+    if(result.window_start!=0 || result.window_end<=0 || result.contract.initial_rm.at(10)!="Bypass" ||
        result.contract.initial_rm.at(11)!="Bypass")throw std::invalid_argument("frozen window/initial RP mismatch");
     for(const auto& instance:scenario.at("task_instances")) {
         const int identity=instance.at("task_id");const auto& task=result.contract.tasks.at(identity);

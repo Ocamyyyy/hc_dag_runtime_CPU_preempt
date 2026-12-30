@@ -72,6 +72,17 @@ std::optional<RpStateSnapshot> Dispatcher::rp_state(int resource, int rp) const 
     return fpga ? fpga->get_rp_state(resource,rp) : std::nullopt;
 }
 
+bool Dispatcher::verify_residency(NodeInstance* node,uint64_t identity){
+    const auto backend=backends_.find(node->execution_resource());
+    const auto fpga=backend==backends_.end()?nullptr:std::dynamic_pointer_cast<FpgaBackend>(backend->second);
+    if(!fpga)return false;
+    ReconfigurationRequest request{identity,node->execution_resource(),node->tmpl->assigned_region_id,node->tmpl->function_id,node->tmpl->configuration_id,0};
+    return fpga->verify_residency_async(request,[manager=mgr_,job=node->job_id,name=node->node_id,identity](FpgaDriverResult result){
+        RuntimeEvent event;event.type=EventType::RESIDENCY_COMPLETE;event.job_id=job;event.node_id=name;
+        event.residency_request_id=identity;event.residency_result=std::move(result);manager->post_event(std::move(event));
+    });
+}
+
 ReconfigurationSubmitStatus Dispatcher::configure(NodeInstance* node, uint64_t identity) {
     const auto backend = backends_.find(node->tmpl->assigned_resource_id);
     const auto fpga = backend == backends_.end() ? nullptr : std::dynamic_pointer_cast<FpgaBackend>(backend->second);

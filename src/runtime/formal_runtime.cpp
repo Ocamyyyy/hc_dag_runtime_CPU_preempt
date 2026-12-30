@@ -94,8 +94,10 @@ bool RuntimeManager::formal_release(JobInstance& job) {
         }
         const auto release = job.release_time_us/(formal_->contract().tick_ns/1000);
         if (task->hard && (release < task->offset || (release-task->offset)%task->period ||
-                          !formal_releases_.insert({task->id,release}).second))
+                          !formal_->release_allowed(task->id,release) ||
+                          (formal_releases_.count(task->id) && formal_releases_.at(task->id)>=release)))
             throw std::invalid_argument("Hard release must preserve periodic identity");
+        if(task->hard)formal_releases_[task->id]=release;
         const auto sequence = ++formal_sequences_[task->id];
         formal_refs_[job.job_id] = {task->id,sequence,-1};
         if (task->hard) {
@@ -121,6 +123,9 @@ bool RuntimeManager::formal_release(JobInstance& job) {
 
 void RuntimeManager::formal_plan() {
     const auto now = formal_tick();
+    formal_->advance_clock(now);
+    if(!formal_dirty_ && std::none_of(formal_devices_.begin(),formal_devices_.end(),[&](const auto& entry){return now>(entry.second.configuring&&!entry.second.verifying?entry.second.rec_end:entry.second.end);} ))return;
+    formal_dirty_=false;
     std::vector<chapter4::FixedOccupancy> fixed;
     for (const auto& entry : formal_devices_) {
         const auto& flight = entry.second;
@@ -134,17 +139,25 @@ void RuntimeManager::formal_plan() {
                 if(owner!=active_jobs_.end())api_finished=physical_execution_seen_.count(owner->second->node_instances.at(flight.node_id).trace.request_id)>0;
             }
         }
-        if (now > flight.end && !api_finished) formal_->suspend_soft("in-flight device exceeded conservative occupancy");
+        if (now > (flight.configuring&&!flight.verifying?flight.rec_end:flight.end) && !api_finished) {
+            const auto& demand=formal_->contract().tasks.at(flight.ref.task).nodes.at(flight.ref.node);
+            if(formal_->contract().tasks.at(flight.ref.task).hard)
+                formal_->record_overrun(flight.ref,now-flight.start,flight.configuring?demand.reconfiguration:demand.execution,flight.configuring);
+        }
         const auto& task = formal_->contract().tasks.at(flight.ref.task);
         const auto batch = formal_batches_.find(flight.resource);
         const auto end = batch == formal_batches_.end() ? flight.end : std::max(flight.end,batch->second.end);
         fixed.push_back({flight.resource,std::max(now+1,end),
-            flight.configuring ? std::max(now+1,flight.rec_end) : 0,
+            flight.configuring && !flight.verifying ? std::max(now+1,flight.rec_end) : 0,
             task.hard ? std::optional<chapter4::Ref>(flight.ref) : std::nullopt});
     }
     for (const auto& entry : formal_batches_) if (!formal_devices_.count(entry.first))
         fixed.push_back({entry.first,std::max(now+1,entry.second.end),0,{}});
-    formal_jobs_ = chapter4::predict_hard(formal_->contract(),formal_jobs_,now,fixed);
+    try{formal_jobs_ = chapter4::predict_hard(formal_->contract(),formal_jobs_,now,fixed);formal_->clear_prediction_failure();}
+    catch(const std::exception& error){
+        formal_->suspend_soft("Hard prediction infeasible; remaining upper demand not certified");
+        record_trace({"PREDICTION_INFEASIBLE",{},{},{},0,-1,start_time_us_+now_us(),0,0,-1,0,error.what()});
+    }
     formal_->update(formal_jobs_,now);
     if (formal_->actual_feedback()) {
         std::vector<chapter4::FixedOccupancy> soft;
@@ -176,9 +189,11 @@ void RuntimeManager::formal_plan() {
 }
 
 void RuntimeManager::formal_submitted(NodeInstance& node) {
+    formal_dirty_=true;
     const auto ref = formal_ref(node);
     if (!ref) return;
-    if (formal_->contract().tasks.at(ref->task).hard && node.trace.submitted_planned_start_us < 0) {
+    if (formal_->contract().tasks.at(ref->task).hard && node.trace.submitted_planned_start_us < 0 &&
+        formal_jobs_.at({ref->task,ref->job}).predictions.count(ref->node)) {
         const auto& prediction = formal_jobs_.at({ref->task,ref->job}).predictions.at(ref->node);
         const auto scale = formal_->contract().tick_ns/1000;
         node.trace.submitted_planned_start_us = (prediction.device ? prediction.device->start : prediction.cpu.front().start)*scale;
@@ -205,6 +220,10 @@ void RuntimeManager::formal_submitted(NodeInstance& node) {
 bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapter4::SoftAction>& action) {
     const auto ref = *formal_ref(*node);
     const auto& demand = formal_->contract().tasks.at(ref.task).nodes.at(ref.node);
+    if(serial_device_domain_ && node->tmpl->node_type!=NodeType::CPU){
+        if(!device_lease_job_.empty() && device_lease_job_!=node->job_id)return false;
+        for(const auto& active:formal_devices_)if(!(active.second.ref==ref))return false;
+    }
     const auto batch = formal_batches_.find(node->execution_resource());
     if (batch != formal_batches_.end() &&
         (batch->second.failed || batch->second.members.empty() || !(batch->second.members.front()==ref))) return false;
@@ -219,6 +238,18 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
     const auto state = node->tmpl->node_type == NodeType::FPGA ? dispatcher_->rp_state(node->execution_resource(),node->tmpl->assigned_region_id) : std::nullopt;
     const bool reuse = residency_ && target && state && state->state == RpState::READY &&
         state->current_bitstream_id == target->configuration_id && residency_->reusable(*target,true,true);
+    if(reuse && verify_reuse_ && !verified_reuse_.count(ref) && !formal_budgeted_.count(ref)){
+        const auto identity=next_configuration_id_++;
+        if(!dispatcher_->verify_residency(node,identity))return false;
+        if(action)formal_commit_action(*action,"residency-"+std::to_string(identity));
+        formal_configurations_[identity]={node->job_id,node->node_id};
+        const auto now=formal_tick();
+        formal_devices_[demand.resource]={ref,node->job_id,node->node_id,demand.resource,now,
+            now+demand.reconfiguration+demand.execution,0,true,true};
+        formal_dirty_=true;
+        record_trace({"RESIDENCY_VERIFY_BEGIN",node->tmpl->task_id,node->job_id,node->node_id,identity,demand.resource,start_time_us_+now_us()});
+        return true;
+    }
     if (node->tmpl->node_type == NodeType::FPGA && node->tmpl->conservative_reconfiguration_us > 0 &&
         !formal_budgeted_.count(ref) && !reuse) {
         if (std::any_of(formal_devices_.begin(),formal_devices_.end(),
@@ -238,6 +269,7 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
         }
         if (action) formal_commit_action(*action,"config-"+std::to_string(identity));
         node->trace.configuration_submit_us = start_time_us_+now_us();
+        formal_dirty_=true;
         formal_budgeted_.insert(ref);
         formal_configurations_[identity] = {node->job_id,node->node_id};
         const auto now = formal_tick();
@@ -252,9 +284,9 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
                       demand.resource,start_time_us_+now_us()});
         return true;
     }
-    if (reuse && !formal_budgeted_.count(ref)) {
+    if (reuse && (!formal_budgeted_.count(ref) || verified_reuse_.count(ref))) {
         node->trace.planned_configuration_us = node->tmpl->conservative_reconfiguration_us;
-        node->trace.actual_configuration_us = 0;
+        node->trace.actual_configuration_us = std::max<int64_t>(0,node->trace.actual_configuration_us);
         RuntimeTraceRecord reused{"CONFIG_REUSE",node->tmpl->task_id,node->job_id,node->node_id,0,
             node->execution_resource(),start_time_us_+now_us(),node->tmpl->conservative_reconfiguration_us};
         reused.tags = {{"rm",target->rm},{"bitstream_sha256",target->bitstream_sha256},
@@ -273,10 +305,40 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
     if (action && !formal_budgeted_.count(ref))
         formal_commit_action(*action,"execute-"+std::to_string(node->trace.request_id));
     formal_budgeted_.insert(ref);
+    verified_reuse_.erase(ref);
+    if(serial_device_domain_ && node->execution_payload){
+        const auto lease=node->execution_payload->trace_tags.find("device_transaction");
+        if(lease!=node->execution_payload->trace_tags.end() && lease->second=="begin")device_lease_job_=node->job_id;
+    }
     return true;
 }
 
+void RuntimeManager::formal_verified(const RuntimeEvent& event){
+    if(!event.residency_result)return;
+    const auto pending=formal_configurations_.find(event.residency_request_id);
+    if(pending==formal_configurations_.end() || pending->second!=std::make_pair(event.job_id,event.node_id))return;
+    const auto job=active_jobs_.find(event.job_id);if(job==active_jobs_.end())return;
+    auto& node=job->second->node_instances.at(event.node_id);
+    const auto& result=*event.residency_result;
+    const auto state=dispatcher_->rp_state(node.execution_resource(),node.tmpl->assigned_region_id);
+    const bool success=result.success && state && state->state==RpState::READY && state->current_bitstream_id==node.tmpl->configuration_id;
+    formal_configurations_.erase(pending);formal_devices_.erase(node.execution_resource());formal_dirty_=true;
+    node.trace.actual_configuration_us=result.timing.api_start_us>0?result.timing.api_end_us-result.timing.api_start_us:result.end_time_us-result.start_time_us;
+    node.trace.planned_configuration_us=node.tmpl->conservative_reconfiguration_us;
+    RuntimeTraceRecord record{success?"RESIDENCY_VERIFY_COMPLETE":"RESIDENCY_VERIFY_FAIL",job->second->task_id,node.job_id,node.node_id,
+        event.residency_request_id,node.execution_resource(),result.end_time_us,0,node.trace.actual_configuration_us,-1,result.error_code};
+    record.start_monotonic_us=result.start_time_us;record.finish_monotonic_us=result.end_time_us;
+    record.tags={{"actual_dpr","false"},{"rec_occupied","false"},{"configuration_id",std::to_string(node.tmpl->configuration_id)}};
+    record_trace(std::move(record));
+    if(success && job->second->state.load()==JobState::ACTIVE)verified_reuse_.insert(*formal_ref(node));
+    else{
+        if(residency_)residency_->invalidate(node.execution_resource());
+        fail_job_submission(&node,SubmitStatus::RP_ERROR);
+    }
+}
+
 void RuntimeManager::formal_configured(const RuntimeEvent& event) {
+    formal_dirty_=true;
     if (!formal_ || !event.configuration_result) return;
     const auto& result = *event.configuration_result;
     const auto pending = formal_configurations_.find(result.configuration_request_id);
@@ -296,10 +358,10 @@ void RuntimeManager::formal_configured(const RuntimeEvent& event) {
         residency_pending_.erase(result.configuration_request_id);
     }
     const auto unit = formal_->contract().tick_ns/1000;
-    formal_->record_overrun(*formal_ref(node),(result.actual_config_us+unit-1)/unit,
-        formal_->contract().tasks.at(formal_ref(node)->task).nodes.at(formal_ref(node)->node).reconfiguration);
-    node.trace.actual_configuration_us = std::max(result.actual_config_us,
-        result.end_time_us-node.trace.configuration_submit_us);
+    node.trace.actual_configuration_us = result.timing.api_start_us>0 && result.timing.api_end_us>=result.timing.api_start_us ?
+        result.timing.api_end_us-result.timing.api_start_us:result.actual_config_us;
+    formal_->record_overrun(*formal_ref(node),(node.trace.actual_configuration_us+unit-1)/unit,
+        formal_->contract().tasks.at(formal_ref(node)->task).nodes.at(formal_ref(node)->node).reconfiguration,true);
     node.trace.planned_configuration_us = node.tmpl->conservative_reconfiguration_us;
     RuntimeTraceRecord record{event.logical_release ? (success ? "CONFIG_BUDGET_RELEASE" : "CONFIG_BUDGET_CANCELLED") :
         success ? "CONFIG_COMPLETE" : "CONFIG_FAIL",job->second->task_id,event.job_id,event.node_id,
@@ -344,6 +406,13 @@ void RuntimeManager::formal_progress(const RuntimeEvent& event) {
     if (flight == in_flight_executions_.end() || flight->second.job_id != progress.job_id || flight->second.node_id != progress.node_id) return;
     auto& node = active_jobs_.at(event.job_id)->node_instances.at(event.node_id);
     if (node.tmpl->node_type != NodeType::CPU || progress.resource_id != node.execution_resource()) return;
+    if(formal_ && progress.kind==ExecutionProgressKind::SERVICE){
+        const auto ref=*formal_ref(node);const auto unit=formal_->contract().tick_ns/1000;
+        const auto service=progress.processor_service_us/unit;
+        if(formal_service_[ref]==service)return;
+        formal_service_[ref]=service;
+    }
+    formal_dirty_=true;
     const bool logical = progress.logical_service_us >= 0;
     if (logical && !uses_logical_budgets()) return;
     if (logical) node.trace.logical_service_us = std::max(node.trace.logical_service_us,progress.logical_service_us);
@@ -388,9 +457,14 @@ void RuntimeManager::formal_progress(const RuntimeEvent& event) {
 }
 
 void RuntimeManager::formal_completed(NodeInstance& node, bool success) {
+    formal_dirty_=true;
     const auto ref = formal_ref(node);
     if (!ref) return;
     formal_devices_.erase(node.tmpl->assigned_resource_id);
+    if(serial_device_domain_ && node.job_id==device_lease_job_ && node.execution_payload){
+        const auto lease=node.execution_payload->trace_tags.find("device_transaction");
+        if(!success || (lease!=node.execution_payload->trace_tags.end() && lease->second=="end"))device_lease_job_.clear();
+    }
     formal_budgeted_.erase(*ref);
     const auto batch = formal_batches_.find(node.execution_resource());
     if (batch!=formal_batches_.end()) {
@@ -410,7 +484,7 @@ void RuntimeManager::formal_completed(NodeInstance& node, bool success) {
         formal_jobs_.at({ref->task,ref->job}).completed.insert(ref->node);
         const auto& demand = task.nodes.at(ref->node);
         const auto actual = node.tmpl->node_type == NodeType::CPU ? node.trace.processor_service_us :
-            std::max(node.trace.total_node_us,node.trace.t_finish_us-node.trace.t_dispatch_us);
+            node.trace.device_api_us>=0?node.trace.device_api_us:node.trace.total_node_us;
         const auto unit = formal_->contract().tick_ns/1000;
         if (actual >= 0) formal_->record_overrun(*ref,(actual+unit-1)/unit,demand.execution);
         record_trace({"SAVING_CANDIDATE_ONLY",task.name,node.job_id,node.node_id,node.trace.request_id,
@@ -474,7 +548,9 @@ void RuntimeManager::formal_dispatch() {
         std::stable_sort(queue.second.begin(),queue.second.end(),[](const auto& first,const auto& second) {
             return std::tie(first.release,first.node) < std::tie(second.release,second.node);
         });
-    const auto decision = formal_->select_cpu_fpga(soft,idle,formal_resident_,
+    auto admission_resident=formal_resident_;
+    if(verify_reuse_)admission_resident.clear();
+    const auto decision = formal_->select_cpu_fpga(soft,idle,admission_resident,
         std::none_of(formal_devices_.begin(),formal_devices_.end(),[](const auto& entry) { return entry.second.configuring; }),formal_weights_);
     for (const auto& action : decision.cpu) {
         auto* node = ready.at(action.instances.front());

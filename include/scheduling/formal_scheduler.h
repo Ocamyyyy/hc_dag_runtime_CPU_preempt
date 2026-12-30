@@ -120,7 +120,12 @@ public:
     void materialize(int task, Tick release);
     void record_saving(const Saving& saving);
     void record_overrun(Ref node, Tick measured, Tick budget);
+    void record_overrun(Ref node, Tick measured, Tick budget, bool configuration);
+    void set_release_limits(std::map<int,unsigned> limits);
+    bool release_allowed(int task, Tick release) const;
+    void advance_clock(Tick now);
     void suspend_soft(const std::string& reason);
+    void clear_prediction_failure();
     void write_trace(std::ostream& output) const;
     void set_trace_sink(std::function<void(std::string)> sink) { trace_sink_ = std::move(sink); }
     uint64_t revision() const { return revision_; }
@@ -152,6 +157,7 @@ private:
         std::string detail;
         double remaining_budget{-1}, initial_budget{-1};
         Tick certified{0};
+        Tick used{0};
     };
     Contract contract_;
     Mode mode_;
@@ -159,6 +165,10 @@ private:
     uint64_t revision_{0};
     bool overrun_{false};
     std::set<Ref> overrun_nodes_;
+    std::map<std::pair<Ref,bool>,Tick> overrun_debits_;
+    std::set<Ref> unsettled_overruns_;
+    std::map<int,unsigned> release_limits_;
+    void reassess_feedback();
     std::set<std::string> safety_reasons_;
     bool feedback_{false};
     Tick certified_total_{0};
@@ -200,6 +210,6 @@ private:
     std::vector<ResidentIdentity> whitelist_;
     std::map<std::pair<int,int>, ResidentIdentity> resident_;
     std::map<uint64_t, ResidentIdentity> pending_;
-    std::set<uint64_t> seen_;
+    uint64_t latest_identity_{0};
 };
 }

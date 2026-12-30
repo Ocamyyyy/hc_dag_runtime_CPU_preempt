@@ -6,8 +6,11 @@
   "cpu_topology": "../runtime/measured_three_core.conf",
   "sar_input_mode": "ReferenceReplay",
   "features": {
-    "actual_completion_feedback": "CONSERVATIVE_COMPATIBLE",
-    "hard_resident_dpr_skip": false,
+    "actual_completion_feedback": "ACTUAL_FEEDBACK",
+    "hard_resident_dpr_skip": true,
+    "guarded_runtime_path_credit": true,
+    "theoretical_variable_duration_guarantee": false,
+    "formal_deployment_requires_calibrated_budget_match": true,
     "certified_slack_reclaim": false
   },
   "logical_to_physical": {

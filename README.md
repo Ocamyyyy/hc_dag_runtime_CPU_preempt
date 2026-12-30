@@ -1,10 +1,12 @@
 # HC DAG Runtime CPU/FPGA Middleware
 
-当前优先任务为TRY9 **79组合独立串行标定**，每组合1次预热、3次正式执行。
-入口为`runtime_calibration_board_test`，部署包为`runtime_calibration_try9-r2.tar.gz`。
-完整构建、SD部署、只读检查、分任务/断点续测、结果回传命令见
-`docs/runtime_calibration_board_commands.md`，软件验收边界见`docs/calibration_r2_validation.md`。
-保留W3保护和现有实际反馈/路径余量机制；不启动周期调度，不把板端标定当作主机已通过的测试。
+当前优先任务为TRY9四任务 **51节点真实联合执行及周期运行入口**。
+79组合独立串行标定已回传完成（每组1次预热、3次测量），候选预算快照在
+`config/calibration/parameters_for_reanalysis.json`。新实际反馈、驻留确认、
+周期独立上下文、共享W3提交约束和运行命令见
+[`docs/chapter453_actual_feedback.md`](docs/chapter453_actual_feedback.md)。
+正式板测必须等待并加载与新预算一致的完整映射/RTA冻结合同；旧v2合同不混用新预算。
+不自动启动单Job或周期板测，不将软件回归写成51节点实机验收。
 
 最新四任务真实单Job入口与完整构建/部署/检查/运行命令见
 `docs/formal_joint_single_job.md`。已将真实共享设备provider和payload_factory注入原

@@ -111,6 +111,8 @@ def main():
             shutil.copy2(root / "docs" / name, documentation)
         verify(output, records + present)
         status = dict(schema="formal-joint-package-v1", deployment_assets_complete=not missing,
+                      formal_contract_requires_calibrated_budget_match=True,
+                      default_timing_mode="ACTUAL_FEEDBACK", shared_device_domain="W3_GLOBAL_SERIAL_SUBMISSION",
                       status=("SOFTWARE_DATA_COMPLETE_EXTERNAL_FIRMWARE_BOARD_PRECHECK_REQUIRED" if args.firmware_mode == "external"
                               else "DEPLOYMENT_ASSETS_COMPLETE_BOARD_NOT_TESTED" if not missing else "INCOMPLETE_NOT_RUNNABLE_MISSING_MATCHING_HARDWARE"),
                       hardware_manifest=manifest_name, hardware_profile=hardware.get("hardware_profile"),

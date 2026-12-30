@@ -176,6 +176,11 @@ Schedule predict_hard(const Contract& contract, const Schedule& jobs, Tick now,
         }
         for (int resource : contract.npus) {
             auto& ready = queues[resource];
+            if(contract.serial_device_domain){
+                bool busy=false;for(const auto& active:running)if(std::find(contract.cpus.begin(),contract.cpus.end(),active.first)==contract.cpus.end())busy=true;
+                for(int partition:contract.rps)if(!queues[partition].empty() && !ready.empty() && queues[partition].begin()->first<ready.begin()->first)busy=true;
+                if(busy)continue;
+            }
             if (running.count(resource) || ready.empty()) continue;
             const auto selected = *ready.begin(); ready.erase(ready.begin());
             const Tick end = checked_add(time, contract.tasks.at(selected.first.task).nodes.at(selected.first.node).execution);
@@ -191,7 +196,10 @@ Schedule predict_hard(const Contract& contract, const Schedule& jobs, Tick now,
                 if (!running.count(resource) && !ready.empty() && (!selected || ready.begin()->first < selected->first))
                     selected = {ready.begin()->first, resource};
             }
-            if (selected) {
+            bool domain_busy=false;
+            if(contract.serial_device_domain)for(const auto& active:running)
+                if(std::find(contract.cpus.begin(),contract.cpus.end(),active.first)==contract.cpus.end())domain_busy=true;
+            if (selected && !domain_busy) {
                 const auto ref = selected->first;
                 const int resource = selected->second;
                 queues[resource].erase(ref);
@@ -329,6 +337,7 @@ void FormalScheduler::update(Schedule schedule, Tick now) {
     record_trace({"PREDICTION_UPDATE",now_,{-1,0,-1},{},0,0,0,"actual runtime snapshot; committed debits retained"});
     for (const auto& entry : schedule_) materialize(entry.second.task, entry.second.release);
     ++revision_;
+    reassess_feedback();
 }
 
 double FormalScheduler::remaining(PathKey key) const {
@@ -362,6 +371,7 @@ Admission FormalScheduler::assess(Candidate candidate) const {
         for (Tick index = first;; ++index) {
             if (index > INT64_MAX / task.period) break;
             const Tick release = checked_add(task.offset, index * task.period);
+            if(!release_allowed(task.id,release))break;
             if (release > end) break;
             const auto retired = retired_release_.find(task.id);
             if (release >= now_ && !releases.count(release) &&
@@ -425,13 +435,19 @@ bool FormalScheduler::commit(const Admission& admission, const std::string& acti
         !std::equal(fresh.debits.begin(), fresh.debits.end(), admission.debits.begin(), same)) return false;
     committed_.insert(action_id);
     for (const auto& debit : fresh.debits) {
+        Tick used_credit=0;
         if (debit.future) future_[debit.key] += debit.cost;
         else {
             const auto initial = remaining(debit.key);
+            const auto uncredited=std::max<Tick>(0,static_cast<Tick>(std::floor(initial-credited_[debit.key])));
+            used_credit=std::min(credited_[debit.key],std::max<Tick>(0,debit.cost-uncredited));
+            credited_[debit.key]-=used_credit;
             current_[debit.key] = initial - debit.cost;
         }
-        record_trace({"PATH_DEBIT", now_, debit.key, {}, double(debit.cost), 0, 0,
-                          action_id + (debit.future ? ":future" : ":current")});
+        Trace record{"PATH_DEBIT", now_, debit.key, {}, double(debit.cost), 0, 0,
+                          action_id + (debit.future ? ":future" : ":current"),remaining(debit.key),
+                          contract_.tasks.at(std::get<0>(debit.key)).initial_slack.at(std::get<2>(debit.key))};
+        record.used=used_credit;record_trace(std::move(record));
     }
     ++revision_;
     return true;
@@ -452,7 +468,8 @@ void FormalScheduler::record_saving(const Saving& saving) {
     if (saving.same_execution_boundary && saving.actual_execution > node.execution)
         record_overrun(saving.node,saving.actual_execution,node.execution);
     if (saving.same_configuration_boundary && saving.actual_configuration > node.reconfiguration)
-        record_overrun(saving.node,saving.actual_configuration,node.reconfiguration);
+        record_overrun(saving.node,saving.actual_configuration,node.reconfiguration,true);
+    unsettled_overruns_.erase(saving.node);
     savings_.insert(saving.node);
     const Tick execution = saving.same_execution_boundary ? std::max<Tick>(0, node.execution - saving.actual_execution) : 0;
     const Tick configuration = saving.same_configuration_boundary ? std::max<Tick>(0, node.reconfiguration - saving.actual_configuration) : 0;
@@ -462,7 +479,7 @@ void FormalScheduler::record_saving(const Saving& saving) {
                           saving.node, 0, execution, configuration,
                           feedback_ ? "candidate checked against remaining-work envelope" :
                           mode_ == Mode::SlackReclaim ? "NO_CERTIFICATE: never credited to admission" : "shadow only"});
-        if (feedback_ && !overrun_ && !std::all_of(path.second.begin(),path.second.end(),[&](int identity) {
+        if (feedback_ && safety_reasons_.empty() && !std::all_of(path.second.begin(),path.second.end(),[&](int identity) {
             return job->second.completed.count(identity);
         })) {
             const auto headroom = feedback_headroom(0);
@@ -474,7 +491,7 @@ void FormalScheduler::record_saving(const Saving& saving) {
                 credited_[key] = checked_add(credited_[key],credit);
                 certified_total_ = checked_add(certified_total_,credit);
                 record_trace({"PATH_RECLAIM",now_,key,saving.node,0,execution,configuration,
-                    "SERIAL_RESIDUAL_ENVELOPE_V1; upper demands only; commitments retained",current_.at(key),task.initial_slack.at(path.first),credit});
+                    "PRIORITY_RESOURCE_OR_SERIAL_ENVELOPE_V2; lower-priority per-node blocking bounded by full reservation; commitments retained",current_.at(key),task.initial_slack.at(path.first),credit});
                 ++revision_;
             }
         }
@@ -487,16 +504,32 @@ void FormalScheduler::record_saving(const Saving& saving) {
         record_trace({"TIMING_LOWER_BOUND_VIOLATION", now_, {-1,0,-1}, saving.node, 0, 0, 0,
                           "actual demand below imported minimum; waiting-window certificate no longer applicable"});
     }
-    if ((saving.same_execution_boundary && saving.actual_execution > node.execution) ||
-        (saving.same_configuration_boundary && saving.actual_configuration > node.reconfiguration))
-        record_overrun(saving.node, checked_add(saving.actual_execution, saving.actual_configuration),
-                       checked_add(node.execution, node.reconfiguration));
+    reassess_feedback();
 }
 
-void FormalScheduler::record_overrun(Ref node, Tick measured, Tick budget) {
+void FormalScheduler::record_overrun(Ref node,Tick measured,Tick budget){record_overrun(node,measured,budget,false);}
+
+void FormalScheduler::record_overrun(Ref node, Tick measured, Tick budget, bool configuration) {
     if (measured <= budget) return;
     overrun_ = true;
-    if (!overrun_nodes_.insert(node).second) return;
+    if(feedback_){
+        const auto job=schedule_.find({node.task,node.job});
+        if(job!=schedule_.end() && contract_.tasks.at(node.task).hard){
+            const Tick excess=measured-budget;
+            auto& accounted=overrun_debits_[{node,configuration}];
+            if(excess<=accounted)return;
+            const Tick additional=excess-accounted;accounted=excess;
+            if(!job->second.completed.count(node.node))unsettled_overruns_.insert(node);
+            const auto& task=contract_.tasks.at(node.task);
+            for(const auto& path:task.paths)if(std::find(path.second.begin(),path.second.end(),node.node)!=path.second.end()){
+                const PathKey key{node.task,job->second.release,path.first};
+                const auto before=remaining(key);current_[key]=before-additional;
+                credited_[key]=std::min(credited_[key],static_cast<Tick>(std::floor(std::max(0.0,current_[key]))));
+                record_trace({"PATH_OVERRUN_DEBIT",now_,key,node,double(additional),0,0,
+                    std::string(configuration?"configuration":"execution")+" incremental excess; prior="+std::to_string(before),current_[key],task.initial_slack.at(path.first)});
+            }
+        }
+    }else if (!overrun_nodes_.insert(node).second) return;
     ++revision_;
     record_trace({"BUDGET_OVERRUN", now_, {-1, 0, -1}, node, 0, 0, 0,
                       std::to_string(measured) + ">" + std::to_string(budget)});
@@ -529,6 +562,12 @@ void FormalScheduler::retire_settled_job(JobKey identity, bool aborted) {
         if (iterator->task==job.task && iterator->job==job.id) iterator=overrun_nodes_.erase(iterator);
         else ++iterator;
     }
+    for(auto iterator=overrun_debits_.begin();iterator!=overrun_debits_.end();){
+        if(iterator->first.first.task==job.task && iterator->first.first.job==job.id)iterator=overrun_debits_.erase(iterator);else ++iterator;
+    }
+    for(auto iterator=unsettled_overruns_.begin();iterator!=unsettled_overruns_.end();){
+        if(iterator->task==job.task && iterator->job==job.id)iterator=unsettled_overruns_.erase(iterator);else ++iterator;
+    }
     const auto retired = retired_release_.find(identity.first);
     if (retired == retired_release_.end() || retired->second < job.release)
         retired_release_[identity.first] = job.release;
@@ -550,10 +589,10 @@ ResidencyLedger::ResidencyLedger(std::vector<ResidentIdentity> whitelist) : whit
     }
 }
 void ResidencyLedger::begin(uint64_t config_id, ResidentIdentity target, bool rp_idle) {
-    if (!config_id || seen_.count(config_id) || !pending_.empty() || !rp_idle ||
+    if (!config_id || config_id<=latest_identity_ || !pending_.empty() || !rp_idle ||
         std::find(whitelist_.begin(),whitelist_.end(),target) == whitelist_.end())
         throw std::invalid_argument("invalid configuration identity or Rec busy");
-    seen_.insert(config_id);
+    latest_identity_=config_id;
     resident_.erase({target.resource,target.rp});
     pending_.emplace(config_id, std::move(target));
 }

@@ -29,6 +29,7 @@ def export_trace(source, destination, rec_resource=99):
                  "job_completion_scope", "actual_last_backend_end_us"],
         "resources": ["task_id", "job_id", "node_id", "request_id", "resource_id", "kind", "start_us", "end_us"],
         "ledger": ["logical_tick", "tick_ns", "event", "task_id", "job_id", "release_tick", "path_id",
+                   "node_task_id", "node_id", "before_path_slack_ticks", "execution_delta_ticks", "configuration_delta_ticks", "overrun_debit_ticks",
                    "soft_debit_ticks", "remaining_path_slack_ticks", "initial_path_slack_ticks",
                    "candidate_execution_saving_ticks", "candidate_configuration_saving_ticks",
                    "certified_saving_ticks", "used_saving_ticks", "detail"],
@@ -36,6 +37,8 @@ def export_trace(source, destination, rec_resource=99):
         "logical_resources": ["task_id", "job_id", "node_id", "request_id", "resource_id", "kind", "start_us", "end_us"],
         "backends": ["task_id", "job_id", "node_id", "request_id", "resource_id", "start_us", "end_us",
                      "actual_occupancy_us", "processor_service_us", "error_code", "backend_status"],
+        "soft_queues": ["task_id", "job_id", "time_us", "active", "capacity", "requested", "admitted", "rejected_full", "completed"],
+        "batches": ["batch_id", "resource_id", "time_us", "members", "detail"],
     }
     handles, writers = {}, {}
     slices, seen_cpu = {}, set()
@@ -43,6 +46,16 @@ def export_trace(source, destination, rec_resource=99):
     counters, rows = {}, 0
     resource_occupancy, control_cost = {}, dict(count=0, total_us=0, max_us=0)
     runtime_state, observation_end = {}, 0
+    job_outcomes, queue_totals = {}, {}
+    path_credits = {}
+    with source.open() as stream:
+        for line in stream:
+            row = json.loads(line)
+            if row.get("schema") == "chapter4-scheduling-trace-v1" and row.get("event") == "PATH_RECLAIM":
+                key = (str(row["node_task_id"]), str(row["job_id"]), str(row["node_id"]))
+                paths = path_credits.setdefault(key, {})
+                path = row["path_id"]
+                paths[path] = paths.get(path, 0) + row["certified_saving_ticks"] * row["tick_ns"] // 1000
 
     def resource(row, kind, start, end, identity=None):
         if start is None or end is None or end < start:
@@ -90,6 +103,13 @@ def export_trace(source, destination, rec_resource=99):
                         control_cost["max_us"] = max(control_cost["max_us"], cost)
                 if event == "BACKEND_COMPLETE":
                     writers["backends"].writerow(dict(row, backend_status=tags.get("backend_status")))
+                if event == "SOFT_QUEUE":
+                    writers["soft_queues"].writerow(dict(row, **tags))
+                    queue_totals[row["task_id"]] = tags
+                if event == "BATCH_COMMIT":
+                    detail = row.get("detail", "")
+                    members = int(detail.split("members=", 1)[1].split(";", 1)[0]) if "members=" in detail else None
+                    writers["batches"].writerow(dict(batch_id=request, resource_id=row["resource_id"], time_us=row["time_us"], members=members, detail=detail))
                 if event in ("CPU_LOGICAL_BEGIN", "CPU_LOGICAL_RESUME"):
                     if request in logical_slices or len(logical_slices) >= 4096:
                         raise ValueError("duplicate or excessive logical CPU reservations")
@@ -108,7 +128,7 @@ def export_trace(source, destination, rec_resource=99):
                         raise ValueError("CPU pause without matching start")
                     resource(row, "CPU_SERVICE_SLICE_WALL", slices.pop(request), row["time_us"])
                 elif event in ("NODE_COMPLETE", "FAIL") and row.get("node_id") and request:
-                    measured = row["processor_service_us"] if tags.get("device_type") == "CPU" else row["actual_occupancy_us"]
+                    measured = row["processor_service_us"] if tags.get("device_type") == "CPU" else int(tags.get("device_api_us", row["actual_occupancy_us"]))
                     planned_start = int(tags.get("submitted_planned_start_us", -1))
                     planned_end = int(tags.get("submitted_planned_end_us", -1))
                     planned_config, actual_config = int(tags.get("planned_configuration_us", 0)), int(tags.get("actual_configuration_us", 0))
@@ -120,7 +140,8 @@ def export_trace(source, destination, rec_resource=99):
                                 end_error_us=row["end_us"] - planned_end if planned_end >= 0 and row["end_us"] is not None else None,
                                 potential_execution_saving_us=max(0, row["conservative_execution_us"] - measured) if measured >= 0 else None,
                                 potential_configuration_saving_us=max(0, planned_config - actual_config),
-                                certified_saving_us=0, status=event)
+                                certified_saving_us=max(path_credits.get(tuple(str(tags.get(key, "")) for key in
+                                    ("formal_task_id", "formal_job_id", "formal_node_id")), {}).values(), default=0), status=event)
                     writers["nodes"].writerow(node)
                     if tags.get("timing_mode") == "CONSERVATIVE_COMPATIBLE" and tags.get("device_type") != "CPU":
                         logical_resource(row, "DEVICE_API_BUDGET", int(tags["logical_start_us"]), int(tags["logical_release_us"]))
@@ -132,6 +153,8 @@ def export_trace(source, destination, rec_resource=99):
                 elif event in ("CONFIG_COMPLETE", "CONFIG_FAIL"):
                     resource(row, "CONFIG", row["start_us"], row["end_us"])
                     resource(row, "CONFIG_REC", row["start_us"], row["end_us"], rec_resource)
+                elif event in ("RESIDENCY_VERIFY_COMPLETE", "RESIDENCY_VERIFY_FAIL"):
+                    resource(row, "RESIDENCY_CHECK_NO_REC", row["start_us"], row["end_us"])
                 elif event in ("CONFIG_BUDGET_RELEASE", "CONFIG_BUDGET_CANCELLED"):
                     logical_resource(row, "CONFIG_BUDGET", int(tags["logical_start_us"]), int(tags["logical_release_us"]))
                     logical_resource(row, "REC_BUDGET", int(tags["logical_start_us"]), int(tags["logical_release_us"]), rec_resource)
@@ -143,16 +166,43 @@ def export_trace(source, destination, rec_resource=99):
                                response_us=finish-release if finish is not None and release is not None else None,
                                deadline_margin_us=deadline-finish if deadline >= 0 and finish is not None else None, status=event)
                     writers["jobs"].writerow(job)
+                    job_outcomes[(job["task_id"],job["job_id"])] = job
         if rows != receipt["written"] or slices or seen_cpu or logical_slices:
             raise ValueError("row count mismatch or unfinished CPU slices; experiment export incomplete")
+        performance = {}
+        for task in {key[0] for key in job_outcomes}:
+            jobs = [job for key, job in job_outcomes.items() if key[0] == task]
+            completed = [job for job in jobs if job["status"] == "JOB_COMPLETE"]
+            responses = [job["response_us"] for job in completed if job["response_us"] is not None]
+            deliveries = sorted((job["finish_us"],job["release_us"]) for job in completed)
+            area, current_generation, previous_time = 0, None, None
+            for finish, release in deliveries:
+                if previous_time is not None:
+                    elapsed = finish-previous_time
+                    area += (previous_time-current_generation)*elapsed + elapsed*elapsed/2
+                current_generation = max(current_generation if current_generation is not None else release,release)
+                previous_time = finish
+            if previous_time is not None:
+                elapsed = max(0,observation_end-previous_time)
+                area += (previous_time-current_generation)*elapsed + elapsed*elapsed/2
+            span = observation_end-deliveries[0][0] if deliveries else 0
+            performance[task] = dict(completed=len(completed), observed_terminal_jobs=len(jobs),
+                response_mean_us=sum(responses)/len(responses) if responses else None, response_max_us=max(responses,default=None),
+                throughput_jobs_per_second=len(completed)*1000000/observation_end if observation_end else None,
+                aoi_time_average_after_first_delivery_us=area/span if span else None,
+                aoi_before_first_delivery="UNKNOWN_NOT_ASSUMED_ZERO", queue_totals=queue_totals.get(task,{}))
         (destination / "summary.json").write_text(json.dumps({
             "schema": "runtime-export-v1", "rows": rows, "events": counters,
             "resource_observed_occupancy_us": resource_occupancy,
             "observation_end_us": observation_end, "scheduler_decision_cost": control_cost,
             "runtime_state": runtime_state,
+            "per_task_performance": performance,
+            "actual_dpr_successes": counters.get("CONFIG_COMPLETE", 0),
+            "actual_dpr_failures": counters.get("CONFIG_FAIL", 0),
+            "configuration_reuse_hits": counters.get("CONFIG_REUSE", 0),
             "complete": True, "time_unit": "integer microseconds relative to experiment epoch",
             "cpu_slice_scope": "wall interval; actual processor service is separately reported",
-            "saving_scope": "potential only; boundaries require qualification; certified credit remains zero",
+            "saving_scope": "certified_saving_us is maximum node credit on one affected path, NOT sum or global budget; ledger.csv is authoritative per-path accounting",
             "hardware_qualification": "NOT_INFERRED_FROM_TRACE", "numerical_validation": "NOT_PERFORMED"}, indent=2) + "\n")
     except Exception:
         (destination / "INCOMPLETE").write_text("export failed; do not use partial CSV as a complete experiment\n")

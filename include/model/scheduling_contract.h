@@ -51,6 +51,7 @@ struct Contract {
     std::vector<int> rps;
     std::vector<int> npus;
     int rec{-1};
+    bool serial_device_domain{false};
     std::map<int, std::string> initial_rm;
     std::map<int, Task> tasks;
     static Contract load(const std::string& path, const std::string& expected_sha256,
@@ -64,7 +65,7 @@ struct FrozenDeployment {
     Tick window_start{0}, window_end{0};
     std::map<int,unsigned> max_active_jobs;
     std::map<std::string,double> policy_weights;
-    static FrozenDeployment load(const std::string& package_root);
+    static FrozenDeployment load(const std::string& package_root, const std::string& expected_manifest_sha256 = {});
     TaskTemplate instantiate(int task_id, const std::map<std::string,ExecutionBinding>& bindings) const;
 };
 
@@ -80,4 +81,6 @@ TaskTemplate instantiate_template(const Contract& contract, int task_id,
 
 Tick checked_add(Tick left, Tick right);
 unsigned release_count(const Task& task, bool single_job, Tick window_end);
+void validate_reserved_demands(const Contract& contract,const std::string& parameters,
+                              const std::map<int,std::string>& applications);
 }

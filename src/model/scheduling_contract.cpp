@@ -66,6 +66,39 @@ Tick Node::minimum_occupancy() const {
         type == NodeType::FPGA ? minimum_reconfiguration.value_or(reconfiguration) : 0);
 }
 
+void validate_reserved_demands(const Contract& contract,const std::string& filename,const std::map<int,std::string>& applications){
+    std::ifstream stream(filename);if(!stream)throw std::invalid_argument("missing calibration parameters");
+    const auto parameters=Json::parse(stream);
+    if(parameters.at("unit")!="ns" || contract.tick_ns<=0)throw std::invalid_argument("calibration unit must be ns");
+    const auto ticks=[&](const Json& value){const auto ns=integer(value);return ns/contract.tick_ns+(ns%contract.tick_ns!=0);};
+    for(const auto& task:contract.tasks)for(const auto& entry:task.second.nodes){
+        const auto& node=entry.second;const auto& application=applications.at(task.first);
+        std::vector<int> resources=node.resource<0?contract.cpus:std::vector<int>{node.resource};
+        Tick expected=0;
+        for(int resource:resources){
+            const auto resource_name=std::string(node.type==NodeType::CPU?"CPU":node.type==NodeType::FPGA?"RP":"NPU")+
+                (node.type==NodeType::CPU?std::to_string(resource):node.type==NodeType::FPGA?std::to_string(resource-10):"");
+            bool found=false;
+            for(const auto& parameter:parameters.at("parameter_classes"))if(parameter.at("application")==application && parameter.at("resource")==resource_name){
+                const auto aliases=parameter.at("node_aliases").get<std::vector<std::string>>();
+                if(std::find(aliases.begin(),aliases.end(),node.external_id)==aliases.end())continue;
+                if(found)throw std::invalid_argument("duplicate calibration parameter");
+                found=true;expected=std::max(expected,ticks(parameter.at("proposed_scheduling_demand_ns")));
+            }
+            if(!found)throw std::invalid_argument("missing calibrated node/resource: "+application+":"+node.external_id+":"+resource_name);
+        }
+        if(node.execution!=expected)throw std::invalid_argument("reserved execution mismatch: "+application+":"+node.external_id+" frozen="+std::to_string(node.execution)+" calibrated="+std::to_string(expected));
+        if(node.type==NodeType::FPGA){
+            bool found=false;
+            for(const auto& parameter:parameters.at("DPR"))if(parameter.at("resource")=="RP"+std::to_string(node.resource-10) && parameter.at("RM")==node.rm){
+                if(found || node.reconfiguration!=ticks(parameter.at("proposed_scheduling_demand_ns")))throw std::invalid_argument("reserved DPR mismatch: "+node.external_id);
+                found=true;
+            }
+            if(!found)throw std::invalid_argument("missing calibrated DPR target");
+        }
+    }
+}
+
 void Task::analyze() {
     if (id < 0 || period <= 0 || offset < 0 || nodes.empty() || nodes.size() > 4096 ||
         (hard && (!deadline || *deadline <= 0 || priority != id)))

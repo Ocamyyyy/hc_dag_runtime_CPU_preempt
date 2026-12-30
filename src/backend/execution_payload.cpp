@@ -74,7 +74,10 @@ SubmitStatus BufferLease::acquire(const InvocationPayload& payload) {
               std::owner_less<std::shared_ptr<BufferStorage>>{});
     buffers.erase(std::unique(buffers.begin(), buffers.end()), buffers.end());
     std::vector<std::unique_lock<std::mutex>> locks;
-    for (const auto& buffer : buffers) locks.emplace_back(buffer->mutex);
+    for (const auto& buffer : buffers) {
+        locks.emplace_back(buffer->mutex,std::try_to_lock);
+        if(!locks.back().owns_lock())return SubmitStatus::RESOURCE_BUSY;
+    }
     for (const auto& buffer : buffers) {
         if (buffer->leased) return SubmitStatus::RESOURCE_BUSY;
         if (buffer->validity == BufferValidity::QUARANTINED)

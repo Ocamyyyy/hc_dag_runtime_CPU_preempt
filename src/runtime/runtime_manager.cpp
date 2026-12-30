@@ -218,11 +218,13 @@ void RuntimeManager::event_loop() {
                 }
                 return;
             }
+            if(event->type!=EventType::CPU_PROGRESS)formal_dirty_=true;
             if (event->type == EventType::JOB_RELEASE) handle_job_release(*event);
             if (event->type == EventType::NODE_COMPLETE) handle_node_complete(*event);
             if (event->type == EventType::RESOURCE_IDLE) handle_resource_idle(*event);
             if (event->type == EventType::CPU_PROGRESS) formal_progress(*event);
             if (event->type == EventType::CONFIG_COMPLETE) formal_configured(*event);
+            if (event->type == EventType::RESIDENCY_COMPLETE) formal_verified(*event);
         }
         bool backlog;
         { std::lock_guard<std::mutex> lock(eq_mutex_); backlog = !eq_.empty(); }
@@ -505,6 +507,10 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
                 ? result.actual_target.cpu_core : -1;
             node.trace.t_finish_us = result.end_time_us;
             node.trace.total_node_us = result.actual_exec_us;
+            if(result.timing.api_end_us>=result.timing.api_start_us && result.timing.api_start_us>0)
+                node.trace.device_api_us=result.timing.api_end_us-result.timing.api_start_us;
+            node.trace.device_wait_us=std::max<int64_t>(0,result.timing.shared_wait_us)+
+                std::max<int64_t>(0,result.timing.worker_start_us-result.timing.enqueued_us);
             if (node.tmpl->node_type == NodeType::CPU) {
                 node.trace.t_pre_start_us = result.start_time_us;
                 node.trace.t_pre_end_us = result.end_time_us;
@@ -536,6 +542,10 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
         if (event.execution_result) {
             const auto timings=execution_timing_tags(event.execution_result->timing);
             completion.tags.insert(timings.begin(),timings.end());
+            if(formal_){
+                const auto ref=formal_ref(node);
+                if(ref){completion.tags["formal_task_id"]=std::to_string(ref->task);completion.tags["formal_job_id"]=std::to_string(ref->job);completion.tags["formal_node_id"]=std::to_string(ref->node);}
+            }
         }
         completion.tags["device_type"] = node.tmpl->node_type == NodeType::CPU ? "CPU" :
             node.tmpl->node_type == NodeType::NPU ? "NPU" : "FPGA";

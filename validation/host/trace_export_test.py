@@ -25,6 +25,7 @@ def main():
         event("NODE_COMPLETE", 50, start_us=20, end_us=50, conservative_execution_us=40,
               actual_occupancy_us=30, processor_service_us=20, actual_cpu_core=0, error_code=0,
               tags=dict(device_type="CPU", initial_planned_start_us="10", initial_planned_end_us="80",
+                        formal_task_id="0", formal_job_id="1", formal_node_id="0",
                         initial_schedule_revision="1", submitted_planned_start_us="15",
                         submitted_planned_end_us="70", submitted_schedule_revision="2"))
         event("BACKEND_COMPLETE", 51, start_us=20, end_us=50, actual_occupancy_us=30,
@@ -40,6 +41,10 @@ def main():
               tags=dict(deadline_us="100", completed_nodes="2", total_nodes="2", unsettled_nodes="0", deadline_miss="false"))
         rows.append(dict(schema="chapter4-scheduling-trace-v1", event="PATH_RETIRED", logical_tick=1, tick_ns=1000000,
                          remaining_path_slack_ticks=5, certified_saving_ticks=0))
+        rows.append(dict(schema="chapter4-scheduling-trace-v1", event="PATH_RECLAIM", logical_tick=1,tick_ns=1000,
+                         node_task_id=0,job_id=1,node_id=0,path_id=0,certified_saving_ticks=7))
+        rows.append(dict(schema="chapter4-scheduling-trace-v1", event="PATH_RECLAIM", logical_tick=1,tick_ns=1000,
+                         node_task_id=0,job_id=1,node_id=0,path_id=1,certified_saving_ticks=5))
         source.write_text("".join(json.dumps(row) + "\n" for row in rows))
         status = Path(str(source) + ".status.json")
         status.write_text(json.dumps(dict(complete=True, written=len(rows), lost=0, failed=False)))
@@ -49,7 +54,7 @@ def main():
             node = next(csv.DictReader(stream))
             assert node["actual_execution_us"] == "20" and node["actual_occupancy_us"] == "30"
             assert node["start_error_us"] == "5" and node["end_error_us"] == "-20"
-            assert node["potential_execution_saving_us"] == "20" and node["certified_saving_us"] == "0"
+            assert node["potential_execution_saving_us"] == "20" and node["certified_saving_us"] == "7"
         with (destination / "resources.csv").open() as stream:
             intervals = list(csv.DictReader(stream))
             assert len(intervals) == 4

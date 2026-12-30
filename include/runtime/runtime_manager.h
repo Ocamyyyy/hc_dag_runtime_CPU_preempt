@@ -18,6 +18,7 @@
 #include "scheduling/formal_scheduler.h"
 #include "fpga_types.h"
 #include "runtime/trace_archive.h"
+#include "fpga_device_driver.h"
 
 enum class EventType {
     JOB_RELEASE,
@@ -25,6 +26,7 @@ enum class EventType {
     RESOURCE_IDLE,
     CPU_PROGRESS,
     CONFIG_COMPLETE,
+    RESIDENCY_COMPLETE,
     SHUTDOWN
 };
 
@@ -47,6 +49,8 @@ struct RuntimeEvent {
     std::string release_error;
     std::optional<ExecutionProgress> progress;
     std::optional<ReconfigurationResult> configuration_result;
+    std::optional<FpgaDriverResult> residency_result;
+    uint64_t residency_request_id{0};
     bool logical_release{false};
     bool logical_cancelled{false};
 };
@@ -138,6 +142,8 @@ public:
     RuntimeTotals totals() const;
     void set_configuration_reuse(std::vector<chapter4::ResidentIdentity> whitelist);
     void set_soft_queue_capacity(unsigned capacity);
+    void set_serial_device_domain(bool enabled) { serial_device_domain_=enabled; }
+    void set_residency_verification(bool enabled) { verify_reuse_=enabled; }
     std::map<std::string,SoftStreamStatistics> soft_statistics() const;
 
 private:
@@ -175,8 +181,14 @@ private:
         int resource{-1};
         chapter4::Tick start{0}, end{0}, rec_end{0};
         bool configuring{false};
+        bool verifying{false};
     };
     std::map<int,DeviceFlight> formal_devices_;
+    bool serial_device_domain_{false}, formal_dirty_{true};
+    std::string device_lease_job_;
+    bool verify_reuse_{false};
+    std::set<chapter4::Ref> verified_reuse_;
+    void formal_verified(const RuntimeEvent& event);
     struct DeviceBatch {
         std::deque<chapter4::Ref> members;
         chapter4::Tick end{0};
@@ -197,7 +209,7 @@ private:
     std::vector<chapter4::Saving> pending_savings_;
     std::map<chapter4::Ref, std::pair<std::string,std::string>> formal_owners_;
     std::set<chapter4::Ref> formal_budgeted_;
-    std::set<std::pair<int,chapter4::Tick>> formal_releases_;
+    std::map<int,chapter4::Tick> formal_releases_;
     std::map<chapter4::Ref,int64_t> formal_service_;
     uint64_t next_configuration_id_{1};
     chapter4::Tick formal_tick() const;

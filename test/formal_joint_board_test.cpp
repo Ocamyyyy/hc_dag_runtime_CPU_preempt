@@ -30,8 +30,9 @@ struct Options {
     bool experimental_npu_dpr{false},acknowledge_unverified_dpr{false};
     std::string firmware_root{"/lib/firmware"};
     std::string firmware_mode{"external"};
-    std::string timing_mode{"CONSERVATIVE_COMPATIBLE"};
-    bool configuration_reuse{false};
+    std::string timing_mode{"ACTUAL_FEEDBACK"};
+    bool configuration_reuse{true};
+    bool reuse_requested{false};
     unsigned soft_queue_capacity{3};
     int64_t timeout_ms{180000},window_ms{900001};
 };
@@ -44,8 +45,8 @@ Options parse(int argc,char** argv) {
         else if(option=="--single-job"){result.single=true;result.single_requested=true;}
         else if(option=="--periodic"){result.periodic=true;result.single=false;}
         else if(option=="--verify-assets")result.verify_assets=true;
-        else if(option=="--no-rm-reuse")result.configuration_reuse=false;
-        else if(option=="--rm-reuse")result.configuration_reuse=true;
+        else if(option=="--no-rm-reuse"){result.configuration_reuse=false;result.reuse_requested=true;}
+        else if(option=="--rm-reuse"){result.configuration_reuse=true;result.reuse_requested=true;}
         else if(option=="--experimental-npu-dpr")result.experimental_npu_dpr=true;
         else if(option=="--acknowledge-unverified-dpr")result.acknowledge_unverified_dpr=true;
         else if(option=="--confirm-current-boot"){}
@@ -78,6 +79,7 @@ Options parse(int argc,char** argv) {
     if(result.single_requested&&result.periodic)throw std::invalid_argument("--single-job and --periodic are exclusive");
     if(result.sar_mode!="Normal"&&result.sar_mode!="ReferenceReplay")throw std::invalid_argument("unknown SAR input mode");
     if(result.timing_mode!="ACTUAL_FEEDBACK"&&result.timing_mode!="CONSERVATIVE_COMPATIBLE")throw std::invalid_argument("unknown timing mode");
+    if(result.timing_mode=="CONSERVATIVE_COMPATIBLE" && !result.reuse_requested)result.configuration_reuse=false;
     if(result.configuration_reuse && result.timing_mode!="ACTUAL_FEEDBACK")throw std::invalid_argument("RM reuse requires ACTUAL_FEEDBACK residual safety checks; fixed-model baseline must retain its timing assumptions");
     if(result.firmware_mode!="external"&&result.firmware_mode!="bundled")throw std::invalid_argument("firmware-mode must be external or bundled");
     if(result.periodic&&result.timeout_ms<=result.window_ms)throw std::invalid_argument("periodic mode requires timeout longer than its release window");
@@ -165,7 +167,7 @@ int main(int argc,char** argv) {
         const auto config=read_json(config_path);
         if(config.at("schema")!="formal-pilot-single-job-v1")throw std::invalid_argument("wrong pilot configuration schema");
         const auto deployment=chapter4::FrozenDeployment::load(local(options.root,
-            config_path.parent_path()/config.at("deployment_package").get<std::string>()).string());
+            config_path.parent_path()/config.at("deployment_package").get<std::string>()).string(),config.value("expected_manifest_sha256",std::string{}));
         const auto topology=RuntimeCpuTopology::load(local(options.root,config_path.parent_path()/config.at("topology").get<std::string>()).string());
         PilotRmBindings bindings;
         for(const auto& binding:config.at("rm_bindings")) {
@@ -265,10 +267,14 @@ int main(int argc,char** argv) {
         }
         report["fpga_manager"]=manager;
         std::vector<std::string> errors;
+        if(config.contains("calibration_parameters")){
+            try{chapter4::validate_reserved_demands(deployment.contract,local(options.root,config_path.parent_path()/config.at("calibration_parameters").get<std::string>()).string(),
+                {{0,"hard_eo"},{1,"hard_sar"},{2,"soft_eo"},{3,"soft_eo"}});report["calibration_budget_match"]=true;}
+            catch(const std::exception& error){report["calibration_budget_match"]=false;errors.push_back(std::string("NEW_FREEZE_REQUIRED: ")+error.what());}
+        }else{report["calibration_budget_match"]=false;errors.push_back("NEW_FREEZE_REQUIRED: calibration_parameters must be bound to a reviewed frozen deployment");}
         if(!eo_sdk_available())errors.push_back("AArch64 real EO/SDK adapter not compiled");
         if(!all_bindings)errors.push_back("one or more real function/resource/CPU safe-point bindings missing");
         if(!assets_valid)errors.push_back("missing or mismatched local model/input/reference/SDK asset package");
-        if(!options.single)errors.push_back("this hardware integration milestone supports --single-job only; periodic hardware runs are not qualified");
         if(!options.experimental_npu_dpr)errors.push_back("explicit --experimental-npu-dpr --acknowledge-unverified-dpr required for this Session-resident DPR experiment");
         report["boot_file_checked"]=false;
         report["device_worker_architecture"]={{"workers",{"CONFIG","RP0","RP1","NPU"}},
@@ -338,11 +344,12 @@ int main(int argc,char** argv) {
             auto driver=std::make_shared<EoDeviceDriver>(session,registry,mapping,topology.device_core,firmware);
             std::vector<RpCompatibilityEntry> compatibility;
             for(const auto& entry:firmware)compatibility.push_back({entry.resource_id,entry.rp_id,entry.function_id,entry.configuration_id});
-            struct DeviceEvents{std::mutex mutex;std::vector<FpgaEvent> events;bool overflow{false};};
-            auto device_events=std::make_shared<DeviceEvents>();
+            auto device_events=std::make_shared<TraceArchive>((output.string()+".fpga_events.jsonl"),4096,8*1024*1024,topology.housekeeping_core);
             auto fpga=std::make_shared<FpgaBackend>(driver,compatibility,[device_events](FpgaEvent event){
-                std::lock_guard<std::mutex> lock(device_events->mutex);
-                if(device_events->events.size()==4096)device_events->overflow=true;else device_events->events.push_back(event);
+                device_events->append(Json{{"domain",static_cast<int>(event.domain)},{"event",static_cast<int>(event.type)},
+                    {"request_id",event.request_id},{"resource_id",event.resource_id},{"rp_id",event.rp_id},{"function_id",event.function_id},
+                    {"configuration_id",event.bitstream_id},{"start_monotonic_us",event.start_time_us},{"end_monotonic_us",event.end_time_us},
+                    {"error_code",event.error_code},{"phase",event.request_id>=UINT64_MAX-1?"INITIALIZATION":"TASK"}}.dump());
             },FpgaBackendResourceMode::DYNAMIC_RECONFIGURABLE,registry);
             ExperimentResources resources;resources.backends[10]=resources.backends[11]=fpga;
             resources.backends[20]=std::make_shared<NpuBackend>(driver,registry);
@@ -373,11 +380,11 @@ int main(int argc,char** argv) {
                 initialization.close();return bool(initialization);
             };
             resources.payload_factory=[&,references](int identity,uint64_t sequence){
-                if(sequence!=1)throw std::runtime_error("single-job real factory does not release periodic work");
+                const auto suffix="task"+std::to_string(identity)+"_job"+std::to_string(sequence);
                 RuntimeEvent event;event.type=EventType::JOB_RELEASE;event.task_template=tasks.at(identity);
-                if(identity==0)event.node_payloads=bind_eo_private_payloads(0,(output/"hard_eo_cpu_job1").string());
+                if(identity==0)event.node_payloads=bind_eo_private_payloads(0,(output/("hard_eo_cpu_"+suffix)).string());
                 else if(identity==1)event.node_payloads=bind_sar_payloads(local(options.root,"data/sar").string(),
-                    (output/"sar_job1").string(),false,options.sar_mode=="ReferenceReplay"?SarDataMode::ReferenceReplay:SarDataMode::Normal,*references);
+                    (output/("sar_"+suffix)).string(),false,options.sar_mode=="ReferenceReplay"?SarDataMode::ReferenceReplay:SarDataMode::Normal,*references);
                 else{
                     const auto image=local(options.root,"data/eo/soft/input.jpg");std::ifstream stream(image,std::ios::binary);
                     const auto bytes=std::filesystem::file_size(image);auto storage=std::make_shared<BufferStorage>(bytes);
@@ -387,6 +394,8 @@ int main(int argc,char** argv) {
                 for(const auto& node:tasks.at(identity)->nodes){
                     auto invocation=std::make_shared<InvocationPayload>(*std::dynamic_pointer_cast<const InvocationPayload>(event.node_payloads.at(node.node_id)));
                     invocation->trace_tags["task_stream_id"]=std::to_string(identity);
+                    if(identity==0 && node.node_id=="InputUpload")invocation->trace_tags["device_transaction"]="begin";
+                    if(identity==0 && node.node_id=="NPU")invocation->trace_tags["device_transaction"]="end";
                     invocation->trace_tags["device_worker_policy"]="FOUR_CPU2_DEVICE_WORKERS_SHARED_W3_SESSION_GUARDED";
                     event.node_payloads[node.node_id]=invocation;
                     ExecutionRequest request;request.request_id=1;request.job_id="initial-payload-check";request.node_id=node.node_id;
@@ -397,20 +406,17 @@ int main(int argc,char** argv) {
                 return event;
             };
             resources.hardware_qualified=true;
+            resources.archive_health=[device_events]{const auto state=device_events->stats();return !state.failed && !state.lost;};
+            resources.serial_device_domain=true;
             for(const auto& entry:inventory.at("firmware"))resources.residency_whitelist.push_back({
                 entry.at("resource_id"),entry.at("rp_id"),inventory.at("hardware_profile"),entry.at("rm"),entry.at("sha256"),entry.at("configuration_id")});
             resources.initialization_evidence="EXPLICIT_EXPERIMENTAL_AUTHORIZATION; VERIFIED_ASSET_SHA; ACTUAL_INITIAL_BYPASS_CHECK_BEFORE_EPOCH; NOT_A_HARDWARE_SAFETY_CERTIFICATE";
-            ExperimentOptions experiment;experiment.single_job=true;experiment.timeout_ms=options.timeout_ms;experiment.window_end=options.window_ms;
+            ExperimentOptions experiment;experiment.single_job=options.single;experiment.timeout_ms=options.timeout_ms;experiment.window_end=options.window_ms;
             experiment.timing_mode=options.timing_mode=="ACTUAL_FEEDBACK"?RuntimeTimingMode::ACTUAL_FEEDBACK:RuntimeTimingMode::CONSERVATIVE_COMPATIBLE;
             experiment.configuration_reuse=options.configuration_reuse;experiment.soft_queue_capacity=options.soft_queue_capacity;
             experiment.output_directory=output.string();experiment.cancelled=[](){return stopped!=0;};
-            const auto save_events=[&]{std::ofstream stream(output/"fpga_events.jsonl");
-                for(const auto& event:device_events->events)stream<<Json{{"domain",static_cast<int>(event.domain)},{"event",static_cast<int>(event.type)},
-                    {"request_id",event.request_id},{"resource_id",event.resource_id},{"rp_id",event.rp_id},{"function_id",event.function_id},
-                    {"configuration_id",event.bitstream_id},{"start_monotonic_us",event.start_time_us},{"end_monotonic_us",event.end_time_us},{"error_code",event.error_code},
-                    {"phase",event.domain==FpgaOperationDomain::CONFIGURATION?(event.request_id>=UINT64_MAX-1?"INITIALIZATION_DPR":"TASK_DPR"):"TASK_EXECUTION"}}.dump()<<'\n';
-                stream<<Json{{"recording_complete",!device_events->overflow},{"initial_bypass_events_included",true}}.dump()<<'\n';
-                stream.close();if(!stream||device_events->overflow)throw std::runtime_error("device event archive incomplete");
+            const auto save_events=[&]{device_events->close();
+                if(!device_events->stats().complete())throw std::runtime_error("device event archive incomplete");
                 Json workers=Json::array();
                 for(const auto& worker:driver->statistics())workers.push_back({{"name",worker.name},{"target_core",worker.target_core},
                     {"actual_core",worker.actual_core},{"affinity_error",worker.affinity_error},

@@ -23,6 +23,10 @@ int main(int argc, char** argv) {
         const auto frozen = chapter4::FrozenDeployment::load(root.string());
         const auto latest_root=root.parent_path()/"formal_dual_soft_20261229_v2";
         const auto latest=chapter4::FrozenDeployment::load(latest_root.string());
+        const auto explicitly_pinned=chapter4::FrozenDeployment::load(latest_root.string(),"70a51eeb9816710e1a118944f31a7b1b60707c097cf0f2b5b909799d97b79004");
+        require(explicitly_pinned.mapping_id==latest.mapping_id,"explicit manifest pin validates whole external release");
+        bool bad_pin=false;try{chapter4::FrozenDeployment::load(latest_root.string(),std::string(64,'0'));}catch(const std::exception&){bad_pin=true;}
+        require(bad_pin,"wrong external manifest pin rejected");
         require(latest.mapping_id=="72ee495fa78ee209"&&latest.release_commit=="167a0c14f8695eb932bd55deae16de5c800c07e7",
                 "v2 release metadata comes from the pinned tag rather than old manifest source_commit");
         require(latest.contract.source_sha256=="8a15e7900abb66ee15d00cfa18a0d0790567fddfab7c9c4dfa5b4ea1700901e6","v2 complete interface identity");

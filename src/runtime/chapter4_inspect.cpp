@@ -33,7 +33,6 @@ int main(int argc, char** argv) {
             if (!deployment.empty() || !input.empty() || !digest.empty()) throw std::invalid_argument("--scenario is exclusive");
             std::ifstream stream(scenario); profile = nlohmann::json::parse(stream);
             if (profile.at("schema")!="chapter4-runtime-deployment-profile-v1" ||
-                profile.at("features").at("hard_resident_dpr_skip")!=false ||
                 profile.at("features").at("certified_slack_reclaim")!=false)
                 throw std::invalid_argument("unsupported or uncertified deployment profile");
             deployment=(std::filesystem::path(scenario).parent_path()/profile.at("deployment_package").get<std::string>()).string();
@@ -57,6 +56,7 @@ int main(int argc, char** argv) {
             result["sar_input_mode"] = profile.at("sar_input_mode");
             result["qualification_blockers"] = profile.at("qualification_blockers");
             result["logical_to_physical"] = profile.at("logical_to_physical");
+            result["runtime_features"] = profile.at("features");
         }
         if (frozen) {
             result["frozen_release_commit"] = frozen->release_commit;

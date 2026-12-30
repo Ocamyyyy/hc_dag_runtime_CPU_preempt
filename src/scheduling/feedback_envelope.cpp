@@ -4,6 +4,32 @@
 #include <stdexcept>
 
 namespace chapter4 {
+void FormalScheduler::set_release_limits(std::map<int,unsigned> limits) {
+    if(revision_)throw std::logic_error("release limits must precede scheduling");
+    release_limits_=std::move(limits);
+}
+bool FormalScheduler::release_allowed(int identity,Tick release)const{
+    const auto& task=contract_.tasks.at(identity);
+    const auto limit=release_limits_.find(identity);
+    return release>=task.offset && (release-task.offset)%task.period==0 &&
+        (limit==release_limits_.end() || (release-task.offset)/task.period<limit->second);
+}
+void FormalScheduler::advance_clock(Tick now){
+    if(now<now_)throw std::invalid_argument("nonmonotonic scheduler clock");
+    if(now!=now_){now_=now;++revision_;}
+}
+void FormalScheduler::reassess_feedback(){
+    if(!feedback_ || !overrun_ || !safety_reasons_.empty() || !unsettled_overruns_.empty())return;
+    if(!feedback_headroom(0))return;
+    for(const auto& entry:current_)if(entry.second<0)return;
+    overrun_=false;++revision_;
+    record_trace({"SOFT_ADMISSION_RESTORED",now_,{-1,0,-1},{},0,0,0,"settled demands, residual deadlines and retained path commitments checked"});
+}
+void FormalScheduler::clear_prediction_failure(){
+    if(feedback_ && safety_reasons_.erase("Hard prediction infeasible; remaining upper demand not certified")){
+        ++revision_;reassess_feedback();
+    }
+}
 void FormalScheduler::enable_actual_feedback() {
     if (revision_ || !committed_.empty()) throw std::logic_error("select feedback before scheduling");
     feedback_ = true;
@@ -38,15 +64,17 @@ std::optional<Tick> FormalScheduler::feedback_headroom(Tick added) const {
     for (const auto& entry : schedule_)
         jobs[{entry.second.task,entry.second.release}] = &entry.second;
     const auto future = [&](const Task& task,Tick end,auto visitor) {
-        Tick index = now_ <= task.offset ? 0 : (now_-task.offset)/task.period;
+        const auto retired_task=retired_release_.find(task.id);
+        Tick index=retired_task==retired_release_.end()?0:(retired_task->second-task.offset)/task.period+1;
         unsigned count = 0;
         for (;; ++index) {
             if (++count > 100000 || index > (INT64_MAX-task.offset)/task.period)
                 throw std::runtime_error("feedback release horizon exceeded");
             const Tick release = checked_add(task.offset,index*task.period);
+            if(!release_allowed(task.id,release))break;
             if (release > end) break;
             const auto retired = retired_release_.find(task.id);
-            if (release < now_ || jobs.count({task.id,release}) ||
+            if (jobs.count({task.id,release}) ||
                 (retired != retired_release_.end() && release <= retired->second)) continue;
             visitor(release);
         }
@@ -65,6 +93,28 @@ std::optional<Tick> FormalScheduler::feedback_headroom(Tick added) const {
         for (const auto& entry : jobs) work = checked_add(work,residual(contract_.tasks.at(entry.first.first),entry.second));
         for (const auto& entry : contract_.tasks) if (entry.second.hard)
             future(entry.second,deadline-1,[&](Tick) { work = checked_add(work,residual(entry.second,nullptr)); });
+        Tick priority_work=blocking;
+        for(const auto& entry:jobs)if(entry.first.first<=target.first->id)
+            priority_work=checked_add(priority_work,residual(contract_.tasks.at(entry.first.first),entry.second));
+        for(const auto& entry:contract_.tasks)if(entry.second.hard && entry.first<=target.first->id)
+            future(entry.second,deadline-1,[&](Tick){priority_work=checked_add(priority_work,residual(entry.second,nullptr));});
+        const auto current=jobs.find({target.first->id,target.second});
+        for(const auto& entry:target.first->nodes){
+            if(current!=jobs.end() && current->second->completed.count(entry.first))continue;
+            Tick lower_block=0,rec_block=0;
+            for(const auto& lower:contract_.tasks)if(!lower.second.hard || lower.first>target.first->id)
+                for(const auto& possible:lower.second.nodes){
+                    const auto& other=possible.second;
+                    const bool device=entry.second.type!=NodeType::CPU && other.type!=NodeType::CPU;
+                    if(entry.second.resource==other.resource || (device && contract_.serial_device_domain) ||
+                       (entry.second.type==NodeType::CPU && other.type==NodeType::CPU && other.resource<0))
+                        lower_block=std::max(lower_block,checked_add(other.execution,other.reconfiguration));
+                    if(entry.second.type==NodeType::FPGA && other.type==NodeType::FPGA && entry.second.resource!=other.resource)
+                        rec_block=std::max(rec_block,other.reconfiguration);
+                }
+            priority_work=checked_add(priority_work,checked_add(lower_block,rec_block));
+        }
+        work=std::min(work,priority_work);
         const Tick available = deadline-std::max(now_,target.second);
         if (available < work) return {};
         margin = std::min(margin,available-work);
@@ -83,13 +133,15 @@ Admission FormalScheduler::assess_feedback(Candidate candidate) const {
         if (!task.hard) continue;
         std::map<Tick,const JobSnapshot*> releases;
         for (const auto& job : schedule_) if (job.second.task == task.id) releases[job.second.release] = &job.second;
-        Tick index = now_ <= task.offset ? 0 : (now_-task.offset)/task.period;
+        const auto retired_task=retired_release_.find(task.id);
+        Tick index=retired_task==retired_release_.end()?0:(retired_task->second-task.offset)/task.period+1;
         for (unsigned count=0;;++count,++index) {
             if (count >= 100000 || index > (INT64_MAX-task.offset)/task.period) throw std::runtime_error("feedback admission horizon exceeded");
             const Tick release = checked_add(task.offset,index*task.period);
+            if(!release_allowed(task.id,release))break;
             if (release > end) break;
             const auto retired = retired_release_.find(task.id);
-            if (release >= now_ && !releases.count(release) &&
+            if (!releases.count(release) &&
                 (retired == retired_release_.end() || release > retired->second)) releases[release] = nullptr;
         }
         for (const auto& release : releases) for (const auto& path : task.paths) {

@@ -237,12 +237,12 @@ void unified_budget_case() {
     };
     release(1);until([&]{return fpga_driver->pending(true);});release(2);
     until([&] {
-        bool ready=false;unsigned plans=0;
+        bool ready=false;unsigned decisions=0;
         for(const auto& event:manager.trace_snapshot()) {
             if(event.event=="NODE_READY"&&event.task_id=="unified-2")ready=true;
-            if(ready&&event.event=="PREDICTION_REPLAN")++plans;
+            if(ready&&event.event=="SCHEDULER_DECISION")++decisions;
         }
-        return plans>=4;
+        return decisions>=1;
     });
     check(now()-manager.release_epoch_us()<1000000,"future Hard release not skipped by test");
     manager.stop();

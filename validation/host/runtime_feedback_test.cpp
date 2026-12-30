@@ -85,6 +85,46 @@ void ledger_cases() {
     }
     future.record_overrun({0,1,1},21,20);
     check(!future.assess({ActionKind::Fpga,10,1,0}).accepted,"budget overrun still closes admission");
+
+    auto signed_contract=chain_contract();
+    for(auto& path:signed_contract.tasks.at(0).initial_slack)path.second=100;
+    FormalScheduler signed_ledger(signed_contract);signed_ledger.enable_actual_feedback();
+    JobSnapshot signed_job;signed_job.task=0;signed_job.id=1;
+    auto signed_jobs=predict_hard(signed_contract,{{{0,1},signed_job}},0);signed_ledger.update(signed_jobs,0);
+    signed_ledger.record_overrun({0,1,0},13,10);
+    check(signed_ledger.remaining({0,0,affected})==97 && signed_ledger.remaining({0,0,unrelated})==100,"negative feedback is path-local");
+    signed_ledger.record_overrun({0,1,0},13,10);
+    check(signed_ledger.remaining({0,0,affected})==97,"duplicate running excess is not charged twice");
+    signed_ledger.record_overrun({0,1,0},15,10);
+    check(signed_ledger.remaining({0,0,affected})==95 && !signed_ledger.soft_enabled(),"incremental running excess charged once and admission paused");
+    signed_jobs.at({0,1}).completed.insert(0);signed_jobs=predict_hard(signed_contract,signed_jobs,15);signed_ledger.update(signed_jobs,15);
+    signed_ledger.record_saving({{0,1,0},10,15,0,0,true,true,true});
+    check(signed_ledger.remaining({0,0,affected})==95 && signed_ledger.soft_enabled(),"final settlement preserves prior debit and allows safe re-evaluation");
+    signed_ledger.record_saving({{0,1,0},10,15,0,0,true,true,true});
+    check(signed_ledger.remaining({0,0,affected})==95,"duplicate final overrun unchanged");
+    signed_ledger.suspend_soft("Hard prediction infeasible; remaining upper demand not certified");
+    check(!signed_ledger.soft_enabled(),"infeasible prediction pauses admission");
+    signed_ledger.clear_prediction_failure();
+    check(signed_ledger.soft_enabled(),"feasible residual analysis may clear only the transient prediction gate");
+    signed_ledger.suspend_soft("unrecovered hardware failure");signed_ledger.clear_prediction_failure();
+    check(!signed_ledger.soft_enabled(),"prediction recovery must not clear a hardware failure gate");
+
+    FormalScheduler finite(contract);finite.set_release_limits({{0,1}});finite.enable_actual_feedback();
+    auto finite_jobs=predict_hard(contract,{{{0,1},fresh}},0);finite.update(finite_jobs,0);
+    const auto finite_action=finite.assess({ActionKind::Npu,20,110,0});
+    check(finite_action.accepted && finite.commit(finite_action,"finite-action") && finite.future_reservations().empty(),"finite release scope does not reserve nonexistent future jobs");
+    auto separated=chain_contract();separated.tasks.clear();
+    Schedule separated_jobs;
+    for(int identity:{0,1}){
+        Task task;task.id=identity;task.priority=identity;task.name="separated"+std::to_string(identity);task.hard=true;
+        task.period=1000;task.deadline=identity?200:20;
+        Node node;node.id=0;node.external_id="work";node.type=NodeType::CPU;node.resource=identity;node.execution=identity?100:2;
+        task.nodes[0]=node;task.analyze();for(const auto& path:task.paths)task.initial_slack[path.first]=100;
+        separated.tasks[identity]=task;JobSnapshot snapshot;snapshot.task=identity;snapshot.id=1;separated_jobs[{identity,1}]=snapshot;
+    }
+    FormalScheduler priority_envelope(separated);priority_envelope.enable_actual_feedback();
+    priority_envelope.update(predict_hard(separated,separated_jobs,0),0);
+    check(priority_envelope.assess({ActionKind::Npu,20,1,0}).accepted,"unrelated lower-priority CPU work is not all serialized into higher-priority response");
 }
 
 class ManualDriver final : public IFpgaDeviceDriver {
@@ -93,6 +133,12 @@ public:
     bool configure_async(ReconfigurationRequest,CompletionCallback callback) override { return accept(true,std::move(callback)); }
     bool execute_async(ExecutionRequest,CompletionCallback callback) override { return accept(false,std::move(callback)); }
     bool reset_rp(int,int) override { return false; }
+    bool verify_residency_async(ReconfigurationRequest,CompletionCallback callback)override{
+        std::lock_guard<std::mutex> lock(mutex_);if(closed_)return false;
+        verification_threads_.emplace_back([callback=std::move(callback)]()mutable{
+            FpgaDriverResult result;result.success=true;result.start_time_us=result.end_time_us=stamp();callback(std::move(result));
+        });return true;
+    }
     bool pending(bool configuration) { std::lock_guard<std::mutex> lock(mutex_);return callback_ && configuration_==configuration; }
     unsigned configurations() { std::lock_guard<std::mutex> lock(mutex_);return configurations_; }
     void finish() {
@@ -103,8 +149,10 @@ public:
     }
     void shutdown() override {
         CompletionCallback callback;
-        {std::lock_guard<std::mutex> lock(mutex_);closed_=true;callback=std::move(callback_);}
+        std::vector<std::thread> verifications;
+        {std::lock_guard<std::mutex> lock(mutex_);closed_=true;callback=std::move(callback_);verifications=std::move(verification_threads_);}
         if (callback) {FpgaDriverResult result;result.error_code=7;result.start_time_us=result.end_time_us=stamp();callback(std::move(result));}
+        for(auto& thread:verifications)thread.join();
     }
 private:
     bool accept(bool configuration,CompletionCallback callback) {
@@ -112,6 +160,7 @@ private:
         configuration_=configuration;if(configuration)++configurations_;callback_=std::move(callback);return true;
     }
     std::mutex mutex_;CompletionCallback callback_;bool closed_{false},configuration_{false};unsigned configurations_{0};
+    std::vector<std::thread> verification_threads_;
 };
 
 void residency_and_queue_cases() {
@@ -133,6 +182,7 @@ void residency_and_queue_cases() {
     dispatcher->register_execution_backend(10,fpga);manager.set_dispatcher(dispatcher);
     auto scheduler=std::make_shared<FormalScheduler>(contract);scheduler->enable_actual_feedback();
     manager.set_formal_scheduler(scheduler);manager.set_soft_queue_capacity(1);
+    manager.set_residency_verification(true);
     manager.set_configuration_reuse({{10,0,"test-shell","FFT",std::string(64,'a'),1},{10,0,"test-shell","NMS",std::string(64,'b'),2}});
     std::map<int,std::shared_ptr<TaskTemplate>> tasks;
     for(int identity=0;identity<4;++identity)tasks[identity]=std::make_shared<TaskTemplate>(instantiate_template(contract,identity,

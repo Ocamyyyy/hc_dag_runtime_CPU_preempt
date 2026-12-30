@@ -15,9 +15,15 @@ std::string FormalScheduler::trace_row(const Trace& event) const {
             {"soft_debit_ticks", event.debit}, {"candidate_execution_saving_ticks", event.execution_candidate},
             {"remaining_path_slack_ticks",event.remaining_budget}, {"initial_path_slack_ticks",event.initial_budget},
             {"candidate_configuration_saving_ticks", event.configuration_candidate},
-            {"certified_saving_ticks", event.certified}, {"used_saving_ticks", 0},
-            {"feedback_certificate",feedback_ ? "SERIAL_RESIDUAL_ENVELOPE_V1" : "NONE"},
+            {"certified_saving_ticks", event.certified}, {"used_saving_ticks", event.used},
+            {"feedback_certificate",feedback_ ? "PRIORITY_RESOURCE_OR_SERIAL_ENVELOPE_V2" : "NONE"},
             {"detail", event.detail}, {"hardware_certified", false}};
+    const bool loss=event.event=="PATH_OVERRUN_DEBIT";
+    row["overrun_debit_ticks"]=loss?event.debit:0;
+    row["before_path_slack_ticks"]=event.event=="PATH_RECLAIM"?event.remaining_budget-event.certified:
+        event.event=="PATH_DEBIT" || loss?event.remaining_budget+event.debit:event.remaining_budget;
+    row["execution_delta_ticks"]=loss && event.detail.rfind("execution",0)==0?-event.debit:event.execution_candidate;
+    row["configuration_delta_ticks"]=loss && event.detail.rfind("configuration",0)==0?-event.debit:event.configuration_candidate;
     return row.dump();
 }
 

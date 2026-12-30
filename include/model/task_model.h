@@ -137,6 +137,7 @@ struct TaskTemplate {
 // Trace 数据结构（节点级时间戳记录）
 // ============================================================
 struct NodeTrace {
+    int64_t device_api_us{-1}, device_wait_us{0};
     int64_t logical_service_us{0}, logical_release_monotonic_us{0};
     int64_t configuration_submit_us{0};
     int64_t initial_planned_start_us{-1}, initial_planned_end_us{-1};
