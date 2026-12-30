@@ -15,6 +15,8 @@ static char resident[2][16];
 static FILE *operation_log;
 static pthread_mutex_t probe_mutex=PTHREAD_MUTEX_INITIALIZER;
 static DagFftNpuProbe *armed_probe;
+static DagFftNpuProbe *prepared_probe;
+static int probe_quarantined;
 static _Thread_local DagFftNpuProbe *active_probe;
 void dag_shared_record(const char *event_name,const char *detail){
  if(!operation_log)return;
@@ -51,6 +53,7 @@ static int live(void){
  return first==second&&(second&1u)?0:errorf("shared MIG mirrors differ or calibration invalid");
 }
 int dag_shared_ready(void){
+ if(probe_quarantined||(armed_probe&&active_probe!=armed_probe))return -1;
  if(live())return -1;
  W3Context *context=w3_current;Hardware *hardware=&context->b.hw;
  const int compute_only=active_probe&&context->b.npu_pending;
@@ -125,23 +128,70 @@ int dag_shared_fft_route(unsigned mode,unsigned samples){
  if(fft_init(protocol,mode)||protocol->bus.write(protocol->bus.opaque,2,0,3))return -1;
  fft_samples=samples;return 0;
 }
-int dag_shared_fft_frame(const unsigned char *input,unsigned char *output,unsigned bytes){
- if(!input||!output||bytes!=fft_samples*4||!fft_samples||dag_shared_ready())return -1;
+static int fft_prepare_frame(const unsigned char *input,unsigned bytes){
  Hardware *hardware=&w3_current->b.hw;Protocol *protocol=&hardware->p;
+ DagFftNpuProbeTimeline *timeline=active_probe?&active_probe->timeline:NULL;
  Buffer source=fft_source,destination=fft_destination;
  source.bytes=source.rounded=destination.bytes=destination.rounded=bytes;
- if(buffer_upload(hardware,&source,input,0x51)||buffer_upload(hardware,&destination,NULL,0x96)||cache_sync(hardware,0)||
-    dma_prepare(protocol,1)||dma_prepare(protocol,0))return -1;
+ if(timeline)timeline->fill_begin_ns=w3_ns();
+ if(buffer_upload(hardware,&source,input,0x51)||buffer_upload(hardware,&destination,NULL,0x96))return -1;
+ if(timeline){timeline->fill_end_ns=w3_ns();timeline->cache_device_begin_ns=w3_ns();}
+ if(cache_sync(hardware,0))return -1;
+ if(timeline){timeline->cache_device_end_ns=w3_ns();timeline->dma_prepare_begin_ns=w3_ns();}
+ if(dma_prepare(protocol,1)||dma_prepare(protocol,0))return -1;
+ if(timeline)timeline->dma_prepare_end_ns=w3_ns();
+ return 0;
+}
+static int probe_busy_samples(Protocol *protocol){
+ DagFftNpuProbe *probe=active_probe;
+ if(!probe||!w3_current->b.npu_pending)return 0;
+ const uint64_t deadline=w3_ns()+(uint64_t)w3_current->timeout*1000000u;
+ while(probe->busy_sample_count<128&&w3_ns()<deadline){
+  DagFftNpuBusySample *sample=&probe->busy_samples[probe->busy_sample_count];
+  sample->dma_before_ns=w3_ns();sample->status_before=protocol->bus.read(protocol->bus.opaque,0,0x34);
+  if(sample->status_before&(DMA_ERR|8u|1u))return -1;
+  if(sample->status_before&0x1002u)break;
+  sample->npu_begin_ns=w3_ns();uint32_t layers;
+  if(b1_runtime_read(&w3_current->b,0xc,&layers))return -1;
+  sample->npu_end_ns=w3_ns();sample->layers=layers&65535u;
+  sample->status_after=protocol->bus.read(protocol->bus.opaque,0,0x34);sample->dma_after_ns=w3_ns();
+  if(sample->status_after&(DMA_ERR|8u|1u)||sample->layers>probe->expected_layers)return -1;
+  ++probe->busy_sample_count;
+  if(sample->status_after&0x1002u)break;
+  for(unsigned index=0;index+1<probe->busy_sample_count;++index){
+   const DagFftNpuBusySample *previous=&probe->busy_samples[index];
+   if(!((previous->status_before|previous->status_after)&(DMA_ERR|8u|0x1003u))&&
+      previous->layers<sample->layers&&sample->layers<probe->expected_layers){probe->busy_progress_verified=1;break;}
+  }
+  if(probe->busy_progress_verified)break;
+  if(interrupted)return -1;
+ }
+ return 0;
+}
+static int fft_execute_prepared(unsigned char *output,unsigned bytes,int clean_after){
+ Hardware *hardware=&w3_current->b.hw;Protocol *protocol=&hardware->p;
+ DagFftNpuProbeTimeline *timeline=active_probe?&active_probe->timeline:NULL;
+ Buffer source=fft_source,destination=fft_destination;
+ source.bytes=source.rounded=destination.bytes=destination.rounded=bytes;
+ if(!hardware->cache_device||hardware->active||protocol->active||(protocol->prepared&3u)!=3u)return -1;
  hardware->clean=hardware->input_drained=0;hardware->active=1;
  uint64_t started=w3_ns();
+ if(timeline)timeline->s2mm_begin_ns=w3_ns();
  if(dma_submit(protocol,1,destination.phys,bytes))goto failed;
+ if(timeline)timeline->s2mm_end_ns=w3_ns();
  if(active_probe&&w3_current->b.npu_pending){
   uint32_t layers;
   if(b1_runtime_read(&w3_current->b,0xc,&layers))goto failed;
   active_probe->layers_before=layers&65535u;active_probe->layer_before_ns=w3_ns();
  }
  if(active_probe)active_probe->mm2s_begin_ns=w3_ns();
- if(dma_submit(protocol,0,source.phys,bytes)||dma_wait(protocol,0,bytes)||dma_wait(protocol,1,bytes))goto failed;
+ const uint64_t mm2s_begin=w3_ns();
+ if(dma_submit(protocol,0,source.phys,bytes))goto failed;
+ const uint64_t mm2s_end=w3_ns();
+ if(timeline)timeline->mm2s_end_ns=w3_ns();
+ if(probe_busy_samples(protocol))goto failed;
+ if(dma_wait(protocol,0,bytes)||dma_wait(protocol,1,bytes))goto failed;
+ const uint64_t completion=w3_ns();
  if(active_probe)active_probe->dma_complete_ns=w3_ns();
  if(active_probe&&w3_current->b.npu_pending){
   uint32_t layers;
@@ -149,21 +199,39 @@ int dag_shared_fft_frame(const unsigned char *input,unsigned char *output,unsign
   active_probe->layers_after=layers&65535u;active_probe->layer_after_ns=w3_ns();
  }
  hardware->active=0;hardware->input_drained=1;
- if(cache_sync(hardware,1)||buffer_canaries(hardware,&source,0)||buffer_download(hardware,&destination,output,0))goto failed;
- hardware->clean=1;
+ if(timeline)timeline->cache_cpu_begin_ns=w3_ns();
+ if(cache_sync(hardware,1))goto failed;
+ if(timeline)timeline->cache_cpu_end_ns=w3_ns();
+ if(buffer_canaries(hardware,&source,0)||buffer_download(hardware,&destination,output,0))goto failed;
+ hardware->clean=clean_after;
  if(dag_shared_ready())goto failed;
+ fprintf(operation_log,"{\"event\":\"FORMAL_FFT_TRANSACTION\",\"job_epoch\":%" PRIu64 ",\"mm2s_begin_ns\":%" PRIu64 ",\"mm2s_end_ns\":%" PRIu64 ",\"dma_complete_ns\":%" PRIu64 ",\"output_available_ns\":%" PRIu64 ",\"npu_pending\":%s,\"scope\":\"DMA_TRANSACTION_NOT_PURE_FFT_IP\"}\n",w3_current->current_epoch,mm2s_begin,mm2s_end,completion,w3_ns(),w3_current->b.npu_pending?"true":"false");
  fprintf(operation_log,"{\"event\":\"FORMAL_FFT_DMA_COMPLETE\",\"start_ns\":%" PRIu64 ",\"end_ns\":%" PRIu64 ",\"bytes\":%u,\"scope\":\"DMA_FFT_AND_OUTPUT_SYNC_NOT_PURE_IP\"}\n",started,w3_ns(),bytes);
  return 0;
 failed:
  hardware->tainted=1;w3_current->failed=1;return -1;
 }
+int dag_shared_fft_frame(const unsigned char *input,unsigned char *output,unsigned bytes){
+ if(!input||!output||bytes!=fft_samples*4||!fft_samples||dag_shared_ready())return -1;
+ if(fft_prepare_frame(input,bytes))return -1;
+ return fft_execute_prepared(output,bytes,1);
+}
 
 static int probe_valid(const DagFftNpuProbe *probe){
  return probe&&probe->input&&probe->output&&probe->input!=probe->output&&
-        probe->mode==0&&probe->samples==2048&&probe->bytes==8192&&
-        (uintptr_t)probe->input<=UINTPTR_MAX-probe->bytes&&(uintptr_t)probe->output<=UINTPTR_MAX-probe->bytes&&
+        probe->mode==0&&probe->samples==2048&&probe->bytes==8192&&probe->frame_count<=DAG_FFT_NPU_MAX_FRAMES&&
+        (uintptr_t)probe->input<=UINTPTR_MAX-probe->bytes&&(uintptr_t)probe->output<=UINTPTR_MAX-probe->bytes*(probe->frame_count?probe->frame_count:1)&&
         ((uintptr_t)probe->input+probe->bytes<=(uintptr_t)probe->output||
-         (uintptr_t)probe->output+probe->bytes<=(uintptr_t)probe->input);
+         (uintptr_t)probe->output+probe->bytes*(probe->frame_count?probe->frame_count:1)<=(uintptr_t)probe->input);
+}
+static void probe_record_frame(DagFftNpuProbe *probe,int completed){
+ DagFftNpuFrame *frame=&probe->frames[probe->recorded_frames++];
+ frame->completed=completed;frame->layers_before=probe->layers_before;frame->layers_after=probe->layers_after;
+ frame->layer_before_ns=probe->layer_before_ns;frame->mm2s_begin_ns=probe->mm2s_begin_ns;
+ frame->dma_complete_ns=probe->dma_complete_ns;frame->layer_after_ns=probe->layer_after_ns;
+ frame->timeline=probe->timeline;frame->busy_sample_count=probe->busy_sample_count;
+ memcpy(frame->busy_samples,probe->busy_samples,sizeof frame->busy_samples);
+ if(completed)++probe->completed_frames;
 }
 int dag_shared_probe_fft(DagFftNpuProbe *probe){
  pthread_mutex_lock(&probe_mutex);
@@ -171,59 +239,189 @@ int dag_shared_probe_fft(DagFftNpuProbe *probe){
   pthread_mutex_unlock(&probe_mutex);return -1;
  }
  active_probe=probe;
- const int result=dag_shared_fft_route(probe->mode,probe->samples)||
-     dag_shared_fft_frame(probe->input,probe->output,probe->bytes);
+ probe->completed_frames=probe->recorded_frames=0;
+ int result=dag_shared_fft_route(probe->mode,probe->samples);
+ for(unsigned frame=0;!result&&frame<(probe->frame_count?probe->frame_count:1);++frame){
+  if(interrupted){result=-1;break;}
+  const uint64_t beginning=w3_ns();
+  result=dag_shared_fft_frame(probe->input,probe->output+frame*probe->bytes,probe->bytes);
+  probe_record_frame(probe,!result);
+  probe->frames[frame].api_begin_ns=beginning;probe->frames[frame].api_end_ns=w3_ns();
+ }
  active_probe=NULL;probe->completed=!result;pthread_mutex_unlock(&probe_mutex);return result?-1:0;
 }
 int dag_shared_probe_arm(DagFftNpuProbe *probe){
+ const uint64_t started=w3_ns();
  pthread_mutex_lock(&probe_mutex);
  int result=-1;
- if(probe_valid(probe)&&!armed_probe&&!active_probe&&!dag_shared_ready()&&
-    !dag_shared_fft_route(probe->mode,probe->samples)){
+ if(probe_valid(probe)&&!armed_probe&&!active_probe&&!dag_shared_ready()){
   probe->triggered=probe->completed=probe->missed_window=0;
   probe->layers_before=probe->layers_after=probe->expected_layers=0;
+  probe->busy_sample_count=probe->busy_progress_verified=0;memset(probe->busy_samples,0,sizeof probe->busy_samples);
+  probe->completed_frames=probe->recorded_frames=0;
   probe->npu_run_ns=probe->layer_before_ns=probe->mm2s_begin_ns=probe->dma_complete_ns=probe->layer_after_ns=0;
+  memset(&probe->timeline,0,sizeof probe->timeline);
+  probe->timeline.arm_begin_ns=started;probe->timeline.job_epoch=w3_current->current_epoch;
+  probe->timeline.configuration_generation=generations[0];
+  probe->timeline.route_begin_ns=w3_ns();
+  const int routed=dag_shared_fft_route(probe->mode,probe->samples);
+  probe->timeline.route_end_ns=w3_ns();
+  if(routed){snprintf(probe->timeline.failure_stage,sizeof probe->timeline.failure_stage,"arm_route");goto done;}
   fprintf(operation_log,"{\"event\":\"FFT_PROBE_ROUTE_READY_BEFORE_NPU_RUN\",\"ns\":%" PRIu64 ",\"samples\":%u,\"mode\":%u}\n",w3_ns(),probe->samples,probe->mode);
-  armed_probe=probe;result=0;
+  probe->timeline.arm_ready_ns=w3_ns();armed_probe=probe;result=0;
  }
+done:
  pthread_mutex_unlock(&probe_mutex);return result;
 }
 int dag_shared_probe_disarm(DagFftNpuProbe *probe){
  pthread_mutex_lock(&probe_mutex);
  const int result=armed_probe==probe?0:-1;
- if(!result)armed_probe=NULL;
+ if(!result){
+  if(prepared_probe==probe){
+   prepared_probe=NULL;probe_quarantined=1;w3_current->failed=1;w3_current->b.hw.tainted=1;
+   if(!probe->timeline.failure_stage[0])snprintf(probe->timeline.failure_stage,sizeof probe->timeline.failure_stage,"disarm_with_unsettled_prepared_arena");
+  }
+  armed_probe=NULL;
+ }
+ pthread_mutex_unlock(&probe_mutex);return result;
+}
+static int probe_failure(DagFftNpuProbe *probe,const char *stage){
+ snprintf(probe->timeline.failure_stage,sizeof probe->timeline.failure_stage,"%s",stage);
+ probe_quarantined=1;w3_current->failed=1;w3_current->b.hw.tainted=1;
+ return -1;
+}
+static int prepared_identity(W3Context *context,DagFftNpuProbe *probe){
+ return context==w3_current&&prepared_probe==probe&&probe->timeline.prepared_before_run&&
+        context->current_epoch==probe->timeline.job_epoch&&context->clear_epoch==probe->timeline.clear_epoch&&
+        context->last_clear_job==context->current_epoch&&context->clear_seen&&context->clear_software_zero&&
+        context->command.completed&&!context->command.active&&!context->command.error&&
+        context->command.generation==probe->timeline.command_generation&&
+        context->b.hw.arena.used==probe->timeline.arena_bytes&&context->b.hw.cache_device&&
+        context->b.hw.input_drained&&!context->b.hw.active&&!context->b.hw.p.active&&(context->b.hw.p.prepared&3u)==3u&&
+        generations[0]==probe->timeline.configuration_generation&&!strcmp(resident[0],"fft")&&
+        !context->failed&&!context->b.hw.tainted&&!context->b.hw.p.fault;
+}
+int dag_shared_probe_reserves_arena(void *opaque){
+ pthread_mutex_lock(&probe_mutex);
+ const int reserved=opaque==w3_current&&(prepared_probe||probe_quarantined);
+ pthread_mutex_unlock(&probe_mutex);return reserved;
+}
+int dag_shared_probe_before_descriptor(void *opaque){
+ pthread_mutex_lock(&probe_mutex);
+ DagFftNpuProbe *probe=armed_probe;W3Context *context=opaque;int result=0;
+ if(probe_quarantined){result=-1;goto done;}
+ if(!probe)goto done;
+ probe->timeline.descriptor_prepare_begin_ns=w3_ns();
+ if(context!=w3_current||interrupted||prepared_probe||context->b.npu_pending||!context->current_epoch||
+    context->current_epoch!=probe->timeline.job_epoch||context->last_clear_job!=context->current_epoch||
+    !context->clear_seen||!context->clear_software_zero||!context->clear_epoch||
+    context->input_verify_epoch!=context->current_epoch||!context->command.completed){
+  result=probe_failure(probe,"pre_descriptor_epoch_or_clear");goto done;
+ }
+ active_probe=probe;
+ if(dag_shared_ready()){result=probe_failure(probe,"pre_descriptor_not_drained");goto done;}
+ probe->timeline.clear_epoch=context->clear_epoch;
+ probe->timeline.zero_read_begin_ns=w3_ns();
+ uint32_t layers;
+ if(b1_runtime_read(&context->b,0xc,&layers)){result=probe_failure(probe,"pre_descriptor_zero_read");goto done;}
+ probe->timeline.zero_read_end_ns=w3_ns();probe->timeline.zero_layers=layers&65535u;
+ if(probe->timeline.zero_layers){result=probe_failure(probe,"stale_layer_count_before_run");goto done;}
+ probe->timeline.zero_verified=1;
+ if(fft_prepare_frame(probe->input,probe->bytes)){result=probe_failure(probe,"buffer_cache_or_dma_prepare");goto done;}
+ probe->timeline.arena_bytes=context->b.hw.arena.used;
+ probe->timeline.command_generation=context->command.generation;
+ probe->timeline.prepared_before_run=1;prepared_probe=probe;
+ probe->timeline.descriptor_prepare_end_ns=w3_ns();
+done:
+ active_probe=NULL;pthread_mutex_unlock(&probe_mutex);return result;
+}
+int dag_shared_probe_run_allowed(void *opaque){
+ pthread_mutex_lock(&probe_mutex);
+ DagFftNpuProbe *probe=armed_probe;int result=0;
+ if(probe_quarantined)result=-1;
+ else if(probe&&interrupted)result=probe_failure(probe,"cancelled_before_run");
+ else if(probe&&(!prepared_identity(opaque,probe)||w3_current->b.npu_pending))
+  result=probe_failure(probe,"prepared_ownership_changed_before_run");
  pthread_mutex_unlock(&probe_mutex);return result;
 }
 int dag_shared_probe_after_run(void *opaque){
+ const uint64_t entered=w3_ns();
  if(!opaque||opaque!=w3_current)return -1;
  pthread_mutex_lock(&probe_mutex);
  DagFftNpuProbe *probe=armed_probe;
  if(!probe){pthread_mutex_unlock(&probe_mutex);return 0;}
  W3Context *context=opaque;
  int result=-1;
- if(context!=w3_current||!context->b.npu_pending||probe->triggered||context->b.hw.cache_device||
-    context->command.active||context->command.error||!context->command.completed)goto done;
+ probe->timeline.callback_enter_ns=entered;probe->timeline.callback_acquired_ns=w3_ns();
+ if(!prepared_identity(context,probe)||!context->b.npu_pending||probe->triggered||!probe->timeline.zero_verified){
+  probe_failure(probe,"post_run_epoch_or_ownership");goto done;
+ }
  extern unsigned eo_expected_layers;
- extern uint64_t eo_submit_ns;
+ extern uint64_t eo_submit_ns,eo_submit_end_ns;
+ probe->timeline.run_store_begin_ns=eo_submit_ns;probe->timeline.run_store_end_ns=eo_submit_end_ns;
+ if(!eo_expected_layers||eo_expected_layers>65535u||eo_submit_ns<=probe->timeline.descriptor_prepare_end_ns||
+    eo_submit_end_ns<eo_submit_ns||eo_submit_end_ns>entered){
+  probe_failure(probe,"run_store_boundary_invalid");goto done;
+ }
+ probe->timeline.current_instance_verified=1;
  probe->npu_run_ns=eo_submit_ns;probe->expected_layers=eo_expected_layers;
  const uint64_t until=w3_ns()+(uint64_t)context->timeout*1000000u;
  for(;;){
   uint32_t value;
-  if(interrupted||w3_ns()>=until||b1_runtime_read(&context->b,0xc,&value))goto done;
+  const uint64_t reading=w3_ns();
+  if(interrupted||reading>=until){
+   probe_failure(probe,"current_run_layer_poll");goto done;
+  }
+  const int first_read=!probe->timeline.first_layer_read_begin_ns;
+  if(first_read)probe->timeline.first_layer_read_begin_ns=reading;
+  const int read_status=b1_runtime_read(&context->b,0xc,&value);
+  if(first_read)probe->timeline.first_layer_read_end_ns=w3_ns();
+  if(read_status){probe_failure(probe,"current_run_layer_read");goto done;}
   value&=65535u;
-  if(value>=eo_expected_layers){probe->missed_window=1;result=value==eo_expected_layers?0:-1;goto done;}
+  if(first_read)probe->timeline.first_layers=value;
+  if(value>=eo_expected_layers){
+   probe->missed_window=1;
+   if(value!=eo_expected_layers){probe_failure(probe,"layer_count_above_model");goto done;}
+   probe->timeline.cache_cpu_begin_ns=w3_ns();
+   if(cache_sync(&context->b.hw,1)){probe_failure(probe,"missed_window_arena_restore");goto done;}
+   probe->timeline.cache_cpu_end_ns=w3_ns();prepared_probe=NULL;result=0;goto done;
+  }
   if(value)break;
   pause_us(50);
  }
  probe->triggered=1;
  const int previous_clean=context->b.hw.clean;
  active_probe=probe;
- result=dag_shared_fft_frame(probe->input,probe->output,probe->bytes);
+ for(unsigned frame=0;frame<(probe->frame_count?probe->frame_count:1);++frame){
+  const uint64_t beginning=w3_ns();
+  probe->busy_sample_count=probe->busy_progress_verified=0;
+  probe->mm2s_begin_ns=probe->dma_complete_ns=probe->layer_before_ns=probe->layer_after_ns=0;
+  if(interrupted){result=probe_failure(probe,"cancelled_between_frames");break;}
+  if(frame&&fft_prepare_frame(probe->input,probe->bytes)){
+   result=probe_failure(probe,"next_frame_prepare");probe_record_frame(probe,0);
+   probe->frames[frame].api_begin_ns=beginning;probe->frames[frame].api_end_ns=w3_ns();break;
+  }
+  result=fft_execute_prepared(probe->output+frame*probe->bytes,probe->bytes,previous_clean);
+  probe_record_frame(probe,!result);
+  probe->frames[frame].api_begin_ns=beginning;probe->frames[frame].api_end_ns=w3_ns();
+  if(result)break;
+ }
+ if(probe->recorded_frames){
+  DagFftNpuFrame *first=&probe->frames[0],*last=&probe->frames[probe->recorded_frames-1];
+  char failure_stage[sizeof probe->timeline.failure_stage];memcpy(failure_stage,probe->timeline.failure_stage,sizeof failure_stage);
+  probe->timeline=first->timeline;
+  if(result)memcpy(probe->timeline.failure_stage,failure_stage,sizeof failure_stage);
+  probe->layers_before=first->layers_before;probe->layer_before_ns=first->layer_before_ns;
+  probe->mm2s_begin_ns=first->mm2s_begin_ns;probe->layers_after=last->layers_after;
+  probe->layer_after_ns=last->layer_after_ns;probe->dma_complete_ns=last->dma_complete_ns;
+ }
+ if(!result)prepared_probe=NULL;
  active_probe=NULL;
  context->b.hw.clean=previous_clean;
  probe->completed=!result;
 done:
- if(result){context->failed=1;context->b.hw.tainted=1;}
+ if(result&&!probe->timeline.failure_stage[0])probe_failure(probe,"fft_dma_completion_or_output_recovery");
+ probe->timeline.callback_exit_ns=w3_ns();
  pthread_mutex_unlock(&probe_mutex);return result?-1:0;
 }
 

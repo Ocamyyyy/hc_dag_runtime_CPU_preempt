@@ -2,6 +2,7 @@
 #include "backend/execution_registry.h"
 #include "fpga_device_driver.h"
 #include <array>
+#include <map>
 
 enum class EoFunction { PREPARE = 300, IMAGE_MAKE = 310, JOIN_TRANSFER = 320, JOIN = 321, INPUT_UPLOAD = 322,
                         YOLOV5 = 330, DECODE = 340, NMS = 350 };
@@ -22,8 +23,16 @@ struct EoFftNpuProbeResult {
     uint64_t npu_run_ns{0}, npu_complete_ns{0}, layer_before_ns{0}, mm2s_begin_ns{0},
         dma_complete_ns{0}, layer_after_ns{0};
     std::array<std::vector<int8_t>,3> heads;
+    std::map<std::string,uint64_t> timeline;
+    bool current_instance_verified{false};
+    bool dma_busy_progress_verified{false};
+    std::vector<std::map<std::string,uint64_t>> busy_samples;
+    std::vector<std::map<std::string,uint64_t>> frames;
+    unsigned requested_frames{1},completed_frames{0};
+    std::string failure_stage;
     std::string error;
 };
+bool eo_probe_dma_busy_progress(const EoFftNpuProbeResult& result);
 
 class EoSession {
 public:
@@ -41,7 +50,7 @@ public:
                                uint64_t bytes,const std::string& sha256,const std::string& rm);
     virtual ExecutionResult execute(const ExecutionRequest& request);
     EoFftNpuProbeResult fft_npu_probe(const std::vector<uint8_t>& input,
-                                     std::vector<uint8_t>& output, bool overlap);
+                                     std::vector<uint8_t>& output, bool overlap, unsigned frames = 1);
     virtual FpgaDriverResult verify_residency(const ReconfigurationRequest&,const std::string& rm);
 private:
     class Impl;

@@ -44,6 +44,7 @@ struct Options{
     std::string mode{"serial"},firmware{"/lib/firmware"};
     fs::path input{"data/radarsat1/fft_input.bin"},reference;
     bool run{false},inspect{false},acknowledge{false},device_ready{false};
+    unsigned frames{8};
 };
 Options parse(int argc,char** argv){
     Options result;
@@ -60,6 +61,10 @@ Options parse(int argc,char** argv){
             else if(option=="--firmware-root")result.firmware=value;
             else if(option=="--fft-input")result.input=value;
             else if(option=="--fft-reference")result.reference=value;
+            else if(option=="--frames"){
+                require(!value.empty()&&value.find_first_not_of("0123456789")==std::string::npos,"frames must be an integer");
+                const auto count=std::stoul(value);require(count>=1&&count<=32,"frames must be 1..32");result.frames=static_cast<unsigned>(count);
+            }
             else throw std::runtime_error("unknown option: "+option);
         }
     }
@@ -68,29 +73,58 @@ Options parse(int argc,char** argv){
     result.root=fs::canonical(result.root);result.output=fs::absolute(result.output);return result;
 }
 Json timing(const EoFftNpuProbeResult& value){
-    const bool progress=value.triggered&&value.success&&value.npu_run_ns<value.layer_before_ns&&
-        value.layer_before_ns<=value.mm2s_begin_ns&&value.mm2s_begin_ns<value.dma_complete_ns&&
-        value.dma_complete_ns<=value.layer_after_ns&&value.layer_after_ns<=value.npu_complete_ns&&
-        value.layers_before>0&&value.layers_after>value.layers_before&&value.layers_after<value.expected_layers;
+    const bool progress=eo_probe_dma_busy_progress(value);
+    bool same_frame_progress=false;
+    std::map<uint64_t,uint64_t> observed_layers;
+    if(progress)for(const auto& sample:value.busy_samples){
+        if((sample.at("status_before")|sample.at("status_after"))&(0x4770u|8u|0x1003u))continue;
+        const auto frame=sample.at("frame_index"),layers=sample.at("layers");
+        const auto previous=observed_layers.find(frame);
+        if(previous!=observed_layers.end()&&previous->second<layers)same_frame_progress=true;
+        observed_layers[frame]=layers;
+    }
+    uint64_t dma_sum=0,api_sum=0;
+    for(const auto& frame:value.frames){
+        const auto begin=frame.at("mm2s_begin_ns"),end=frame.at("dma_complete_ns");
+        if(begin&&end>=begin)dma_sum+=end-begin;
+        const auto api_begin=frame.at("api_begin_ns"),api_end=frame.at("api_end_ns");
+        if(api_begin&&api_end>=api_begin)api_sum+=api_end-api_begin;
+    }
     return {{"success",value.success},{"error",value.error},{"probe_triggered",value.triggered},
+        {"validated_dma_envelopes_sum_ns",dma_sum},{"frame_api_sum_ns",api_sum},
+        {"first_frame_pre_run_preparation_excluded_from_frame_api_sum",true},
+        {"train_span_includes_preparation_and_drain_gaps",true},
+        {"continuous_hardware_compute_overlap_proven",false},
         {"missed_window",value.missed_window},{"npu_run_store_ns",value.npu_run_ns},
         {"npu_first_full_layer_count_ns",value.npu_complete_ns},{"layer_before_ns",value.layer_before_ns},
         {"mm2s_submit_begin_ns",value.mm2s_begin_ns},{"s2mm_completion_observed_ns",value.dma_complete_ns},
         {"layer_after_ns",value.layer_after_ns},{"layers_before",value.layers_before},
         {"layers_after",value.layers_after},{"expected_layers",value.expected_layers},
-        {"hardware_progress_during_dma_fft_envelope",progress},{"pure_fft_ip_overlap_proven",false},
-        {"evidence_scope","MM2S_SUBMISSION_TO_S2MM_COMPLETION_AND_NPU_LAYER_PROGRESS_NOT_PURE_FFT_IP_BUSY"}};
+        {"current_inference_instance_verified",value.current_instance_verified},{"timeline",value.timeline},
+        {"failure_stage",value.failure_stage},
+        {"requested_frames",value.requested_frames},{"completed_frames",value.completed_frames},{"frames",value.frames},
+        {"dma_busy_progress_verified",value.dma_busy_progress_verified},{"dma_busy_samples",value.busy_samples},
+        {"hardware_progress_across_fft_train",progress},
+        {"hardware_progress_during_dma_fft_envelope",same_frame_progress},{"pure_fft_ip_overlap_proven",false},
+        {"evidence_scope","CURRENT_EPOCH_LAYER_PROGRESS_ACROSS_REAL_DMA_TRAIN_WITH_BUSY_SAMPLES_NOT_CONTINUOUS_IP_OVERLAP"}};
 }
 }
 
 int main(int argc,char** argv){
     Json report{{"schema","fft-npu-compute-probe-v1"},{"hardware_executed",false},{"passed",false},
+        {"probe_variant","BOUNDED_MULTI_FRAME_CURRENT_EPOCH_V2"},
+        {"preparation_boundary","BEFORE_RUN_BASE_NOT_BETWEEN_BASE_SIZE_RUN"},
+        {"run_hook_position","AFTER_ACTUAL_RUN_STORE_BEFORE_WRITE32_RETURNS_TO_SDK"},
+        {"dma_completion_timestamp_scope","AFTER_BOTH_DMA_WAIT_AND_LENGTH_VALIDATION_NOT_PURE_IP_END"},
+        {"reverse_trigger_enabled",false},
         {"fft_numerical_validation","NOT_PERFORMED_USER_REQUESTED"},{"fft_numerical_acceptance",false},
         {"fft_reference_sha256",nullptr},
         {"pass_scope","DEVICE_COMPLETION_NPU_VALIDATION_AND_REQUESTED_OVERLAP_EVIDENCE"}};
     fs::path report_path;
     try{
         const auto options=parse(argc,argv);
+        report["fft_frames"]=options.frames;
+        report["generic_backend_parallelism_enabled"]=false;
         const auto inventory=read_json(inside(options.root,"config/hardware/formal_joint_try9.json"));
         require(inventory.at("hardware_profile")=="TRY9B-D-NATIVE-SIX-20261224"&&
                 inventory.at("selection_confirmed")==true,"matching TRY9 shell inventory required");
@@ -146,8 +180,8 @@ int main(int argc,char** argv){
         report["initial_configuration"]={{"success",configuration.success},{"error_code",configuration.error_code},
             {"error",configuration.error_message},{"start_us",configuration.start_time_us},{"end_us",configuration.end_time_us}};
         require(configuration.success,"initial real RP0 FFT CONFIG failed");
-        std::vector<uint8_t> serial_fft(8192),parallel_fft(8192);
-        const auto serial=session.fft_npu_probe(input,serial_fft,false);
+        std::vector<uint8_t> serial_fft(8192ull*options.frames),parallel_fft(8192ull*options.frames);
+        const auto serial=session.fft_npu_probe(input,serial_fft,false,options.frames);
         report["serial"]=timing(serial);report["serial"]["fft_golden_bit_exact"]=nullptr;
         save(options.output/"serial_fft.bin",serial_fft.data(),serial_fft.size());
         report["serial"]["fft_output_sha256"]=hash(options.output/"serial_fft.bin");
@@ -155,7 +189,7 @@ int main(int argc,char** argv){
         require(serial.success,"serial hardware execution or NPU verification failed; no overlap attempted: "+serial.error);
         if(options.mode=="overlap"){
             require(!interrupted,"interrupted before overlap, no new request");
-            const auto parallel=session.fft_npu_probe(input,parallel_fft,true);
+            const auto parallel=session.fft_npu_probe(input,parallel_fft,true,options.frames);
             report["overlap"]=timing(parallel);
             report["overlap"]["fft_golden_bit_exact"]=nullptr;
             report["overlap"]["npu_all_heads_serial_bit_exact"]=parallel.heads==serial.heads;
@@ -163,8 +197,8 @@ int main(int argc,char** argv){
             report["overlap"]["fft_output_sha256"]=hash(options.output/"overlap_fft.bin");
             for(unsigned head=0;head<3;++head)save(options.output/("overlap_head"+std::to_string(head)+".bin"),parallel.heads[head].data(),parallel.heads[head].size());
             require(parallel.success&&parallel.heads==serial.heads,"overlap hardware execution or NPU numerical validation failed: "+parallel.error);
-            require(report.at("overlap").at("hardware_progress_during_dma_fft_envelope").get<bool>(),
-                "INCONCLUSIVE: no bounded NPU layer progress during FFT DMA envelope; not an overlap PASS");
+            require(report.at("overlap").at("hardware_progress_across_fft_train").get<bool>(),
+                "INCONCLUSIVE: no current NPU progress witnessed across real FFT DMA train; not an overlap PASS");
         }
         session.shutdown();report["passed"]=true;
         const auto serialized=report.dump(2);save(report_path,serialized.data(),serialized.size());

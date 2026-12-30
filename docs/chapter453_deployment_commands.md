@@ -1,5 +1,10 @@
 # 4.5.3：四RM单Job与独立FFT/NPU验证
 
+当前增量包：`formal_joint_try9-multiframe-r12.tar.gz`，覆盖已安装r10或r11。
+包含多帧独立探针及四RM单Job串行后备入口。完整命令及冷启动要求见
+`r12_multiframe_and_joint.md`。通用Backend资源级并行尚未开放，51节点串行功能测试不证明设备并行。
+r10内存/首次释放诊断继续保留；暂不启动周期实验。
+
 最新增量包：`formal_joint_try9-memory-diag-r10.tar.gz`，覆盖已安装的r7+r8+r9。
 包含只读文件参考Buffer、独立内存/首次释放诊断、分阶段入口和改进的独立并行探针。
 内存审计、失败定位边界及本轮阶段命令见`r10_memory_and_startup_review.md`和

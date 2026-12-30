@@ -256,3 +256,30 @@ ordinary W3/NPU guards remain. This is the explicitly authorized isolated probe,
 not a general Runtime parallelism or DPR safety qualification. Original snapshot
 SHA manifests remain provenance of the upstream bytes, not hashes of these
 intentional local edits. See `docs/r10_memory_and_startup_review.md` for boundaries.
+
+## r11 isolated FFT/NPU preparation and observation delta (base ae4634a)
+
+Only this localized snapshot is changed. `dag/shared_device.c` factors the same
+fill/cache/prepare/S2MM/MM2S/wait/sync sequence into prepared and execution phases.
+`hw/provider.c` invokes preparation before the original SDK RUN BASE write, after
+ManualNpuPolicy configuration/clear confirmation. BASE/SIZE/RUN order is unchanged;
+the pre-RUN software check adds no MMIO between descriptor words. The entire PS
+arena remains device-owned until both DMA channels settle and CPU sync succeeds;
+interleaved SDK CDMA/allocations are rejected while reserved. Failures quarantine
+instead of resetting or reclaiming uncertain resources.
+`hw/platform_w3.c` records actual RUN store barrier bounds and the first current-RUN
+layer read. The probe retains bounded S2MM busy-bracketed NPU counter samples;
+it does not infer pure FFT-IP activity. No algorithm, SDK reset/model sequence,
+ordinary cache ownership rule, bitstream or accepted time parameter is replaced.
+The isolated probe is opt-in, unqualified until manual board verification. Source
+SHA manifests still describe original upstream bytes; local deltas are Git-versioned.
+# r12 local incremental changes
+
+The same r11 provider hook now admits a bounded train of 1..32 real FFT frames.
+Every frame retains original RX/TX preparation, RX then TX submission, both DMA
+wait/length checks, whole-arena CPU sync, canaries, download and local drain.
+Outputs are separate host extents, hardware buffers reused only after completion.
+RUN and layer progress logs include monotonic boundaries and RUN identity; FFT
+transaction logs distinguish actual DMA from full API/drain. No general SDK
+concurrency, static-shell change, register sequence change or numerical acceptance
+is claimed. The original source manifests remain the upstream version reference.

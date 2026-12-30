@@ -382,6 +382,10 @@ if(HC_BUILD_HOST_TESTS)
     target_link_options(fft_npu_probe_protocol_test PRIVATE -Wl,--gc-sections)
     target_link_libraries(fft_npu_probe_protocol_test PRIVATE Threads::Threads)
     add_test(NAME fft_npu_probe_protocol COMMAND fft_npu_probe_protocol_test)
+    add_executable(fft_npu_evidence_test validation/host/fft_npu_evidence_test.cpp)
+    target_link_libraries(fft_npu_evidence_test PRIVATE satellite_applications)
+    add_test(NAME fft_npu_evidence COMMAND fft_npu_evidence_test)
+    set_tests_properties(fft_npu_probe_protocol PROPERTIES TIMEOUT 10)
     add_test(NAME fft_npu_probe_cli COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/fft_npu_probe_cli_test.py
         $<TARGET_FILE:fft_npu_overlap_board_test> ${CMAKE_CURRENT_SOURCE_DIR})

@@ -121,7 +121,7 @@ def main():
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(manifest_path, target)
         for name in ("chapter453_deployment_commands.md", "chapter453_board_review_20230302.md",
-                     "r10_memory_and_startup_review.md", "r10_board_commands.md"):
+                     "r10_memory_and_startup_review.md", "r10_board_commands.md", "r11_fft_npu_probe.md", "r12_multiframe_and_joint.md"):
             documentation = output / "docs" / name
             documentation.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(root / "docs" / name, documentation)
@@ -158,6 +158,7 @@ def main():
                         w3_global_lock_retained=True, w3_parallelism_certified=False,
                         isolated_fft_npu_compute_probe=True, probe_requires_explicit_risk_acknowledgement=True,
                         fft_route_prepared_before_npu_run=True, fft_probe_numerical_validation=False,
+                        probe_variant="BOUNDED_MULTI_FRAME_CURRENT_EPOCH_V2", probe_default_frames=8, probe_max_frames=32,
                         independent_memory_diagnostics=True, reference_timing_review_required=True,
                         pure_fft_ip_busy_interval_available=False,
                         real_hardware_calibration_performed=False, empirical_parameters_frozen=False,

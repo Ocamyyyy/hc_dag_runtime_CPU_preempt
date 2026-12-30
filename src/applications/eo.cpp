@@ -37,6 +37,67 @@ bool eo_invocation_extent_valid(const ExecutionRequest& request, bool shared_dev
     return payload->begin == 0 && payload->end == 1;
 }
 
+bool eo_probe_dma_busy_progress(const EoFftNpuProbeResult& result) {
+    const auto field=[](const auto& values,const char* name){const auto found=values.find(name);return found==values.end()?uint64_t{0}:found->second;};
+    if(!result.frames.empty()){
+        if(result.requested_frames!=result.completed_frames||result.frames.size()!=result.completed_frames)return false;
+        uint64_t previous_complete=0;
+        for(const auto& frame:result.frames){
+            if(field(frame,"completed")!=1||!field(frame,"mm2s_begin_ns")||
+               field(frame,"mm2s_end_ns")<field(frame,"mm2s_begin_ns")||
+               field(frame,"dma_complete_ns")<=field(frame,"mm2s_end_ns")||
+               field(frame,"mm2s_begin_ns")<previous_complete)return false;
+            previous_complete=field(frame,"dma_complete_ns");
+        }
+        for(const auto& sample:result.busy_samples){
+            if(!sample.count("frame_index")||field(sample,"frame_index")>=result.frames.size())return false;
+            const auto& frame=result.frames[field(sample,"frame_index")];
+            if(field(sample,"dma_before_ns")<field(frame,"mm2s_end_ns")||
+               field(sample,"dma_after_ns")>field(frame,"dma_complete_ns"))return false;
+        }
+    }
+    const auto& timeline=result.timeline;
+    constexpr uint64_t s2mm_busy_exclusion_mask=0x4770u|8u|0x1003u;
+    if(!result.success||!result.triggered||!result.current_instance_verified||!result.dma_busy_progress_verified||
+       !field(timeline,"job_epoch")||!field(timeline,"clear_epoch")||field(timeline,"zero_verified")!=1||
+       field(timeline,"zero_layers")||field(timeline,"prepared_before_run")!=1||
+       !field(timeline,"descriptor_prepare_end_ns")||field(timeline,"descriptor_prepare_end_ns")>=result.npu_run_ns||
+       field(timeline,"run_store_begin_ns")!=result.npu_run_ns||
+       field(timeline,"run_store_end_ns")<result.npu_run_ns||
+       field(timeline,"callback_enter_ns")<field(timeline,"run_store_end_ns")||
+       field(timeline,"callback_acquired_ns")<field(timeline,"callback_enter_ns")||
+       field(timeline,"first_layer_read_begin_ns")<field(timeline,"callback_acquired_ns")||
+       field(timeline,"first_layer_read_end_ns")<field(timeline,"first_layer_read_begin_ns")||
+       field(timeline,"first_layer_read_end_ns")>result.layer_before_ns||
+       !field(timeline,"fill_begin_ns")||field(timeline,"fill_end_ns")<field(timeline,"fill_begin_ns")||
+       field(timeline,"cache_device_begin_ns")<field(timeline,"fill_end_ns")||
+       field(timeline,"cache_device_end_ns")<field(timeline,"cache_device_begin_ns")||
+       field(timeline,"dma_prepare_begin_ns")<field(timeline,"cache_device_end_ns")||
+       field(timeline,"dma_prepare_end_ns")<field(timeline,"dma_prepare_begin_ns")||
+       field(timeline,"descriptor_prepare_end_ns")<field(timeline,"dma_prepare_end_ns")||
+       field(timeline,"mm2s_end_ns")<result.mm2s_begin_ns||field(timeline,"mm2s_end_ns")>=result.dma_complete_ns||
+       !(result.npu_run_ns<result.layer_before_ns&&result.layer_before_ns<=result.mm2s_begin_ns&&
+         result.mm2s_begin_ns<result.dma_complete_ns&&result.dma_complete_ns<=result.layer_after_ns&&
+         result.npu_complete_ns>result.npu_run_ns&&result.layers_before>0&&
+         result.layers_after>result.layers_before&&result.layers_after<=result.expected_layers))return false;
+    bool previous_valid=false;uint64_t previous_layers=0,previous_end=0;
+    for(const auto& sample:result.busy_samples){
+        const auto before=field(sample,"dma_before_ns"),after=field(sample,"dma_after_ns");
+        const auto read_begin=field(sample,"npu_begin_ns"),read_end=field(sample,"npu_end_ns");
+        const auto layers=field(sample,"layers");
+        if(!sample.count("dma_before_ns")||!sample.count("dma_after_ns")||!sample.count("npu_begin_ns")||
+           !sample.count("npu_end_ns")||!sample.count("layers")||!sample.count("status_before")||!sample.count("status_after")||
+           ((field(sample,"status_before")|field(sample,"status_after"))&s2mm_busy_exclusion_mask)||
+           before<field(timeline,"mm2s_end_ns")||before<result.mm2s_begin_ns||
+           !(before<=read_begin&&read_begin<=read_end&&read_end<=after&&after<=result.dma_complete_ns&&after<=result.npu_complete_ns)||
+           layers<result.layers_before||layers>result.layers_after||layers>=result.expected_layers)continue;
+        if(previous_valid&&(previous_end>before||previous_layers>layers))return false;
+        if(previous_valid&&previous_end<=before&&previous_layers<layers)return true;
+        previous_valid=true;previous_layers=layers;previous_end=after;
+    }
+    return false;
+}
+
 namespace {
 int64_t execution_clock_us() {
     return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -458,11 +519,12 @@ EoSession::EoSession(std::string output, bool experimental_npu_dpr)
     : impl_(std::make_unique<Impl>(std::move(output),experimental_npu_dpr)) {}
 EoSession::~EoSession() { shutdown(); }
 EoFftNpuProbeResult EoSession::fft_npu_probe(const std::vector<uint8_t>& input,
-                                            std::vector<uint8_t>& output,bool overlap){
+                                            std::vector<uint8_t>& output,bool overlap,unsigned frames){
     std::lock_guard<std::mutex> lock(impl_->mutex);
     EoFftNpuProbeResult result;
+    result.requested_frames=frames;
     if(!impl_->ready||impl_->closed||impl_->poisoned||!impl_->shared_mode||!impl_->experimental_dpr||
-       input.size()!=8192||output.size()!=8192||&input==&output){
+       !frames||frames>32||input.size()!=8192||output.size()!=8192ull*frames||&input==&output){
         result.error="probe requires a ready shared Session and independent 2048-point Buffers";return result;
     }
 #ifdef HC_HAS_EO_SDK
@@ -470,7 +532,8 @@ EoFftNpuProbeResult EoSession::fft_npu_probe(const std::vector<uint8_t>& input,
         result.error="probe ownership conflicts with an active device operation";return result;
     }
     struct Guard{~Guard(){hc_experimental_eo_operation_end();}} guard;
-    DagFftNpuProbe probe{};probe.input=input.data();probe.output=output.data();probe.bytes=8192;probe.samples=2048;
+    auto storage=std::make_unique<DagFftNpuProbe>();auto& probe=*storage;
+    probe.input=input.data();probe.output=output.data();probe.bytes=8192;probe.samples=2048;probe.frame_count=frames;
     bool armed=false;
     try{
         const auto checked=[&](int status){if(status)throw std::runtime_error(dag_error(impl_->native));};
@@ -489,16 +552,74 @@ EoFftNpuProbeResult EoSession::fft_npu_probe(const std::vector<uint8_t>& input,
         checked(dag_heads(impl_->native,heads,sizes));
         for(unsigned index=0;index<3;++index)result.heads[index].assign(heads[index],heads[index]+sizes[index]);
         eo_device_timing(&result.npu_run_ns,&result.npu_complete_ns);
-        result.triggered=probe.triggered;result.missed_window=probe.missed_window;
-        result.layers_before=probe.layers_before;result.layers_after=probe.layers_after;result.expected_layers=probe.expected_layers;
-        result.layer_before_ns=probe.layer_before_ns;result.mm2s_begin_ns=probe.mm2s_begin_ns;
-        result.dma_complete_ns=probe.dma_complete_ns;result.layer_after_ns=probe.layer_after_ns;
-        result.success=probe.completed;
+        result.success=probe.completed&&probe.completed_frames==frames;
         if(!result.success)result.error="INCONCLUSIVE: NPU completed but no admitted FFT compute window was observed";
         if(dag_shared_flush(0))throw std::runtime_error("native probe log flush failed");
     }catch(const std::exception& error){
         if(armed)dag_shared_probe_disarm(&probe);
         impl_->poisoned=true;ffttest_session_quarantine();result.success=false;result.error=error.what();
+    }
+    result.triggered=probe.triggered;result.missed_window=probe.missed_window;
+    result.layers_before=probe.layers_before;result.layers_after=probe.layers_after;result.expected_layers=probe.expected_layers;
+    result.layer_before_ns=probe.layer_before_ns;result.mm2s_begin_ns=probe.mm2s_begin_ns;
+    result.dma_complete_ns=probe.dma_complete_ns;result.layer_after_ns=probe.layer_after_ns;
+    const auto& timeline=probe.timeline;
+    if(overlap&&timeline.run_store_begin_ns){
+        uint64_t submitted=0,completed=0;eo_device_timing(&submitted,&completed);
+        result.npu_run_ns=timeline.run_store_begin_ns;
+        result.npu_complete_ns=submitted==timeline.run_store_begin_ns?completed:0;
+    }
+    result.current_instance_verified=timeline.current_instance_verified!=0;
+    result.failure_stage=timeline.failure_stage;
+    result.dma_busy_progress_verified=probe.busy_progress_verified!=0;
+    result.completed_frames=probe.completed_frames;
+    bool previous_valid=false;uint64_t previous_layers=0;
+    for(unsigned frame_index=0;frame_index<probe.recorded_frames;++frame_index){
+      const auto& frame=probe.frames[frame_index];
+      result.frames.push_back({{"frame_index",frame_index},{"completed",frame.completed},
+        {"api_begin_ns",frame.api_begin_ns},{"api_end_ns",frame.api_end_ns},
+        {"layers_before",frame.layers_before},{"layers_after",frame.layers_after},
+        {"layer_before_ns",frame.layer_before_ns},{"layer_after_ns",frame.layer_after_ns},
+        {"mm2s_begin_ns",frame.mm2s_begin_ns},{"mm2s_end_ns",frame.timeline.mm2s_end_ns},
+        {"s2mm_begin_ns",frame.timeline.s2mm_begin_ns},{"s2mm_end_ns",frame.timeline.s2mm_end_ns},
+        {"dma_complete_ns",frame.dma_complete_ns},{"fill_begin_ns",frame.timeline.fill_begin_ns},
+        {"fill_end_ns",frame.timeline.fill_end_ns},{"cache_device_begin_ns",frame.timeline.cache_device_begin_ns},
+        {"cache_device_end_ns",frame.timeline.cache_device_end_ns},
+        {"cache_cpu_begin_ns",frame.timeline.cache_cpu_begin_ns},{"cache_cpu_end_ns",frame.timeline.cache_cpu_end_ns}});
+      for(unsigned index=0;index<frame.busy_sample_count;++index){
+        const auto& sample=frame.busy_samples[index];
+        result.busy_samples.push_back({{"dma_before_ns",sample.dma_before_ns},{"npu_begin_ns",sample.npu_begin_ns},
+            {"npu_end_ns",sample.npu_end_ns},{"dma_after_ns",sample.dma_after_ns},
+            {"status_before",sample.status_before},{"status_after",sample.status_after},{"layers",sample.layers},
+            {"frame_index",frame_index}});
+        if(!((sample.status_before|sample.status_after)&(0x4770u|8u|0x1003u))&&sample.layers<probe.expected_layers){
+            if(previous_valid&&previous_layers<sample.layers)result.dma_busy_progress_verified=true;
+            previous_valid=true;previous_layers=sample.layers;
+        }
+      }
+    }
+    result.timeline={{"arm_begin_ns",timeline.arm_begin_ns},{"arm_ready_ns",timeline.arm_ready_ns},
+        {"route_begin_ns",timeline.route_begin_ns},{"route_end_ns",timeline.route_end_ns},
+        {"fill_begin_ns",timeline.fill_begin_ns},{"fill_end_ns",timeline.fill_end_ns},
+        {"descriptor_prepare_begin_ns",timeline.descriptor_prepare_begin_ns},{"descriptor_prepare_end_ns",timeline.descriptor_prepare_end_ns},
+        {"zero_read_begin_ns",timeline.zero_read_begin_ns},{"zero_read_end_ns",timeline.zero_read_end_ns},
+        {"zero_layers",timeline.zero_layers},{"zero_verified",timeline.zero_verified},
+        {"cache_device_begin_ns",timeline.cache_device_begin_ns},{"cache_device_end_ns",timeline.cache_device_end_ns},
+        {"dma_prepare_begin_ns",timeline.dma_prepare_begin_ns},{"dma_prepare_end_ns",timeline.dma_prepare_end_ns},
+        {"run_store_begin_ns",timeline.run_store_begin_ns},{"run_store_end_ns",timeline.run_store_end_ns},
+        {"callback_enter_ns",timeline.callback_enter_ns},{"callback_acquired_ns",timeline.callback_acquired_ns},{"callback_exit_ns",timeline.callback_exit_ns},
+        {"first_layer_read_begin_ns",timeline.first_layer_read_begin_ns},{"first_layer_read_end_ns",timeline.first_layer_read_end_ns},
+        {"first_layers",timeline.first_layers},{"s2mm_begin_ns",timeline.s2mm_begin_ns},{"s2mm_end_ns",timeline.s2mm_end_ns},
+        {"mm2s_end_ns",timeline.mm2s_end_ns},{"cache_cpu_begin_ns",timeline.cache_cpu_begin_ns},{"cache_cpu_end_ns",timeline.cache_cpu_end_ns},
+        {"job_epoch",timeline.job_epoch},{"clear_epoch",timeline.clear_epoch},{"command_generation",timeline.command_generation},
+        {"configuration_generation",timeline.configuration_generation},{"arena_bytes",timeline.arena_bytes},
+        {"prepared_before_run",timeline.prepared_before_run}};
+    if(!overlap){
+        DagNpuRunObservation observation{};eo_device_probe_observation(&observation);
+        result.timeline["run_store_begin_ns"]=observation.run_begin_ns;result.timeline["run_store_end_ns"]=observation.run_end_ns;
+        result.timeline["first_layer_read_begin_ns"]=observation.first_read_begin_ns;
+        result.timeline["first_layer_read_end_ns"]=observation.first_read_end_ns;result.timeline["first_layers"]=observation.first_layers;
+        result.timeline["job_epoch"]=observation.job_epoch;result.timeline["clear_epoch"]=observation.clear_epoch;
     }
 #else
     (void)overlap;result.error="real SDK not compiled";
