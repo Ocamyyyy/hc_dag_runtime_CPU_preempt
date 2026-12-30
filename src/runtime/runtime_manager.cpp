@@ -1,4 +1,5 @@
 #include "runtime/runtime_manager.h"
+#include "backend/execution_payload.h"
 #include "scheduling/scheduler.h"
 #include "runtime/dispatcher.h"
 #include "runtime/runtime_diagnostics.h"
@@ -15,6 +16,17 @@ namespace {
 int64_t time_us() {
     return std::chrono::duration_cast<std::chrono::microseconds>(
         std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+void invocation_metadata(std::map<std::string,std::string>& tags,const std::shared_ptr<const ExecutionPayload>& payload){
+    const auto data=std::dynamic_pointer_cast<const InvocationPayload>(payload);if(!data)return;
+    tags["buffer_batch_begin"]=std::to_string(data->begin);tags["buffer_batch_end"]=std::to_string(data->end);
+    for(const auto& group:std::vector<std::pair<std::string,const std::vector<BufferView>*>>{{"buffer_input_ranges",&data->inputs},{"buffer_output_ranges",&data->outputs}}){
+        std::string intervals;
+        for(const auto& view:*group.second)intervals+=view.buffer_id+"@"+std::to_string(view.offset)+"+"+std::to_string(view.length)+":"+view.format+";";
+        tags[group.first]=std::move(intervals);
+    }
+    std::string parameters;for(const auto& entry:data->parameters)parameters+=entry.first+"="+std::to_string(entry.second)+";";
+    tags["compute_parameters"]=std::move(parameters);
 }
 }
 
@@ -115,6 +127,8 @@ void RuntimeManager::stop() {
     usage_.live_hard_predictions = formal_jobs_.size();
     usage_.retired_outcomes = job_outcomes_.size();
     RuntimeTraceRecord final{"RUNTIME_STATE",{},{},{},0,-1,time_us()};
+    uint64_t histogram_count=0,p95=0;
+    for(size_t index=0;index<decision_histogram_.size();++index){histogram_count+=decision_histogram_[index];if(histogram_count*100>=scheduler_calls_*95){p95=index==1023?scheduler_max_us_:(index+1)*25;break;}}
     final.tags = {{"peak_active_jobs",std::to_string(usage_.peak_active_jobs)},
         {"peak_live_nodes",std::to_string(usage_.peak_live_nodes)},
         {"peak_inflight_requests",std::to_string(usage_.peak_inflight_requests)},
@@ -126,6 +140,13 @@ void RuntimeManager::stop() {
         {"scheduler_max_us",std::to_string(scheduler_max_us_)},
         {"runtime_history_evictions",std::to_string(trace_history_evictions())}};
     record_trace(std::move(final));
+    RuntimeTraceRecord metrics{"SCHEDULER_METRICS",{},{},{},0,-1,time_us()};
+    metrics.tags={{"event_loop_wakeups",std::to_string(event_wakeups_)},{"decision_calls",std::to_string(scheduler_calls_)},
+        {"prediction_replans",std::to_string(prediction_calls_)},{"admission_calls",std::to_string(formal_?formal_->admission_calls():0)},
+        {"utility_calls",std::to_string(formal_?formal_->utility_calls():0)},{"wall_total_us",std::to_string(scheduler_total_us_)},
+        {"thread_service_total_us",std::to_string(scheduler_service_us_)},{"wall_mean_us",std::to_string(scheduler_calls_?double(scheduler_total_us_)/scheduler_calls_:0)},
+        {"wall_p95_upper_us",std::to_string(p95)},{"p95_histogram_bucket_us","25"},{"wall_max_us",std::to_string(scheduler_max_us_)}};
+    record_trace(std::move(metrics));
     hc_runtime_diagnostic("TRACE_CLOSE_BEGIN","");
     if (trace_archive_) trace_archive_->close();
     hc_runtime_diagnostic("TRACE_CLOSE_END","");
@@ -156,37 +177,22 @@ void RuntimeManager::event_loop() {
     while (true) {
         std::vector<RuntimeEvent> events;
         int64_t wait_us=1000;
-        if(formal_&&!uses_logical_budgets()&&!formal_dirty_){
-            bool needs_tick=false;
-            for(const auto& job:active_jobs_)for(const auto& entry:job.second->node_instances){
-                const auto state=entry.second.state.load();
-                if(state==NodeState::READY||(entry.second.tmpl->node_type==NodeType::CPU&&state!=NodeState::PENDING&&state!=NodeState::COMPLETED&&state!=NodeState::FAILED))needs_tick=true;
-            }
-            if(!needs_tick){
-                wait_us=10000;
-                const auto unit=formal_->contract().tick_ns/1000;
-                const auto elapsed=now_us();
-                const auto boundary=[&](chapter4::Tick tick){
-                    const auto remaining=tick*unit-elapsed;
-                    wait_us=std::min(wait_us,std::max<int64_t>(1,remaining));
-                };
-                for(const auto& flight:formal_devices_)boundary(flight.second.configuring&&!flight.second.verifying?flight.second.rec_end:flight.second.end);
-                for(const auto& job:formal_jobs_)for(const auto& entry:job.second.predictions){
-                    for(const auto& interval:entry.second.cpu){if(interval.start*unit>elapsed)boundary(interval.start);if(interval.end*unit>elapsed)boundary(interval.end);}
-                    if(entry.second.device){if(entry.second.device->start*unit>elapsed)boundary(entry.second.device->start);if(entry.second.device->end*unit>elapsed)boundary(entry.second.device->end);}
-                }
-                if(!quantized_completions_.empty())wait_us=std::min(wait_us,std::max<int64_t>(1,quantized_completions_.begin()->first-time_us()));
-                if(wait_us<1000)wait_us=std::min<int64_t>(1000,unit-elapsed%unit);
-            }
+        if(formal_&&!uses_logical_budgets()){
+            int64_t boundary=next_decision_us_;
+            if(!quantized_completions_.empty()&&(!boundary||quantized_completions_.begin()->first<boundary))boundary=quantized_completions_.begin()->first;
+            wait_us=formal_dirty_?0:boundary?std::max<int64_t>(0,boundary-time_us()):-1;
         }
         {
             std::unique_lock<std::mutex> lock(eq_mutex_);
-            eq_cv_.wait_for(lock, std::chrono::microseconds(wait_us), [this] { return !eq_.empty(); });
+            if(wait_us<0)eq_cv_.wait(lock,[this]{return !eq_.empty();});
+            else eq_cv_.wait_for(lock, std::chrono::microseconds(wait_us), [this] { return !eq_.empty(); });
+            ++event_wakeups_;
             while (!eq_.empty() && events.size() < 4096) {
                 events.push_back(std::move(eq_.front()));
                 eq_.pop();
             }
         }
+        if(formal_&&next_decision_us_&&time_us()>=next_decision_us_){formal_dirty_=true;next_decision_us_=0;}
         if (formal_) {
             const auto now = time_us();
             const auto unit = formal_->contract().tick_ns/1000;
@@ -268,7 +274,10 @@ void RuntimeManager::event_loop() {
         }
         bool backlog;
         { std::lock_guard<std::mutex> lock(eq_mutex_); backlog = !eq_.empty(); }
-        if (running_ && !backlog) try_dispatch();
+        if (running_ && !backlog && (!formal_||uses_logical_budgets()||formal_dirty_)) {
+            try_dispatch();
+            if(formal_&&!uses_logical_budgets())next_decision_us_=next_formal_boundary_us();
+        }
         retire_terminal_jobs();
         if (running_) admit_waiting_contexts();
     }
@@ -288,11 +297,15 @@ void RuntimeManager::submit_node(NodeInstance* node) {
     first_submission_diagnosed_=true;
     if(diagnose)hc_runtime_diagnostic("NODE_SUBMIT_BEGIN",node->node_id.c_str());
     const auto submission_start = time_us();
+    BufferLease::clear_rejection();
     const auto submission = dispatcher_->submit_execution(node);
     const auto submission_us = time_us()-submission_start;
     if(diagnose)hc_runtime_diagnostic("NODE_SUBMIT_RETURNED",
         (node->node_id+" status="+std::to_string(static_cast<int>(submission.status))).c_str());
-    if (submission.status == SubmitStatus::RESOURCE_BUSY) return;
+    if (submission.status == SubmitStatus::RESOURCE_BUSY) {
+        if(formal_)formal_wait(*node,BufferLease::last_rejection().empty()?"BACKEND_RESOURCE_BUSY":BufferLease::last_rejection());
+        return;
+    }
     if (submission.status != SubmitStatus::ACCEPTED) {
         fail_job_submission(node, submission.status);
         return;
@@ -310,6 +323,7 @@ void RuntimeManager::submit_node(NodeInstance* node) {
                   submission.request_id, node->execution_resource(), time_us(),
                   node->tmpl->wcet_us};
     if (node->execution_payload) submitted.tags = node->execution_payload->trace_tags;
+    invocation_metadata(submitted.tags,node->execution_payload);
     submitted.tags["backend_name"] = submission.backend_name;
     submitted.tags["submit_call_us"] = std::to_string(submission_us);
     record_trace(std::move(submitted));
@@ -589,6 +603,7 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
         completion.actual_cpu_core = node.trace.actual_cpu_core;
         completion.driver_cpu_core = node.trace.driver_cpu_core;
         if (node.execution_payload) completion.tags = node.execution_payload->trace_tags;
+        invocation_metadata(completion.tags,node.execution_payload);
         completion.tags["backend_name"] = node.trace.backend_name;
         if(event.execution_result){
             completion.tags["timing_simulated"]=event.execution_result->timing_simulated?"true":"false";
@@ -762,6 +777,7 @@ void RuntimeManager::try_dispatch() {
     }
     if (formal_) {
         const auto begin = time_us();
+        timespec service_before{};clock_gettime(CLOCK_THREAD_CPUTIME_ID,&service_before);
         const bool state_changed=formal_dirty_;
         try { formal_dispatch(); }
         catch (const std::exception& error) {
@@ -769,6 +785,9 @@ void RuntimeManager::try_dispatch() {
             record_trace({"FORMAL_RUNTIME_BLOCKED",{},{},{},0,-1,time_us(),0,0,-1,0,error.what()});
         }
         const auto ended=time_us();const auto elapsed=std::max<int64_t>(0,ended-begin);
+        timespec service_after{};clock_gettime(CLOCK_THREAD_CPUTIME_ID,&service_after);
+        scheduler_service_us_+=std::max<int64_t>(0,(service_after.tv_sec-service_before.tv_sec)*1000000+(service_after.tv_nsec-service_before.tv_nsec)/1000);
+        ++decision_histogram_[std::min<size_t>(1023,elapsed/25)];
         ++scheduler_calls_;scheduler_total_us_+=elapsed;scheduler_max_us_=std::max(scheduler_max_us_,static_cast<uint64_t>(elapsed));
         if((state_changed&&control_trace_dirty_)||ended-scheduler_last_report_us_>=1000000){
             RuntimeTraceRecord record{"SCHEDULER_DECISION",{},{},{},0,-1,ended,0,elapsed};

@@ -282,6 +282,12 @@ public:
         timing.api_start_us=execution_clock_us();
         timing.shared_wait_us=timing.api_start_us-waiting;
         timing.shared_domain="W3_GLOBAL_SESSION_LEASE_ENGINEERING_PROTECTION";
+        if(request.on_progress){
+            ExecutionProgress progress;progress.kind=ExecutionProgressKind::DEVICE_API_START;
+            progress.request_id=request.request_id;progress.job_id=request.job_id;progress.node_id=request.node_id;
+            progress.resource_id=request.target.resource_id;progress.monotonic_us=timing.api_start_us;
+            try{request.on_progress(std::move(progress));}catch(...){}
+        }
         if (!ready || closed || poisoned) return failure("EO SDK/session unavailable or quarantined", poisoned);
         if(npu_timing&&request.target.node_type==NodeType::NPU)return failure("real NPU invocation disabled in timer mode");
 #ifdef HC_HAS_EO_SDK

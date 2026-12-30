@@ -43,10 +43,11 @@ struct Scored {
 }
 
 SoftDecision FormalScheduler::select_cpu_fpga(const SoftQueues& queues, const std::set<int>& idle,
-    const std::map<int,std::string>& resident, bool rec_idle, const PolicyWeights& weights) const {
+    const std::map<int,std::string>& resident, bool rec_idle, const PolicyWeights& weights,bool preemptible_cpu) const {
     validate(contract_,queues,weights);
+    ++utility_calls_;
     SoftDecision decision;
-    if (!soft_enabled()) return decision;
+    if (!soft_enabled()&&!(preemptible_cpu&&soft_cpu_enabled())) return decision;
     std::vector<Scored> cpu, fpga;
     double cpu_aoi = 0, cpu_queue = 0, cpu_work = 0;
     double fpga_aoi = 0, fpga_queue = 0, fpga_occupancy = 0, rec_max = 0, max_batch = 0;
@@ -63,12 +64,13 @@ SoftDecision FormalScheduler::select_cpu_fpga(const SoftQueues& queues, const st
         if (node.type == NodeType::CPU) {
             const double aoi = gain(task,ready,true);
             for (int resource : contract_.cpus) if (idle.count(resource)) {
+                if(node.resource>=0&&node.resource!=resource)continue;
                 SoftAction action;
                 action.type = NodeType::CPU; action.resource = resource; action.instances.push_back(ready.node);
                 cpu.push_back({action,aoi,node.execution/work(task),double(entry.second.size()),0,ready.remaining});
                 cpu_aoi = std::max(cpu_aoi,aoi);
             }
-        } else if (node.type == NodeType::FPGA && idle.count(node.resource)) {
+        } else if (node.type == NodeType::FPGA && soft_enabled() && idle.count(node.resource)) {
             const auto current = resident.find(node.resource);
             const bool requires = current == resident.end() || current->second != node.rm;
             if (requires && !rec_idle) continue;
@@ -125,6 +127,7 @@ SoftDecision FormalScheduler::select_cpu_fpga(const SoftQueues& queues, const st
 
 std::optional<SoftAction> FormalScheduler::select_npu(const SoftQueues& queues, const std::set<int>& idle,
     const PolicyWeights& weights) const {
+    ++utility_calls_;
     validate(contract_,queues,weights);
     if (!soft_enabled()) return std::nullopt;
     std::vector<Scored> candidates;

@@ -106,6 +106,8 @@ public:
                 result.error_message = "CPU operator threw an unknown exception";
             }
             result.request_id = request.request_id;
+            result.timing.components_us["cpu_max_checkpoint_service_gap"]=CpuWorker::max_checkpoint_service_gap_us();
+            result.timing.components_us["cpu_max_checkpoint_wall_gap"]=CpuWorker::max_checkpoint_wall_gap_us();
             result.job_id = request.job_id;
             result.node_id = request.node_id;
             result.actual_target = request.target;

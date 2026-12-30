@@ -36,6 +36,28 @@ Contract chain_contract() {
 }
 
 void ledger_cases() {
+    {
+        auto phases=chain_contract();for(auto& path:phases.tasks.at(0).initial_slack)path.second=100;
+        Task soft;soft.id=1;soft.name="fixed-soft-cpu";soft.period=1000;
+        Node cpu;cpu.id=0;cpu.type=NodeType::CPU;cpu.resource=1;cpu.execution=2;soft.nodes[0]=cpu;soft.analyze();phases.tasks[1]=soft;
+        FormalScheduler separated(phases);separated.enable_actual_feedback();
+        JobSnapshot job;job.task=0;job.id=1;job.completed={0};
+        auto jobs=predict_hard(phases,{{{0,1},job}},10);separated.update(jobs,10);
+        separated.record_overrun({0,1,1},12,10,true);
+        check(!separated.soft_enabled()&&separated.soft_cpu_enabled(),"DPR overrun gates accelerators but permits qualified preemptible CPU");
+        SoftQueues ready{{{1,0},{{{1,1,0},0,2,0,{}}}}};
+        const auto selection=separated.select_cpu_fpga(ready,{0,1},{},true,{},true);
+        check(selection.cpu.size()==1&&selection.cpu.front().resource==1&&!selection.fpga,"legal fixed CPU filtered before utility selection during accelerator-only overrun");
+        check(separated.select_cpu_fpga(ready,{0,1},{},true,{}).cpu.empty(),"frozen default does not silently enable CPU gate extension");
+        separated.settle_phase({0,1,1},true,12,10);
+        check(separated.soft_enabled(),"completed DPR settles independently of pending FPGA execution");
+        const auto reservations=separated.future_reservations();const auto revision=separated.revision();
+        separated.settle_phase({0,1,1},true,12,10);
+        check(separated.revision()==revision&&separated.future_reservations()==reservations,"duplicate phase settlement keeps commitments and accounting");
+        separated.record_overrun({0,1,3},12,10);
+        check(!separated.soft_cpu_enabled(),"unbounded Hard CPU service still gates Soft CPU");
+        separated.suspend_soft("device failure");check(!separated.soft_cpu_enabled(),"device failure is never bypassed by CPU policy");
+    }
     auto contract=chain_contract();
     FormalScheduler scheduler(contract);scheduler.enable_actual_feedback();
     JobSnapshot job;job.task=0;job.id=1;job.release=0;

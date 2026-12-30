@@ -494,6 +494,8 @@ int main(int argc,char** argv) {
                 for(const auto& node:tasks.at(identity)->nodes){
                     auto invocation=std::make_shared<InvocationPayload>(*std::dynamic_pointer_cast<const InvocationPayload>(event.node_payloads.at(node.node_id)));
                     invocation->trace_tags["task_stream_id"]=std::to_string(identity);
+                    if(node.node_type==NodeType::FPGA||(node.node_type==NodeType::NPU&&!mapping.npu_timing))
+                        invocation->trace_tags["reports_device_api_start"]="true";
                     if(identity!=1){
                         invocation->trace_tags["eo_mode"]=options.eo_mode;
                         if(options.eo_mode!="ReferenceReplay")invocation->trace_tags["input_source"]="ACTUAL_PREDECESSOR_OUTPUT_OR_FIXED_REAL_INPUT_AND_LIVE_NPU_INPUT_LEASE";

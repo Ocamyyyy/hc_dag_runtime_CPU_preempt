@@ -157,6 +157,13 @@ int main(int argc,char** argv) {
             else check(stage.at("first_submission_seen").get<bool>(),"actual accepted submission required");
         }
         for(const auto& item:storage)check(item.expired(),"all per-job buffers released after accepted work settles");
+        if(timer_mode){
+            std::ifstream stream(scratch/"run/events.jsonl");std::string line;bool metrics=false;
+            while(std::getline(stream,line)){const auto row=nlohmann::json::parse(line);if(row.value("event","")=="SCHEDULER_METRICS"){
+                const auto& tags=row.at("tags");check(std::stoull(tags.at("decision_calls").get<std::string>())<1000,"event-driven fixture must not poll complete scheduler every millisecond");
+                check(tags.contains("thread_service_total_us")&&tags.contains("wall_p95_upper_us"),"service/wall cost and bounded percentile metrics");metrics=true;
+            }}check(metrics,"final scheduling metrics archived");
+        }
         std::ifstream diagnostic(scratch/"run.diagnostics.jsonl");std::string line;std::set<std::string> checkpoints;
         while(std::getline(diagnostic,line)) {
             const auto row=nlohmann::json::parse(line);check(row.contains("meminfo")&&row.contains("process_status"),"independent memory evidence");

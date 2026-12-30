@@ -8,6 +8,7 @@
 
 enum class BufferValidity { EMPTY, VALID, INVALID, QUARANTINED };
 enum class BufferAccess { READ, WRITE };
+struct BufferRangeState;
 
 struct BufferStorage {
     explicit BufferStorage(std::size_t size) : bytes(size) {}
@@ -27,6 +28,8 @@ struct BufferStorage {
     std::vector<std::pair<uint64_t, uint64_t>> valid_ranges;
     bool leased{false};
 private:
+    friend class BufferLease;
+    std::shared_ptr<BufferRangeState> range_state_;
     int descriptor_{-1};
     uint64_t file_size_{0};
     bool read_only_{false};
@@ -62,6 +65,8 @@ struct InvocationPayload final : ExecutionPayload {
 class BufferLease : public ExecutionOwnership {
 public:
     SubmitStatus acquire(const InvocationPayload& payload);
+    static std::string last_rejection();
+    static void clear_rejection();
     void finish(bool success, bool quarantine, bool release = true);
     void release() override { abandon(); }
     void abandon();
@@ -69,4 +74,5 @@ public:
 private:
     std::vector<std::shared_ptr<BufferStorage>> storage_;
     std::vector<BufferView> outputs_;
+    std::vector<std::shared_ptr<BufferRangeState>> ranges_;
 };

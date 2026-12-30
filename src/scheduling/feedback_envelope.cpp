@@ -4,6 +4,27 @@
 #include <stdexcept>
 
 namespace chapter4 {
+void FormalScheduler::settle_phase(Ref node,bool configuration,Tick measured,Tick budget){
+    if(!feedback_)return;
+    if(!contract_.tasks.at(node.task).hard)return;
+    const auto& demand=contract_.tasks.at(node.task).nodes.at(node.node);
+    if(measured<0||budget!=(configuration?demand.reconfiguration:demand.execution))throw std::invalid_argument("phase demand mismatch");
+    if(settled_phases_.count({node,configuration}))return;
+    record_overrun(node,measured,budget,configuration);
+    settled_phases_.insert({node,configuration});unsettled_overruns_.erase({node,configuration});
+    record_trace({"PHASE_SETTLED",now_,{-1,0,-1},node,0,0,0,configuration?"configuration completed; execution remains independently bounded":"execution completed"});
+    ++revision_;reassess_feedback();
+}
+bool FormalScheduler::soft_cpu_enabled() const{
+    if(!overrun_)return true;
+    if(!feedback_)return false;
+    for(const auto& reason:safety_reasons_)if(reason!="Soft accelerator exceeded admitted occupancy; remaining nonpreemptive bound unknown"&&reason!="Device API start delayed; shared wait remains unbounded")return false;
+    for(const auto& phase:unsettled_overruns_)if(!phase.second&&contract_.tasks.at(phase.first.task).nodes.at(phase.first.node).type==NodeType::CPU)return false;
+    return feedback_headroom(0).has_value();
+}
+void FormalScheduler::clear_device_start_wait(){
+    if(feedback_&&safety_reasons_.erase("Device API start delayed; shared wait remains unbounded")){++revision_;reassess_feedback();}
+}
 void FormalScheduler::set_release_limits(std::map<int,unsigned> limits) {
     if(revision_)throw std::logic_error("release limits must precede scheduling");
     release_limits_=std::move(limits);

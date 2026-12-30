@@ -148,7 +148,8 @@ void RuntimeManager::formal_plan() {
         }
         if (now > (flight.configuring&&!flight.verifying?flight.rec_end:flight.end) && !api_finished) {
             const auto& demand=formal_->contract().tasks.at(flight.ref.task).nodes.at(flight.ref.node);
-            if(formal_->contract().tasks.at(flight.ref.task).hard)
+            if(flight.awaits_api_start)formal_->suspend_soft("Device API start delayed; shared wait remains unbounded");
+            else if(formal_->contract().tasks.at(flight.ref.task).hard)
                 formal_->record_overrun(flight.ref,now-flight.start,flight.configuring?demand.reconfiguration:demand.execution,flight.configuring);
             else if(formal_->actual_feedback())formal_->suspend_soft("Soft accelerator exceeded admitted occupancy; remaining nonpreemptive bound unknown");
         }
@@ -167,6 +168,7 @@ void RuntimeManager::formal_plan() {
     const bool diagnose=!first_prediction_diagnosed_;
     first_prediction_diagnosed_=true;
     if(diagnose)hc_runtime_diagnostic("HARD_PREDICTION_BEGIN","");
+    ++prediction_calls_;
     try{formal_jobs_ = chapter4::predict_hard(formal_->contract(),formal_jobs_,now,fixed);formal_->clear_prediction_failure();}
     catch(const std::exception& error){
         formal_->suspend_soft("Hard prediction infeasible; remaining upper demand not certified");
@@ -235,6 +237,9 @@ void RuntimeManager::formal_submitted(NodeInstance& node) {
     const auto now = formal_tick();
     formal_devices_[node.tmpl->assigned_resource_id] = {*ref,node.job_id,node.node_id,
         node.tmpl->assigned_resource_id,now,now+demand.execution,0,false};
+    if(node.execution_payload){const auto report=node.execution_payload->trace_tags.find("reports_device_api_start");
+        formal_devices_[node.execution_resource()].awaits_api_start=formal_->actual_feedback()&&report!=node.execution_payload->trace_tags.end()&&report->second=="true";
+    }
     if (formal_->contract().tasks.at(ref->task).hard) {
         auto& prediction = formal_jobs_.at({ref->task,ref->job}).predictions[ref->node];
         prediction.device = chapter4::Interval{now,now+demand.execution}; prediction.config_end = now;
@@ -252,7 +257,7 @@ void RuntimeManager::formal_wait(NodeInstance& node,const std::string& reason){
 }
 
 bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapter4::SoftAction>& action) {
-    if(!reference_dependencies_released_.empty()&&node->tmpl->node_type!=NodeType::CPU)return false;
+    if(!reference_dependencies_released_.empty()&&node->tmpl->node_type!=NodeType::CPU){formal_wait(*node,"PHYSICAL_TAIL_PENDING");return false;}
     const auto ref = *formal_ref(*node);
     const auto& demand = formal_->contract().tasks.at(ref.task).nodes.at(ref.node);
     if(fft_npu_window_ && node->tmpl->node_type!=NodeType::CPU){
@@ -272,7 +277,7 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
         }
     }
     if(serial_device_domain_ && node->tmpl->node_type!=NodeType::CPU && !(npu_timing_&&node->tmpl->node_type==NodeType::NPU)){
-        if(!device_lease_job_.empty() && device_lease_job_!=node->job_id)return false;
+        if(!device_lease_job_.empty() && device_lease_job_!=node->job_id){formal_wait(*node,"DEVICE_INPUT_LEASE_OWNED_BY_OTHER_JOB");return false;}
         for(const auto& active:formal_devices_){
             if(npu_timing_&&formal_->contract().tasks.at(active.second.ref.task).nodes.at(active.second.ref.node).type==NodeType::NPU)continue;
             if(!(active.second.ref==ref)){formal_wait(*node,"PHYSICAL_SHARED_DEVICE_DOMAIN_BUSY");return false;}
@@ -283,7 +288,7 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
         (batch->second.failed || batch->second.members.empty() || !(batch->second.members.front()==ref))) return false;
     const auto occupied = formal_devices_.find(node->tmpl->assigned_resource_id);
     if (occupied != formal_devices_.end() &&
-        (!(occupied->second.ref == ref) || occupied->second.configuring)) return false;
+        (!(occupied->second.ref == ref) || occupied->second.configuring)){formal_wait(*node,"RP_OR_NONPREEMPTIVE_RESOURCE_BUSY");return false;}
     const auto target = resident_target(*node);
     if (residency_ && node->tmpl->node_type == NodeType::FPGA && !target) {
         fail_job_submission(node,SubmitStatus::INVALID_REQUEST);
@@ -308,7 +313,7 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
     if (node->tmpl->node_type == NodeType::FPGA && node->tmpl->conservative_reconfiguration_us > 0 &&
         !formal_budgeted_.count(ref) && !reuse) {
         if (std::any_of(formal_devices_.begin(),formal_devices_.end(),
-            [](const auto& entry) { return entry.second.configuring; })) return false;
+            [](const auto& entry) { return entry.second.configuring; })){formal_wait(*node,"SHARED_REC_BUSY");return false;}
         const auto identity = next_configuration_id_++;
         const auto status = dispatcher_->configure(node,identity);
         if (status == ReconfigurationSubmitStatus::CONFIGURATION_PORT_BUSY || status == ReconfigurationSubmitStatus::RP_BUSY) return false;
@@ -422,6 +427,8 @@ void RuntimeManager::formal_configured(const RuntimeEvent& event) {
         result.timing.api_end_us-result.timing.api_start_us:result.actual_config_us;
     formal_->record_overrun(*formal_ref(node),(node.trace.actual_configuration_us+unit-1)/unit,
         formal_->contract().tasks.at(formal_ref(node)->task).nodes.at(formal_ref(node)->node).reconfiguration,true);
+    if(success)formal_->settle_phase(*formal_ref(node),true,(node.trace.actual_configuration_us+unit-1)/unit,
+        formal_->contract().tasks.at(formal_ref(node)->task).nodes.at(formal_ref(node)->node).reconfiguration);
     node.trace.planned_configuration_us = node.tmpl->conservative_reconfiguration_us;
     RuntimeTraceRecord record{event.logical_release ? (success ? "CONFIG_BUDGET_RELEASE" : "CONFIG_BUDGET_CANCELLED") :
         success ? "CONFIG_COMPLETE" : "CONFIG_FAIL",job->second->task_id,event.job_id,event.node_id,
@@ -466,6 +473,18 @@ void RuntimeManager::formal_progress(const RuntimeEvent& event) {
     if (flight == in_flight_executions_.end() || flight->second.job_id != progress.job_id || flight->second.node_id != progress.node_id) return;
     auto& node = active_jobs_.at(event.job_id)->node_instances.at(event.node_id);
     if(progress.resource_id!=node.execution_resource())return;
+    if(progress.kind==ExecutionProgressKind::DEVICE_API_START){
+        if(!formal_||node.tmpl->node_type==NodeType::CPU||progress.monotonic_us<start_time_us_||progress.monotonic_us>start_time_us_+now_us())return;
+        auto flight=formal_devices_.find(progress.resource_id);
+        if(flight==formal_devices_.end()||flight->second.configuring||!flight->second.awaits_api_start)return;
+        const auto unit=formal_->contract().tick_ns/1000;
+        const auto start=(progress.monotonic_us-start_time_us_+unit-1)/unit;
+        flight->second.start=start;flight->second.end=start+formal_->contract().tasks.at(flight->second.ref.task).nodes.at(flight->second.ref.node).execution;
+        flight->second.awaits_api_start=false;formal_dirty_=true;
+        if(std::none_of(formal_devices_.begin(),formal_devices_.end(),[](const auto& entry){return entry.second.awaits_api_start;}))formal_->clear_device_start_wait();
+        record_trace({"DEVICE_API_START",node.tmpl->task_id,node.job_id,node.node_id,progress.request_id,progress.resource_id,progress.monotonic_us});
+        return;
+    }
     if(progress.kind==ExecutionProgressKind::COMPUTE_COMPLETE){
         if(progress.monotonic_us<start_time_us_+active_jobs_.at(event.job_id)->release_time_us||progress.monotonic_us>start_time_us_+now_us()||compute_completed_us_.count(progress.request_id))return;
         compute_completed_us_[progress.request_id]=progress.monotonic_us;
@@ -498,7 +517,7 @@ void RuntimeManager::formal_progress(const RuntimeEvent& event) {
         if(formal_service_[ref]==service)return;
         formal_service_[ref]=service;
     }
-    formal_dirty_=true;
+    if(progress.kind!=ExecutionProgressKind::SERVICE&&progress.kind!=ExecutionProgressKind::LOGICAL_SERVICE)formal_dirty_=true;
     const bool logical = progress.logical_service_us >= 0;
     if (logical && !uses_logical_budgets()) return;
     if (logical) node.trace.logical_service_us = std::max(node.trace.logical_service_us,progress.logical_service_us);
@@ -526,7 +545,9 @@ void RuntimeManager::formal_progress(const RuntimeEvent& event) {
     if (task.hard) {
         const auto budget = task.nodes.at(ref.node).execution;
         const auto unit = formal_->contract().tick_ns/1000;
+        const bool enabled=formal_->soft_enabled();
         formal_->record_overrun(ref,(progress.processor_service_us+unit-1)/unit,budget);
+        if(enabled!=formal_->soft_enabled())formal_dirty_=true;
         auto& service = formal_jobs_.at({ref.task,ref.job}).cpu_service[ref.node];
         const auto received = logical ? progress.logical_service_us : progress.processor_service_us;
         const auto limit = logical && progress.kind != ExecutionProgressKind::LOGICAL_COMPLETE ? std::max<chapter4::Tick>(0,budget-1) : budget;
@@ -590,6 +611,46 @@ void RuntimeManager::formal_completed(NodeInstance& node, bool success) {
     }
 }
 
+int64_t RuntimeManager::next_formal_boundary_us() const{
+    const auto now=now_us(),unit=formal_->contract().tick_ns/1000;
+    int64_t next=0;
+    const auto include=[&](int64_t relative){if(relative>now&&(!next||relative<next))next=relative;};
+    std::set<chapter4::Tick> durations{0};
+    for(const auto& task:formal_->contract().tasks)if(!task.second.hard)for(const auto& node:task.second.nodes)
+        if(node.second.type!=NodeType::CPU){durations.insert(node.second.execution);durations.insert(node.second.execution+node.second.reconfiguration);}
+    for(const auto& job:formal_jobs_){
+        const auto& task=formal_->contract().tasks.at(job.second.task);
+        include((job.second.release+*task.deadline+1)*unit);
+        for(const auto& entry:job.second.predictions){
+            if(job.second.completed.count(entry.first))continue;
+            for(const auto& interval:entry.second.cpu){include(interval.start*unit);include(interval.end*unit);}
+            if(entry.second.device){include(entry.second.device->start*unit);include(entry.second.device->end*unit);}
+        }
+        for(const auto& window:chapter4::waiting_windows(task,&job.second,job.second.release,now/unit))for(const auto duration:durations){
+            include((window.second.start-duration)*unit);include((window.second.end-duration)*unit);
+            if(window.second.start>now/unit)include((window.second.start-duration+1)*unit);
+            include((window.second.end-duration+1)*unit);
+        }
+    }
+    for(const auto& entry:formal_->contract().tasks)if(entry.second.hard){
+        const auto& task=entry.second;
+        const auto tick=now/unit;
+        const auto release=tick<task.offset?task.offset:task.offset+((tick-task.offset)/task.period+1)*task.period;
+        if(!formal_->release_allowed(task.id,release))continue;
+        include(release*unit);
+        for(const auto& window:chapter4::waiting_windows(task,nullptr,release,tick))for(const auto duration:durations){
+            include((window.second.start-duration)*unit);include((window.second.end-duration)*unit);
+        }
+    }
+    for(const auto& device:formal_devices_){
+        const auto boundary=(device.second.configuring&&!device.second.verifying?device.second.rec_end:device.second.end)+1;
+        include(boundary*unit);
+        if(boundary*unit<=now)include((now/10000+1)*10000);
+    }
+    for(const auto& batch:formal_batches_)include((batch.second.end+1)*unit);
+    return next?start_time_us_+next:0;
+}
+
 void RuntimeManager::formal_dispatch() {
     if(uses_logical_budgets())drain_budget_boundaries();
     formal_continue_batches();
@@ -628,7 +689,7 @@ void RuntimeManager::formal_dispatch() {
         if (!formal_->contract().tasks.at(entry.first.task).hard) continue;
         auto* node = entry.second;
         const int resource = node->tmpl->assigned_resource_id;
-        if (!idle.count(resource)) continue;
+        if (!idle.count(resource)){formal_wait(*node,"HIGHER_PRIORITY_OR_INFLIGHT_RESOURCE_BUSY");continue;}
         formal_launch(node); idle.erase(resource);
     }
     formal_plan();
@@ -641,8 +702,9 @@ void RuntimeManager::formal_dispatch() {
         });
     auto admission_resident=formal_resident_;
     if(verify_reuse_)admission_resident.clear();
+    const auto idle_before_selection=idle;
     const auto decision = formal_->select_cpu_fpga(soft,idle,admission_resident,
-        std::none_of(formal_devices_.begin(),formal_devices_.end(),[](const auto& entry) { return entry.second.configuring; }),formal_weights_);
+        std::none_of(formal_devices_.begin(),formal_devices_.end(),[](const auto& entry) { return entry.second.configuring; }),formal_weights_,true);
     for (const auto& action : decision.cpu) {
         auto* node = ready.at(action.instances.front());
         const auto& definition = formal_->contract().tasks.at(action.instances.front().task).nodes.at(action.instances.front().node);
@@ -662,6 +724,33 @@ void RuntimeManager::formal_dispatch() {
     if (npu) formal_launch(ready.at(npu->instances.front()),npu);
     for(const auto& queue:soft){
         const auto& demand=formal_->contract().tasks.at(queue.first.first).nodes.at(queue.first.second);
+        if(demand.type==NodeType::CPU&&!queue.second.empty()){
+            const auto ref=queue.second.front().node;auto* node=ready.at(ref);
+            if(node->state.load()!=NodeState::READY||std::any_of(decision.cpu.begin(),decision.cpu.end(),[&](const auto& action){return action.instances.front()==ref;}))continue;
+            if(!formal_->soft_cpu_enabled())formal_wait(*node,"SOFT_CPU_SAFETY_GATE");
+            else {
+                bool free=false,legal=false,qualified=false;
+                for(int cpu:formal_->contract().cpus)if(idle_before_selection.count(cpu)){
+                    free=true;if(demand.resource>=0&&demand.resource!=cpu)continue;legal=true;
+                    if(dispatcher_->supports_preemption(cpu,node->tmpl->function_id))qualified=true;
+                }
+                formal_wait(*node,!free?"CPU_HIGHER_PRIORITY_OR_INFLIGHT_BUSY":!legal?"FIXED_CPU_MAPPING_NOT_AVAILABLE":!qualified?"CPU_SAFEPOINT_NOT_QUALIFIED":"UTILITY_SELECTION_WAIT");
+            }
+            continue;
+        }
+        if(demand.type==NodeType::FPGA&&!queue.second.empty()){
+            const auto ref=queue.second.front().node;auto* node=ready.at(ref);
+            if(node->state.load()!=NodeState::READY||(decision.fpga&&decision.fpga->instances.front()==ref))continue;
+            if(!idle_before_selection.count(demand.resource))formal_wait(*node,"RP_OR_NONPREEMPTIVE_RESOURCE_BUSY");
+            else if(!formal_->soft_enabled())formal_wait(*node,"SOFT_ACCELERATOR_SAFETY_GATE");
+            else {
+                const auto current=admission_resident.find(demand.resource);
+                const auto config=current!=admission_resident.end()&&current->second==demand.rm?0:demand.reconfiguration;
+                const auto assessed=formal_->assess({chapter4::ActionKind::Fpga,demand.resource,demand.execution+config,config});
+                formal_wait(*node,assessed.accepted?"UTILITY_SELECTION_WAIT":assessed.reason);
+            }
+            continue;
+        }
         if(demand.type!=NodeType::NPU||queue.second.empty())continue;
         const auto ref=queue.second.front().node;auto* node=ready.at(ref);
         if(node->state.load()!=NodeState::READY)continue;

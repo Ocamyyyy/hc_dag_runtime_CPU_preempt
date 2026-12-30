@@ -1,5 +1,9 @@
 # 4.5.3：四RM单Job与独立FFT/NPU验证
 
+当前r17增量包：`formal_joint_try9-runtime-r17.tar.gz`，覆盖已安装r16。
+本轮区间Buffer租约、分阶段门禁、事件驱动及完整板端命令见 `r17_runtime_mechanisms.md`。
+实际运行前必须完全断电再上电，固件/flags由用户准备；不删除lease，不启动周期实验。
+
 当前增量包：`formal_joint_try9-npu-timer-r16.tar.gz`，覆盖已安装r15。
 新增显式 `--npu-mode timer`：CPU/FPGA/DPR真实，NPU使用冻结预算定时及参考输出，
 不创建真实推理Session；原 `--npu-mode real` 保留。混合时延实验不能写作真实NPU验收。

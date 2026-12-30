@@ -121,15 +121,20 @@ public:
     void record_saving(const Saving& saving);
     void record_overrun(Ref node, Tick measured, Tick budget);
     void record_overrun(Ref node, Tick measured, Tick budget, bool configuration);
+    void settle_phase(Ref node, bool configuration, Tick measured, Tick budget);
+    bool soft_cpu_enabled() const;
     void set_release_limits(std::map<int,unsigned> limits);
     bool release_allowed(int task, Tick release) const;
     void advance_clock(Tick now);
     void suspend_soft(const std::string& reason);
     void clear_prediction_failure();
     void clear_settled_soft_overrun();
+    void clear_device_start_wait();
     void write_trace(std::ostream& output) const;
     void set_trace_sink(std::function<void(std::string)> sink) { trace_sink_ = std::move(sink); }
     uint64_t revision() const { return revision_; }
+    uint64_t admission_calls() const { return admission_calls_; }
+    uint64_t utility_calls() const { return utility_calls_; }
     uint64_t trace_evictions() const { return trace_evictions_; }
     void retire_settled_job(JobKey identity, bool aborted = false);
     double remaining(PathKey key) const;
@@ -143,7 +148,7 @@ public:
     const Schedule& schedule() const { return schedule_; }
     SoftDecision select_cpu_fpga(const SoftQueues& queues, const std::set<int>& idle,
                                  const std::map<int,std::string>& resident, bool rec_idle,
-                                 const PolicyWeights& weights) const;
+                                 const PolicyWeights& weights, bool preemptible_cpu=false) const;
     std::optional<SoftAction> select_npu(const SoftQueues& queues, const std::set<int>& idle,
                                        const PolicyWeights& weights) const;
 private:
@@ -164,10 +169,11 @@ private:
     Mode mode_;
     Tick now_{0};
     uint64_t revision_{0};
+    mutable uint64_t admission_calls_{0},utility_calls_{0};
     bool overrun_{false};
     std::set<Ref> overrun_nodes_;
     std::map<std::pair<Ref,bool>,Tick> overrun_debits_;
-    std::set<Ref> unsettled_overruns_;
+    std::set<std::pair<Ref,bool>> unsettled_overruns_,settled_phases_;
     std::map<int,unsigned> release_limits_;
     void reassess_feedback();
     std::set<std::string> safety_reasons_;

@@ -26,6 +26,8 @@ public:
     bool post_cooperative(int priority, std::function<void()> operation,
                           std::function<void(bool, int64_t)> suspended);
     static void checkpoint();
+    static int64_t max_checkpoint_service_gap_us();
+    static int64_t max_checkpoint_wall_gap_us();
     static int64_t processor_service_us();
     static void set_service_observer(std::function<void(int64_t)> observer);
     static void reserve_logical_budget(int64_t budget_us, int64_t actual_service_us,
@@ -46,6 +48,8 @@ private:
         std::function<void(bool,int64_t)> suspended;
         std::function<void(int64_t)> service_observer;
         int64_t next_service_report_us{0};
+        int64_t last_checkpoint_service_us{0},maximum_checkpoint_service_gap_us{0};
+        int64_t last_checkpoint_wall_us{0},maximum_checkpoint_wall_gap_us{0};
         int64_t logical_budget_us{0}, budget_remaining_us{0};
         bool budget_reserved{false}, holding_budget{false}, hold_started{false};
         std::function<void(ExecutionProgressKind,int64_t)> budget_observer;

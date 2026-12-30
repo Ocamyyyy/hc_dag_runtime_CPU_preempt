@@ -35,6 +35,12 @@ public:
         progress.job_id=request.job_id;progress.node_id=request.node_id;progress.resource_id=request.target.resource_id;progress.monotonic_us=now();
         request.on_progress(std::move(progress));
     }
+    void api_start(){
+        ExecutionRequest request;{std::lock_guard<std::mutex> lock(mutex);request=pending_request;}
+        ExecutionProgress progress;progress.kind=ExecutionProgressKind::DEVICE_API_START;
+        progress.request_id=request.request_id;progress.job_id=request.job_id;progress.node_id=request.node_id;
+        progress.resource_id=request.target.resource_id;progress.monotonic_us=now();request.on_progress(std::move(progress));
+    }
     bool reset_rp(int,int) override { return false; }
     bool pending(bool config) { std::lock_guard<std::mutex> lock(mutex);return bool(completion)&&configuration==config; }
     void finish(bool success=true) {
@@ -276,7 +282,9 @@ void reference_tail_case(bool replay,bool tail_failure){
     definition.period=100000;definition.deadline=90000;
     chapter4::Node producer;producer.id=0;producer.external_id="npu";producer.type=NodeType::NPU;producer.resource=20;producer.execution=10000;producer.minimum_execution=0;
     chapter4::Node consumer;consumer.id=1;consumer.external_id="cpu";consumer.type=NodeType::CPU;consumer.resource=0;consumer.execution=10000;consumer.minimum_execution=0;consumer.predecessors={0};
-    definition.nodes={{0,producer},{1,consumer}};definition.analyze();contract.tasks[0]=definition;
+    definition.nodes={{0,producer},{1,consumer}};definition.analyze();
+    for(const auto& path:definition.paths)definition.initial_slack[path.first]=0;
+    contract.tasks[0]=definition;
     auto registry=std::make_shared<ExecutionRegistry>();std::atomic<unsigned> cpu_calls{0};
     check(registry->add_function({8000,"npu","unit",{},{},{}})&&registry->add_function({8001,"cpu","unit",{},{"u32"},{"u32"}}),"reference protocol functions");
     check(registry->add_implementation({8000,NodeType::NPU,"HOST_PROTOCOL",{}})&&registry->add_implementation({8001,NodeType::CPU,"HOST_REAL_ARITHMETIC",[&](const ExecutionRequest& request){
@@ -307,7 +315,10 @@ void reference_tail_case(bool replay,bool tail_failure){
     InvocationPayload other=*next;other.outputs.clear();check(two.acquire(other)==SubmitStatus::ACCEPTED,"shared immutable reference reader is not exclusive");one.abandon();two.abandon();
     manager.start();RuntimeEvent event;event.type=EventType::JOB_RELEASE;event.job_id="reference-job";event.timestamp_us=manager.release_epoch_us();
     event.task_template=std::make_shared<TaskTemplate>(chapter4::instantiate_template(contract,0,{{"npu",{8000,-1,-1,-1,-1}},{"cpu",{8001,cores[0],0,-1,-1}}}));
+    first->trace_tags["reports_device_api_start"]="true";
     event.node_payloads={{"npu",first},{"cpu",next}};manager.post_event(std::move(event));until([&]{return driver->pending(false);});
+    driver->api_start();driver->api_start();
+    until([&]{unsigned count=0;for(const auto& row:manager.trace_snapshot())count+=row.event=="DEVICE_API_START";return count==1;});
     phase="compute observation";
     driver->compute(true);driver->compute();driver->compute();
     until([&]{for(const auto& row:manager.trace_snapshot())if(row.event=="COMPUTE_COMPLETE")return true;return false;});

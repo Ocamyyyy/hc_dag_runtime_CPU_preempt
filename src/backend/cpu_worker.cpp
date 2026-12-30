@@ -115,6 +115,12 @@ void CpuWorker::run_budget_hold() {
 void CpuWorker::checkpoint() {
     auto* worker = current_worker;
     if (!worker || !worker->current_ || !worker->current_->fiber || worker->current_->fiber->error) return;
+    const auto received=processor_service_us();
+    const auto wall=wall_us();
+    if(worker->current_->last_checkpoint_wall_us)worker->current_->maximum_checkpoint_wall_gap_us=std::max(worker->current_->maximum_checkpoint_wall_gap_us,wall-worker->current_->last_checkpoint_wall_us);
+    worker->current_->last_checkpoint_wall_us=wall;
+    worker->current_->maximum_checkpoint_service_gap_us=std::max(worker->current_->maximum_checkpoint_service_gap_us,received-worker->current_->last_checkpoint_service_us);
+    worker->current_->last_checkpoint_service_us=received;
     if (worker->current_->service_observer) {
         const auto service = processor_service_us();
         if (service >= worker->current_->next_service_report_us) {
@@ -133,10 +139,23 @@ void CpuWorker::checkpoint() {
     fiber.received_ns += std::max<int64_t>(0,service_ns()-fiber.anchor_ns);
     if (swapcontext(&fiber.context,&worker->dispatcher_context_->context)) std::terminate();
     if (work.suspended) work.suspended(true,processor_service_us());
+    work.last_checkpoint_wall_us=wall_us();
+}
+
+int64_t CpuWorker::max_checkpoint_service_gap_us(){
+    if(!current_worker||!current_worker->current_)return -1;
+    const auto& work=*current_worker->current_;
+    return std::max(work.maximum_checkpoint_service_gap_us,processor_service_us()-work.last_checkpoint_service_us);
+}
+int64_t CpuWorker::max_checkpoint_wall_gap_us(){
+    if(!current_worker||!current_worker->current_)return -1;
+    const auto& work=*current_worker->current_;
+    return std::max(work.maximum_checkpoint_wall_gap_us,work.last_checkpoint_wall_us?wall_us()-work.last_checkpoint_wall_us:0);
 }
 
 void CpuWorker::fiber_entry() {
     auto& work = *current_worker->current_;
+    work.last_checkpoint_wall_us=wall_us();
     work.operation();
     work.fiber->complete = true;
 }

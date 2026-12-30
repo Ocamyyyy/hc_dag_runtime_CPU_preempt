@@ -283,6 +283,9 @@ if(HC_BUILD_HOST_TESTS)
         message(FATAL_ERROR "Configure host regression separately under build/host with native compilers")
     endif()
     enable_testing()
+    add_executable(buffer_range_test validation/host/buffer_range_test.cpp)
+    target_link_libraries(buffer_range_test PRIVATE execution_backend)
+    add_test(NAME buffer_ranges COMMAND buffer_range_test)
     add_executable(execution_foundation_test validation/host/execution_foundation_test.cpp)
     target_link_libraries(execution_foundation_test PRIVATE runtime_layer)
     add_test(NAME execution_foundation COMMAND execution_foundation_test)
@@ -376,6 +379,8 @@ if(HC_BUILD_HOST_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/firmware_preparation_test.py ${CMAKE_CURRENT_SOURCE_DIR})
     add_test(NAME calibration_report COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/calibration_report_test.py ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME final_calibration_report COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/final_calibration_report_test.py ${CMAKE_CURRENT_SOURCE_DIR})
     add_test(NAME calibration_runner_cli COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/validation/host/calibration_runner_cli_test.py
         $<TARGET_FILE:runtime_calibration_board_test> ${CMAKE_CURRENT_SOURCE_DIR})

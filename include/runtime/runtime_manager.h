@@ -14,6 +14,7 @@
 #include <unordered_set>
 #include <iosfwd>
 #include <functional>
+#include <array>
 #include "runtime/cpu_topology.h"
 #include "scheduling/formal_scheduler.h"
 #include "fpga_types.h"
@@ -151,6 +152,10 @@ public:
 private:
     bool first_submission_diagnosed_{false};
     uint64_t scheduler_calls_{0},scheduler_total_us_{0},scheduler_max_us_{0};
+    uint64_t event_wakeups_{0},prediction_calls_{0},scheduler_service_us_{0};
+    std::array<uint64_t,1024> decision_histogram_{};
+    int64_t next_decision_us_{0};
+    int64_t next_formal_boundary_us() const;
     int64_t scheduler_last_report_us_{0};
     chapter4::Tick last_plan_tick_{-1},last_plan_trace_tick_{-1};
     bool first_prediction_diagnosed_{false};
@@ -189,6 +194,7 @@ private:
         chapter4::Tick start{0}, end{0}, rec_end{0};
         bool configuring{false};
         bool verifying{false};
+        bool awaits_api_start{false};
     };
     std::map<int,DeviceFlight> formal_devices_;
     bool serial_device_domain_{false}, formal_dirty_{true};

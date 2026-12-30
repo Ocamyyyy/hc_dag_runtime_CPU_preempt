@@ -192,15 +192,17 @@ void test_buffer_views() {
     unlock_buffer.set_value();holding.join();
     require(waiting==SubmitStatus::RESOURCE_BUSY,"control-side lease acquisition must not wait for a computing owner");
     require(lease.acquire(*first)==SubmitStatus::ACCEPTED,"lease accept");
-    require(other.acquire(*second)==SubmitStatus::RESOURCE_BUSY,"conservative shared-storage serialization");
+    require(other.acquire(*second)==SubmitStatus::ACCEPTED,"disjoint output slices may execute concurrently");
+    other.finish(true,false);
     lease.finish(true,false);
-    require(shared->validity!=BufferValidity::VALID,"partial output not globally valid");
+    require(shared->validity==BufferValidity::VALID,"both disjoint outputs published");
     require(other.acquire(*second)==SubmitStatus::ACCEPTED,"second slice accept");
     other.finish(true,false);
     require(shared->validity==BufferValidity::VALID,"all output ranges published");
     require(lease.acquire(*first)==SubmitStatus::ACCEPTED,"quarantine lease");
     lease.finish(false,true);
-    require(other.acquire(*second)==SubmitStatus::INVALID_REQUEST,"quarantined buffer rejected");
+    require(other.acquire(*second)==SubmitStatus::ACCEPTED,"quarantine is restricted to the failed interval");
+    other.finish(true,false);
 }
 
 void test_operator_contract_failures(int core) {

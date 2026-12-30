@@ -28,6 +28,7 @@ def export_trace(source, destination, rec_resource=99):
                   "physical_resource_release_monotonic_us", "backend_resource_release_monotonic_us", "reference_dependencies_advanced_early", "eo_reference_inputs",
                   "ready_us", "submitted_us", "ready_to_submit_us", "compute_complete_us", "physical_resource_release_us",
                   "npu_mode", "timing_simulated", "execution_mode", "hardware_inference", "npu_output_source",
+                  "buffer_batch_begin", "buffer_batch_end", "buffer_input_ranges", "buffer_output_ranges", "compute_parameters",
                   "actual_configuration_us", "start_error_us", "end_error_us", "potential_execution_saving_us",
                   "potential_configuration_saving_us", "certified_saving_us", "status", "error_code"],
         "jobs": ["task_id", "job_id", "release_us", "finish_us", "response_us", "deadline_us",
@@ -54,6 +55,7 @@ def export_trace(source, destination, rec_resource=99):
     counters, rows = {}, 0
     resource_occupancy, control_cost = {}, dict(count=0, total_us=0, max_us=0)
     runtime_state, observation_end = {}, 0
+    scheduling_metrics = {}
     job_outcomes, queue_totals = {}, {}
     path_credits = {}
     with source.open() as stream:
@@ -110,8 +112,10 @@ def export_trace(source, destination, rec_resource=99):
                             writers["components"].writerow(dict(row, component=component, duration_us=int(value),
                                 scope="NESTED_NOT_ADDITIVE" if component.startswith("nested_") else "SUBOPERATION_NOT_EXTRA_NODE_DEMAND"))
                 observation_end = max(observation_end, row["time_us"])
-                if event in ("SCHEDULER_DECISION", "PREDICTION_REPLAN", "RUNTIME_STATE", "DEVICE_ADMISSION_WAIT"):
+                if event in ("SCHEDULER_DECISION", "PREDICTION_REPLAN", "RUNTIME_STATE", "DEVICE_ADMISSION_WAIT", "SCHEDULER_METRICS"):
                     writers["control"].writerow(dict(row, tags=json.dumps(tags, sort_keys=True)))
+                    if event == "SCHEDULER_METRICS":
+                        scheduling_metrics = tags
                     if event == "RUNTIME_STATE":
                         runtime_state = tags
                         if "scheduler_calls" in tags:
@@ -224,6 +228,7 @@ def export_trace(source, destination, rec_resource=99):
             "resource_observed_occupancy_us": resource_occupancy,
             "observation_end_us": observation_end, "scheduler_decision_cost": control_cost,
             "runtime_state": runtime_state,
+            "runtime_scheduling_metrics": scheduling_metrics,
             "per_task_performance": performance,
             "actual_dpr_successes": counters.get("CONFIG_COMPLETE", 0),
             "actual_dpr_failures": counters.get("CONFIG_FAIL", 0),

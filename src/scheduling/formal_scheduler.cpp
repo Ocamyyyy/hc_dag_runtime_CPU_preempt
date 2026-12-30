@@ -347,6 +347,7 @@ double FormalScheduler::remaining(PathKey key) const {
 }
 
 Admission FormalScheduler::assess(Candidate candidate) const {
+    ++admission_calls_;
     Admission result;
     result.revision = revision_;
     result.candidate = candidate;
@@ -469,7 +470,8 @@ void FormalScheduler::record_saving(const Saving& saving) {
         record_overrun(saving.node,saving.actual_execution,node.execution);
     if (saving.same_configuration_boundary && saving.actual_configuration > node.reconfiguration)
         record_overrun(saving.node,saving.actual_configuration,node.reconfiguration,true);
-    unsettled_overruns_.erase(saving.node);
+    unsettled_overruns_.erase({saving.node,false});unsettled_overruns_.erase({saving.node,true});
+    settled_phases_.insert({saving.node,false});settled_phases_.insert({saving.node,true});
     savings_.insert(saving.node);
     const Tick execution = saving.same_execution_boundary ? std::max<Tick>(0, node.execution - saving.actual_execution) : 0;
     const Tick configuration = saving.same_configuration_boundary ? std::max<Tick>(0, node.reconfiguration - saving.actual_configuration) : 0;
@@ -519,7 +521,7 @@ void FormalScheduler::record_overrun(Ref node, Tick measured, Tick budget, bool 
             auto& accounted=overrun_debits_[{node,configuration}];
             if(excess<=accounted)return;
             const Tick additional=excess-accounted;accounted=excess;
-            if(!job->second.completed.count(node.node))unsettled_overruns_.insert(node);
+            if(!job->second.completed.count(node.node)&&!settled_phases_.count({node,configuration}))unsettled_overruns_.insert({node,configuration});
             const auto& task=contract_.tasks.at(node.task);
             for(const auto& path:task.paths)if(std::find(path.second.begin(),path.second.end(),node.node)!=path.second.end()){
                 const PathKey key{node.task,job->second.release,path.first};
@@ -566,8 +568,9 @@ void FormalScheduler::retire_settled_job(JobKey identity, bool aborted) {
         if(iterator->first.first.task==job.task && iterator->first.first.job==job.id)iterator=overrun_debits_.erase(iterator);else ++iterator;
     }
     for(auto iterator=unsettled_overruns_.begin();iterator!=unsettled_overruns_.end();){
-        if(iterator->task==job.task && iterator->job==job.id)iterator=unsettled_overruns_.erase(iterator);else ++iterator;
+        if(iterator->first.task==job.task && iterator->first.job==job.id)iterator=unsettled_overruns_.erase(iterator);else ++iterator;
     }
+    for(auto iterator=settled_phases_.begin();iterator!=settled_phases_.end();)if(iterator->first.task==job.task&&iterator->first.job==job.id)iterator=settled_phases_.erase(iterator);else ++iterator;
     const auto retired = retired_release_.find(identity.first);
     if (retired == retired_release_.end() || retired->second < job.release)
         retired_release_[identity.first] = job.release;
