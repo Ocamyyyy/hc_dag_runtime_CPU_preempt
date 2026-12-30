@@ -14,9 +14,10 @@ static char resident[2][16];
 static FILE *operation_log;
 void dag_shared_record(const char *event_name,const char *detail){
  if(!operation_log)return;
- if(strcmp(event_name,"MODEL_SELECTED")&&strcmp(event_name,"NPU_OUTPUTS_READY")&&strcmp(event_name,"L6_INPUT_VERIFIED")&&strcmp(event_name,"L6_OUTPUTS_CAPTURED"))return;
+ if(strncmp(event_name,"CONFIG_",7)&&strcmp(event_name,"MODEL_SELECTED")&&strcmp(event_name,"NPU_OUTPUTS_READY")&&strcmp(event_name,"L6_INPUT_VERIFIED")&&strcmp(event_name,"L6_OUTPUTS_CAPTURED"))return;
  fputs("{\"event\":",operation_log);json_quote(operation_log,event_name);
  fprintf(operation_log,",\"ns\":%" PRIu64 ",\"detail\":",w3_ns());json_quote(operation_log,detail);fputs("}\n",operation_log);
+ if(!strncmp(event_name,"CONFIG_",7)){fflush(operation_log);fsync(fileno(operation_log));fprintf(stderr,"%s %s\n",event_name,detail);fflush(stderr);}
 }
 int dag_shared_flush(int final){
  if(!operation_log)return 0;
@@ -80,15 +81,18 @@ int dag_shared_initialize(void){
  return w3_lease(w3_current,"FORMAL_SHARED_DEVICE_BUFFERS_HELD_FLAGS_CONFIRMED_READ_ONLY");
 }
 int dag_shared_configure(const Bit *bit,const char *firmware,DagDprTiming *timing){
+ dag_shared_record("CONFIG_READY_CHECK_BEGIN",bit?bit->kind:"invalid");
  if(!initialized||!bit||!firmware||!timing||bit->rp<0||bit->rp>1||strlen(firmware)>=PATH_MAX||dag_shared_ready())return -1;
  memset(timing,0,sizeof *timing);uint64_t start=w3_ns();
  Options options={0};strcpy(options.bitstreams,firmware);strcpy(options.firmware,firmware);
  Hardware *hardware=&w3_current->b.hw;unsigned partition=(unsigned)bit->rp;
  timing->rp=partition;timing->precheck_ns=w3_ns()-start;
  uint64_t loading=w3_ns();
+ dag_shared_record("CONFIG_READY_CHECK_COMPLETE",bit->kind);
  if(dag_shared_load_partial(hardware,bit,&options))goto failed;
  timing->request_complete_ns=w3_ns()-loading;timing->actual_loads=1;
  uint64_t restoring=w3_ns();
+ dag_shared_record("CONFIG_RESTORE_BEGIN",bit->kind);
  if(partition){
   unsigned kind=!strcmp(bit->kind,"imagemake")?2:!strcmp(bit->kind,"m2")?1:0;
   if(control(&hardware->p,hardware->p.control&1,0,1,0,0,0,0)||
@@ -98,6 +102,7 @@ int dag_shared_configure(const Bit *bit,const char *firmware,DagDprTiming *timin
   fft_samples=0;
   if(hardware->p.bus.write(hardware->p.bus.opaque,2,0,2)||wait_gpio(&hardware->p,1,0)||dag_nms_readmit())goto failed;
  }
+ dag_shared_record("CONFIG_FINAL_READY_BEGIN",bit->kind);
  if(dag_shared_ready())goto failed;
  strcpy(resident[partition],bit->kind);timing->generation=++generations[partition];
  timing->restore_ready_ns=w3_ns()-restoring;timing->total_ns=w3_ns()-start;
@@ -105,6 +110,7 @@ int dag_shared_configure(const Bit *bit,const char *firmware,DagDprTiming *timin
  if(dag_shared_flush(0))goto failed;
  return w3_lease(w3_current,"FORMAL_CONFIG_RESTORED_BUFFERS_HELD");
 failed:
+ dag_shared_record("CONFIG_FAILED",bit->kind);
  resident[partition][0]=0;hardware->tainted=1;w3_current->failed=1;
  return errorf("CONFIG or target restore failed; isolation/lease/buffers retained; no automatic retry");
 }

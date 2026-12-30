@@ -1,5 +1,18 @@
 # Localized DAGTest EO node implementation
 
+## Configuration continuation fix (2026-12-29)
+
+Local change: `dag/shared_dfx_transport.c` launches the repository-owned sibling
+`bin/fpga_manager_loader` using `posix_spawn`, not `fork` from the multithreaded
+NPU SDK process. This avoids invoking SDK/pthread atfork handlers. The helper
+only opens, writes the validated firmware basename, and closes the manager node.
+Register, isolation, restore, DMA and cache ordering are unchanged. Configuration
+stage records are flushed and fsynced independently of light MMIO logging.
+The observed board hang is localized to CONFIG; an SDK atfork deadlock is a
+plausible cause, not a board-confirmed diagnosis. Existing r3 completed node
+measurements may be inherited with an explicit audited flag; CONFIG/MODEL groups
+are not inherited across this change. No original reference repository modified.
+
 ## Serial full-capability calibration adaptation (2026-12-29)
 
 The external DAGTest snapshot has no Git metadata. The additional shared M2

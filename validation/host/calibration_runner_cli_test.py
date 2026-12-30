@@ -46,6 +46,12 @@ with tempfile.TemporaryDirectory(prefix="hc-calibration-resume-") as temporary:
     (previous / "provenance.json").write_text(json.dumps(metadata))
     assert subprocess.run(command, capture_output=True, timeout=60).returncode != 0
     assert subprocess.run(command + ["--resume-r2-m2-fix"], capture_output=True, timeout=60).returncode != 0
+    metadata["identity"] = dict(inspection["identity"], binary_sha256="13ac50d9f44c6433a8f905fb256f28267adfb4edf142ef75e8d14b91f56deb59")
+    (previous / "provenance.json").write_text(json.dumps(metadata))
+    assert subprocess.run(command, capture_output=True, timeout=60).returncode != 0
+    resumed = subprocess.run(command + ["--resume-r3-config-fix"], capture_output=True, text=True, timeout=60)
+    assert resumed.returncode == 0, resumed.stderr
+    assert json.loads(resumed.stdout)["resume_complete_cases"] == ["SAR:S2_0:r0"]
     metadata["identity"] = dict(inspection["identity"], binary_sha256="188626250dafa7616b1f69a869ca8691e8b130dbd5d1eb354bd6bc928195f2af")
     metadata["boot_id"] = "old-board-boot"
     (previous / "provenance.json").write_text(json.dumps(metadata))

@@ -6,6 +6,9 @@
 #include <sys/stat.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <spawn.h>
+extern char **environ;
+void dag_shared_record(const char *,const char *);
 int hardware_snapshot(Hardware *h,const char *name){
     event(&h->p,"snapshot",name,now_ms());
     for(unsigned space=0;space<3;space++){
@@ -67,26 +70,24 @@ static int gate(Hardware *h,int run,int stream,int writer,int q){
     return control(&h->p,h->p.control&3,0,run,stream,writer,q,0);
 }
 static int await_manager(Hardware *h,const char *firmware){
-    size_t length=strlen(firmware);
-    pid_t pid=fork();
-    if(pid<0)return errorf("fork FPGA Manager loader");
-    if(!pid){
-        int descriptor=open("/sys/class/fpga_manager/fpga0/firmware",O_WRONLY|O_CLOEXEC);
-        if(descriptor<0)_exit(1);
-        size_t written=0;
-        while(written<length){
-            ssize_t amount=write(descriptor,firmware+written,length-written);
-            if(amount<0&&errno==EINTR)continue;
-            if(amount<=0)_exit(1);
-            written+=(size_t)amount;
-        }
-        _exit(close(descriptor)?1:0);
-    }
+    char executable[PATH_MAX];
+    ssize_t length=readlink("/proc/self/exe",executable,sizeof executable-1);
+    if(length<=0||length>=(ssize_t)sizeof executable-1)return errorf("resolve FPGA Manager loader directory");
+    executable[length]=0;char *basename=strrchr(executable,'/');
+    if(!basename||(size_t)(basename-executable)+sizeof "/fpga_manager_loader">sizeof executable)return errorf("FPGA Manager loader path too long");
+    strcpy(basename+1,"fpga_manager_loader");
+    char *arguments[]={executable,"/sys/class/fpga_manager/fpga0/firmware",(char *)firmware,NULL};
+    pid_t pid;
+    dag_shared_record("CONFIG_MANAGER_SPAWN_BEGIN",firmware);
+    int spawned=posix_spawn(&pid,executable,NULL,NULL,arguments,environ);
+    if(spawned)return errorf("spawn FPGA Manager loader: %s",strerror(spawned));
+    dag_shared_record("CONFIG_MANAGER_SPAWN_RETURNED",firmware);
     int ws=0;
     uint64_t end=now_ms()+h->p.timeout;
     for(;;){
         pid_t r=waitpid(pid,&ws,WNOHANG);
         if(r==pid)break;
+        if(r<0&&errno==EINTR)continue;
         if(r<0)return errorf("wait FPGA Manager child");
         if(interrupted||now_ms()>=end){
             kill(pid,SIGKILL);
@@ -97,6 +98,7 @@ static int await_manager(Hardware *h,const char *firmware){
         pause_us(1000);
     }
     if(!WIFEXITED(ws)||WEXITSTATUS(ws))return errorf("FPGA Manager firmware store failed");
+    dag_shared_record("CONFIG_MANAGER_WRITE_COMPLETE",firmware);
     char state[128];
     do{
         if(read_text("/sys/class/fpga_manager/fpga0/state",state,sizeof state))return errorf("read FPGA Manager state");
@@ -115,6 +117,7 @@ static int writer_safe(Hardware *h){
 }
 int dag_shared_load_partial(Hardware *h,const Bit *b,const Options *o){
     char path[PATH_MAX],firm[PATH_MAX],request[PATH_MAX],kernel_file[PATH_MAX];
+    dag_shared_record("CONFIG_LOAD_PRECHECK",b->filename);
     if(!h->clean||!h->input_drained||h->p.fault||h->tainted||dma_quiet(&h->p)||writer_safe(h))return errorf("PR refused: unfinished/unknown DMA, CDC, mailbox or Writer ledger");
     if(wait_gpio(&h->p,0x3c84,0x3c84))return -1;
     if(path_join(path,sizeof path,o->bitstreams,b->filename)||check_file(path,b->bytes,b->sha)||path_join(firm,sizeof firm,o->firmware,b->filename)||check_file(firm,b->bytes,b->sha))return -1;
@@ -125,8 +128,10 @@ int dag_shared_load_partial(Hardware *h,const Bit *b,const Options *o){
         fputs("}\n",h->log);
     }
     uint32_t low=h->p.shadow&7u,guard=h->p.bus.read(h->p.bus.opaque,2,0),ctl=h->p.control,kind=(status(h)>>8)&3,cc,d0;
+    dag_shared_record("CONFIG_SNAPSHOT_BEGIN",b->filename);
     if(cfg(&h->p,0xcc,0,0,&cc)||cfg(&h->p,0xd0,0,0,&d0)||hardware_snapshot(h,"before_PR"))return -1;
     if(b->rp==0){
+        dag_shared_record("CONFIG_RP0_ISOLATE_BEGIN",b->filename);
         if(h->p.bus.write(h->p.bus.opaque,2,0,0))return -1;
         h->p.shadow&=~4u;
         if(h->p.bus.write(h->p.bus.opaque,1,0,h->p.shadow)||wait_gpio(&h->p,1,0))return -1;
@@ -135,12 +140,14 @@ int dag_shared_load_partial(Hardware *h,const Bit *b,const Options *o){
         if(gate(h,!!(ctl&8),!!(ctl&16),!!(ctl&32),1)||wait_gpio(&h->p,(1u<<7)|(1u<<2)|(1u<<10)|(1u<<11)|(1u<<12),(1u<<7)|(1u<<2)|(1u<<10)|(1u<<11)|(1u<<12))||gate(h,0,0,0,1)||wait_gpio(&h->p,2,2))return -1;
     }
     h->clean=0;
+    dag_shared_record("CONFIG_ISOLATED",b->filename);
     uint64_t start=now_ms();
     event(&h->p,"LOAD_BEGIN",b->filename,b->bytes);
     char flags[32];
     if(read_text("/sys/class/fpga_manager/fpga0/flags",flags,sizeof flags)||
        (strcmp(flags,"1")&&strcmp(flags,"0x1")&&strcmp(flags,"00000001"))||await_manager(h,request))return -1;
     event(&h->p,"LOAD_PASS",b->filename,now_ms()-start);
+    dag_shared_record("CONFIG_MANAGER_OPERATING",b->filename);
     fprintf(h->log,"{\"event\":\"bitstream_identity\",\"rp\":%d,\"kind\":\"%s\",\"sha256\":\"%s\"}\n",b->rp,b->kind,b->sha);
     h->loaded[b->rp]=1;
     strcpy(h->loaded_sha[b->rp],b->sha);

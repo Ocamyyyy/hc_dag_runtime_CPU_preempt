@@ -44,6 +44,7 @@ struct Options {
     std::string family{"all"},case_id,firmware{"/lib/firmware"};
     bool run{false},inspect{false},verify{false},experimental{false},acknowledge{false},recovered{false};
     bool resume_r2_m2_fix{false};
+    bool resume_r3_config_fix{false};
 };
 Options parse(int argc,char** argv){
     Options result;
@@ -55,6 +56,7 @@ Options parse(int argc,char** argv){
         else if(option=="--acknowledge-unverified-dpr")result.acknowledge=true;
         else if(option=="--acknowledge-device-ready")result.recovered=true;
         else if(option=="--resume-r2-m2-fix")result.resume_r2_m2_fix=true;
+        else if(option=="--resume-r3-config-fix")result.resume_r3_config_fix=true;
         else {require(++index<argc,"missing option value");const std::string value=argv[index];
             if(option=="--root")result.root=value;
             else if(option=="--plan")result.plan=value;
@@ -70,6 +72,7 @@ Options parse(int argc,char** argv){
     require(result.family=="all"||result.family=="SAR"||result.family=="HardEO"||result.family=="SoftEO"||result.family=="CONFIG"||result.family=="MODEL","unknown family");
     require(result.resume.empty()||result.recovered,"resume requires --acknowledge-device-ready; no lease deletion or automatic recovery");
     require(!result.resume_r2_m2_fix||!result.resume.empty(),"--resume-r2-m2-fix requires --resume-from");
+    require(!result.resume_r3_config_fix||!result.resume.empty(),"--resume-r3-config-fix requires --resume-from");
     result.root=fs::canonical(result.root);result.output=fs::absolute(result.output);
     if(!result.resume.empty())result.resume=fs::canonical(result.resume);
     return result;
@@ -161,6 +164,23 @@ public:
         for(int core:{0,1})backends[core]=std::make_shared<CpuBackend>(std::make_shared<CpuWorker>(core),registry,true);
     }
     ~Device(){for(auto& backend:backends)backend.second->shutdown();}
+    template<class Result> Result await_configuration(std::future<Result>& future,uint64_t request_id){
+        if(future.wait_for(std::chrono::seconds(60))==std::future_status::ready)return future.get();
+        Json diagnostic{{"status","CONFIG_CALLBACK_TIMEOUT"},{"request_id",request_id},{"time_us",now_us()},
+            {"hardware_state","UNKNOWN_RECOVERY_REQUIRED"},{"callbacks_fabricated",false},{"threads",Json::array()}};
+        for(const auto& task:fs::directory_iterator("/proc/self/task")){
+            Json thread{{"tid",task.path().filename().string()}};
+            for(const std::string field:{"status","wchan","syscall"}){
+                std::ifstream stream(task.path()/field);thread[field]=std::string(std::istreambuf_iterator<char>(stream),{});
+            }
+            diagnostic["threads"].push_back(std::move(thread));
+        }
+        const auto path=options.output/"configuration_timeout.json";
+        {std::ofstream stream(path);stream<<diagnostic.dump(2)<<std::endl;}
+        int descriptor=open(path.c_str(),O_RDONLY|O_CLOEXEC);if(descriptor>=0){fsync(descriptor);close(descriptor);}
+        std::cerr<<diagnostic.dump()<<"\nCONFIG hung: process stops without shutdown/reuse; cold system recovery required; leases retained"<<std::endl;
+        std::_Exit(124);
+    }
     void initialize(){for(auto& backend:backends)require(backend.second->initialize(),"Backend/Worker initialization failed");}
     const EoFirmwareBinding& binding(int resource,const std::string& rm)const{
         for(const auto& entry:firmware)if(entry.resource_id==resource&&entry.rm==rm)return entry;
@@ -172,7 +192,7 @@ public:
             const auto start=now_us();const auto request_id=++identity;auto promise=std::make_shared<std::promise<FpgaDriverResult>>();auto future=promise->get_future();
             require(fpga->verify_residency_async({request_id,resource,resource-10,target.function_id,target.configuration_id,0},
                 [promise](FpgaDriverResult result){promise->set_value(std::move(result));}),"residency verification rejected");
-            const auto actual=future.get();const auto end=now_us();const auto checked=fpga->get_rp_state(resource,resource-10);
+            const auto actual=await_configuration(future,request_id);const auto end=now_us();const auto checked=fpga->get_rp_state(resource,resource-10);
             const bool success=actual.success&&checked&&checked->state==RpState::READY&&checked->current_bitstream_id==target.configuration_id;
             Json sample=execution_timing_tags(actual.timing);
             for(auto& entry:sample.items())if(entry.key()!="shared_resource_domain")entry.value()=std::stoll(entry.value().get<std::string>());
@@ -187,7 +207,7 @@ public:
         const auto submitted=now_us();const auto status=fpga->configure({request_id,resource,resource-10,target.function_id,target.configuration_id,0},
             [promise](ReconfigurationResult result){promise->set_value(std::move(result));});
         require(status==ReconfigurationSubmitStatus::ACCEPTED,"CONFIG rejected status="+std::to_string(static_cast<int>(status)));
-        auto result=future.get();const auto callback=now_us();const auto actual=fpga->get_rp_state(resource,resource-10);
+        auto result=await_configuration(future,request_id);const auto callback=now_us();const auto actual=fpga->get_rp_state(resource,resource-10);
         require(result.configuration_request_id==request_id&&result.resource_id==resource&&result.bitstream_id==target.configuration_id,"CONFIG result identity mismatch");
         Json sample=execution_timing_tags(result.timing);
         for(auto& entry:sample.items())if(entry.key()!="shared_resource_domain")entry.value()=std::stoll(entry.value().get<std::string>());
@@ -252,13 +272,14 @@ std::shared_ptr<BufferStorage> load_image(const fs::path& path){
     auto result=std::make_shared<BufferStorage>(fs::file_size(path));stream.read(reinterpret_cast<char*>(result->bytes.data()),result->bytes.size());
     require(bool(stream),"Soft image read failed");result->validity=BufferValidity::VALID;return result;
 }
-std::map<std::string,std::vector<Json>> resume_cases(const fs::path& directory,const Json& identity,const Json& plan,bool allow_r2_m2_fix=false){
+std::map<std::string,std::vector<Json>> resume_cases(const fs::path& directory,const Json& identity,const Json& plan,bool allow_r2_m2_fix=false,bool allow_r3_config_fix=false){
     std::map<std::string,std::vector<Json>> result;
     if(directory.empty())return result;
     const auto previous=read_json(directory/"provenance.json");auto previous_identity=previous.at("identity");
     const bool changed_binary=previous_identity.at("binary_sha256")!=identity.at("binary_sha256");
+    const bool audited_r3=allow_r3_config_fix&&previous_identity.at("binary_sha256")=="13ac50d9f44c6433a8f905fb256f28267adfb4edf142ef75e8d14b91f56deb59";
     if(changed_binary){
-        require(allow_r2_m2_fix&&previous_identity.at("binary_sha256")=="188626250dafa7616b1f69a869ca8691e8b130dbd5d1eb354bd6bc928195f2af",
+        require(audited_r3||(allow_r2_m2_fix&&previous_identity.at("binary_sha256")=="188626250dafa7616b1f69a869ca8691e8b130dbd5d1eb354bd6bc928195f2af"),
             "different binary requires audited --resume-r2-m2-fix for the original r2 binary only");
         previous_identity["binary_sha256"]=identity.at("binary_sha256");
     }
@@ -284,10 +305,11 @@ std::map<std::string,std::vector<Json>> resume_cases(const fs::path& directory,c
             require(value.contains(metric)&&value.at(metric).is_number_integer()&&value.at(metric).get<int64_t>()>=0,"invalid resume timing");
             if(value.at("phase")=="warmup")++warmups;else ++measurements;
         }
-        if(!failed&&warmups==1&&measurements==3&&(!changed_binary||unchanged_r2_cases.count(group.first))){
+        if(!failed&&warmups==1&&measurements==3&&(!changed_binary||
+            (audited_r3&&entry.family!="CONFIG"&&entry.family!="MODEL")||(!audited_r3&&unchanged_r2_cases.count(group.first)))){
             auto inherited=group.second;
             for(auto& value:inherited){
-                if(changed_binary)require(value.at("completed_frames")==750&&value.at("batch_begin")==0&&value.at("batch_end")==750&&
+                if(changed_binary&&!audited_r3)require(value.at("completed_frames")==750&&value.at("batch_begin")==0&&value.at("batch_end")==750&&
                     value.at("samples_per_frame")==2048&&value.at("resource_id")==entry.resource&&value.at("function_id")==entry.function&&
                     value.at("actual_core")==(entry.resource<2?entry.resource:2),"r2 preserved sample workload/Worker identity mismatch");
                 if(!value.contains("origin_binary_sha256"))value["origin_binary_sha256"]=previous.at("identity").at("binary_sha256");
@@ -304,7 +326,7 @@ Json run(const Options& options,const Json& plan,const std::vector<Case>& cases,
     require(!fs::exists(options.output),"output must be new; preserve prior samples/leases");fs::create_directories(options.output);
     std::ofstream(options.output/"provenance.json")<<provenance.dump(2)<<'\n';
     std::signal(SIGINT,stop);std::signal(SIGTERM,stop);Samples samples(options.output);std::set<std::string> completed;
-    for(const auto& group:resume_cases(options.resume,provenance.at("identity"),plan,options.resume_r2_m2_fix)){
+    for(const auto& group:resume_cases(options.resume,provenance.at("identity"),plan,options.resume_r2_m2_fix,options.resume_r3_config_fix)){
         completed.insert(group.first);for(const auto& value:group.second)samples.append(value);
     }
     fs::current_path(inside(options.root,"data/eo"));
@@ -449,12 +471,14 @@ int main(int argc,char** argv){
         if(access("/sys/class/fpga_manager/fpga0/firmware",W_OK)||access("/sys/class/fpga_manager/fpga0/state",R_OK))errors.push_back("FPGA Manager access unavailable");
         const auto cores=available_cpu_cores();for(int core:{0,1,2,3})if(std::find(cores.begin(),cores.end(),core)==cores.end())errors.push_back("CPU affinity unavailable: "+std::to_string(core));
         if(!eo_sdk_available())errors.push_back("real localized AArch64 SDK required");
+        if(access((fs::canonical("/proc/self/exe").parent_path()/"fpga_manager_loader").c_str(),X_OK))errors.push_back("missing executable sibling fpga_manager_loader");
         if(!options.experimental||!options.acknowledge)errors.push_back("--experimental-npu-dpr --acknowledge-unverified-dpr required; not a safety certificate");
         Json identity{{"binary_sha256",digest(fs::canonical("/proc/self/exe"))},{"plan_sha256",digest(plan_path)},
             {"hardware_sha256",digest(hardware_path)},{"assets",asset_identity}};
         report["identity"]=identity;report["resume_complete_cases"]=Json::array();
         report["resume_r2_m2_fix"]=options.resume_r2_m2_fix;
-        for(const auto& group:resume_cases(options.resume,identity,plan,options.resume_r2_m2_fix))report["resume_complete_cases"].push_back(group.first);
+        report["resume_r3_config_fix"]=options.resume_r3_config_fix;
+        for(const auto& group:resume_cases(options.resume,identity,plan,options.resume_r2_m2_fix,options.resume_r3_config_fix))report["resume_complete_cases"].push_back(group.first);
         report["errors"]=errors;report["ready_for_run"]=errors.empty();std::cout<<report.dump(2)<<std::endl;
         if(!options.run)return 0;
         require(errors.empty(),"preflight failed; no hardware initialized");
