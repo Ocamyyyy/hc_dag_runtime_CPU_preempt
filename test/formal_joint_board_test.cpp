@@ -34,7 +34,7 @@ struct Options {
     bool configuration_reuse{true};
     bool reuse_requested{false};
     unsigned soft_queue_capacity{3};
-    int64_t timeout_ms{180000},window_ms{900001};
+    int64_t timeout_ms{300000},window_ms{900001};
 };
 Options parse(int argc,char** argv) {
     Options result;
@@ -203,6 +203,9 @@ int main(int argc,char** argv) {
         report["dpr_admission_policy"]=options.experimental_npu_dpr?"EXPERIMENTAL_UNVERIFIED_NPU_DPR":"CONSERVATIVE";
         report["deployment"]={{"release",deployment.release},{"release_commit",deployment.release_commit},{"mapping_id",deployment.mapping_id},
             {"manifest_sha256",deployment.manifest_sha256},{"runtime_interface_sha256",deployment.contract.source_sha256}};
+        report["single_job_only_contract"]=deployment.single_job_only;
+        report["serial_deadline_certified"]=deployment.serial_deadline_certified;
+        report["parallel_model_rta_is_not_serial_deadline_proof"]=true;
         report["dpr_safety_certified"]=false;
         report["dpr_experimental_authorization"]=options.acknowledge_unverified_dpr;
         report["real_entrypoint_wired"]=true;

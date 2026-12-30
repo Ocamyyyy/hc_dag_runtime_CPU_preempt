@@ -1,7 +1,27 @@
 # W3资源冲突审计及未完成的并行通路
 
 本文件记录实际实现，不把独立Worker、异步在途或API窗口重叠称为硬件计算并行。
-本轮没有删除native安全检查，没有改变DMA顺序、cache同步或全局排空条件。
+通用DAG入口没有删除native安全检查，没有改变DMA顺序、cache同步或全局排空条件。
+独立板测探针的受限例外及证据边界见下节，不等同通用资源分域完成。
+
+## 独立FFT/NPU计算探针
+
+`test/fft_npu_overlap_board_test.cpp`复用`EoSession::fft_npu_probe`，不启动Scheduler、
+RuntimeManager或DAG循环，不另建硬件Session。串行对照通过后，显式授权的重叠模式
+在原SDK真实RUN写入之后观察非零未完成层数，再复用共享FFT路径启动单帧DMA。
+SDK回调通过provider mutex串行进入，受控FFT不重入SDK、模型切换或CDMA；
+NPU独立使用既有PLDDR分配，FFT使用PS独立source/destination分配。引用在整个
+forward完成及探针disarm前保留，出错保留硬件lease并隔离。
+
+仅在该线程局部、单次显式arm的计算窗口中，`dag_shared_ready`接受NPU仍在计算所
+产生的pending/clean状态，仍检查MIG、租约、command、DMA、Writer、GPIO和canary。
+窗口结束恢复原NPU状态，普通FFT/M2/DPR仍受原保护。PS staging arena仍是整池同步，
+在这一受控序列中没有并行CDMA回调；这不是通用按Buffer缓存所有权已经实现。
+
+记录的是RUN store、层进展和MM2S/S2MM硬件事务观测，不是两个Worker API窗口。
+FFT纯IP busy及精确重叠比例没有可用信号，因此不声称已经证明纯IP周期重叠。
+若没有足够层进展证据则INCONCLUSIVE并返回非零；数值失败不继续探测、不自动重试。
+仍待用户板测，不改变以下完整DAG冲突矩阵，也不解除全局DPR排空条件。
 
 ## 冲突矩阵
 
@@ -53,9 +73,10 @@ CPU0/CPU1私有上下文与设备可异步执行。提交端采用非阻塞Buffe
 RESOURCE_BUSY；设备共享域在Runtime侧优先级派发，不累计低优先级锁前队列。
 CONFIG、RP0、RP1、NPU仍独立Worker，真实回调后才释放对应生命周期。
 
-**尚未实现真正的FPGA计算与NPU前向重叠，以及非目标RP计算与DPR重叠。**
+**通用Backend/Runtime路径尚未实现FPGA计算与NPU前向重叠，以及非目标RP计算与DPR重叠。**
+独立受控FFT/NPU探针已提供实际板测通路，但尚未取得硬件通过证据。
 目前保留的串行后备是上述可变状态和缓存合同的限制，不是“因为同一个Session”。
-不提供一个绕过`npu_pending`、全局quiesce或cache所有权的伪并行开关。
+不提供一个无条件忽略`npu_pending`、全局quiesce或cache所有权的通用并行开关。
 
 安全拆分的最小后续工作是：分离NPU上传/纯forward/输出三个生命周期并提供Worker
 阶段事件；将缓存所有权从arena布尔值改为经硬件约定支持的范围租约；隔离或同步

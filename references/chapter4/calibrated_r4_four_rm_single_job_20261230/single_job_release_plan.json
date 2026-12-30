@@ -1,0 +1,36 @@
+{
+  "schema": "chapter4-backend-release-plan-v1",
+  "mode": "single_job",
+  "runtime_interface": "runtime_interface.json",
+  "analysis_periods_and_path_budgets_unchanged": true,
+  "tasks": [
+    {
+      "task_id": 0,
+      "period_ms": 60001,
+      "offset_ms": 0,
+      "max_releases": 1
+    },
+    {
+      "task_id": 1,
+      "period_ms": 180001,
+      "offset_ms": 0,
+      "max_releases": 1
+    },
+    {
+      "task_id": 2,
+      "period_ms": 60000,
+      "offset_ms": 7300,
+      "max_releases": 1
+    },
+    {
+      "task_id": 3,
+      "period_ms": 60000,
+      "offset_ms": 14800,
+      "max_releases": 1
+    }
+  ],
+  "total_compute_nodes": 51,
+  "stop_ms": null,
+  "backend_release_gate_required": true,
+  "model_entry_does_not_emulate_backend_release_cap": true
+}

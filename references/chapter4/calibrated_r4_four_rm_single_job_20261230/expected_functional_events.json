@@ -1,0 +1,11 @@
+{
+  "scope": "MAPPING_EXPECTATIONS_NOT_OBSERVED_TRACE",
+  "rm_compute_nodes": {
+    "ImageMake": 2,
+    "NMS": 1,
+    "M2": 1,
+    "FFT": 4
+  },
+  "total_compute_nodes": 51,
+  "all_four_actual_execution_verified": false
+}

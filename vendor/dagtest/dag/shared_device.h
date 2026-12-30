@@ -14,6 +14,17 @@ int dag_shared_ready(void);
 int dag_shared_matches(unsigned,const char *);
 void dag_shared_record(const char *,const char *);
 int dag_shared_flush(int);
+typedef struct {
+ const unsigned char *input;
+ unsigned char *output;
+ unsigned bytes,mode,samples;
+ unsigned triggered,completed,missed_window,layers_before,layers_after,expected_layers;
+ uint64_t npu_run_ns,layer_before_ns,mm2s_begin_ns,dma_complete_ns,layer_after_ns;
+} DagFftNpuProbe;
+int dag_shared_probe_fft(DagFftNpuProbe *);
+int dag_shared_probe_arm(DagFftNpuProbe *);
+int dag_shared_probe_disarm(DagFftNpuProbe *);
+int dag_shared_probe_after_run(void *);
 int im_soft(const unsigned char *,unsigned char *,void *);
 #ifdef __cplusplus
 }

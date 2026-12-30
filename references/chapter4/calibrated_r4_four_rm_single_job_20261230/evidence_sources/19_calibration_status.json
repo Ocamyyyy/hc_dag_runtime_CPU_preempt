@@ -1,0 +1,11 @@
+{
+  "schema": "runtime-calibration-review-v1",
+  "expected_cases": 79,
+  "missing_or_failed_cases": [],
+  "sample_coverage_complete": true,
+  "hardware_evidence_independently_verified": false,
+  "eligible_for_formal_parameter_freeze": false,
+  "minimum_is_theoretical_lower_bound": false,
+  "estimate_is_theoretical_wcet": false,
+  "reason": "coverage and empirical statistics only; require board provenance, boundary review, concurrency evidence and adapter compatibility before handoff"
+}

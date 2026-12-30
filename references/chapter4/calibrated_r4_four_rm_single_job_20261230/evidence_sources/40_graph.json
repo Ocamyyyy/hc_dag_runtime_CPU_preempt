@@ -1,0 +1,324 @@
+{
+  "schema": "rt-dag-v1",
+  "version": "dagtest-rt-v1-pilot-20261227-r1",
+  "task": "hard_eo",
+  "node_count": 8,
+  "edge_count": 8,
+  "historical_node_count": 7,
+  "historical_edge_count": 7,
+  "nodes": [
+    {
+      "id": "Prepare",
+      "name_zh": "图像解码及Letterbox准备",
+      "function": "encoded preload -> JPEG/PNG decode, resize/letterbox114, BGR->RGB",
+      "resources": [
+        "CPU0",
+        "CPU1"
+      ],
+      "input": {
+        "max_width": 4096,
+        "max_height": 2160,
+        "max_encoded_bytes": 33554432,
+        "formats": [
+          "baseline JPEG",
+          "progressive JPEG",
+          "PNG 8bit RGB/BGR"
+        ],
+        "preloaded_encoded": true
+      },
+      "output": {
+        "shape": [
+          640,
+          640,
+          3
+        ],
+        "bytes": 1228800
+      },
+      "parameter_group": "Prepare",
+      "predecessors": [],
+      "successors": [
+        "ImageMake_0",
+        "ImageMake_1"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_eo:Prepare:CPU0",
+        "CPU1": "hard_eo:Prepare:CPU1"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "ImageMake_0",
+      "name_zh": "上半帧量化",
+      "function": "resident RGB -> LUT/Q10=563 FPGA pack or Host Cast CPU",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP1"
+      ],
+      "input": {
+        "bytes": 614400,
+        "shape": [
+          320,
+          640,
+          3
+        ]
+      },
+      "output": {
+        "bytes": 819200,
+        "layout": "NCHWc4 int8"
+      },
+      "parameter_group": "ImageMake_0",
+      "predecessors": [
+        "Prepare"
+      ],
+      "successors": [
+        "Join"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_eo:ImageMake_0:CPU0",
+        "CPU1": "hard_eo:ImageMake_0:CPU1",
+        "RP1": "hard_eo:ImageMake_0:RP1"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "ImageMake_1",
+      "name_zh": "下半帧量化",
+      "function": "same independent half API; no sibling state dependency",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP1"
+      ],
+      "input": {
+        "bytes": 614400,
+        "shape": [
+          320,
+          640,
+          3
+        ]
+      },
+      "output": {
+        "bytes": 819200,
+        "layout": "NCHWc4 int8"
+      },
+      "parameter_group": "ImageMake_1",
+      "predecessors": [
+        "Prepare"
+      ],
+      "successors": [
+        "Join"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_eo:ImageMake_1:CPU0",
+        "CPU1": "hard_eo:ImageMake_1:CPU1",
+        "RP1": "hard_eo:ImageMake_1:RP1"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "Join",
+      "name_zh": "双半帧拼接",
+      "function": "copy two separately owned C4 halves once into a resident contiguous input",
+      "resources": [
+        "CPU0",
+        "CPU1"
+      ],
+      "input": {
+        "blocks": 2,
+        "block_bytes": 819200
+      },
+      "output": {
+        "bytes": 1638400,
+        "layout": "NCHWc4 int8"
+      },
+      "parameter_group": "Join",
+      "predecessors": [
+        "ImageMake_0",
+        "ImageMake_1"
+      ],
+      "successors": [
+        "InputUpload"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_eo:Join:CPU0",
+        "CPU1": "hard_eo:Join:CPU1"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "InputUpload",
+      "name_zh": "NPU输入提交与交付",
+      "function": "existing CDMA upload and mandatory completion/readback handshake; no golden compare",
+      "resources": [
+        "NPU"
+      ],
+      "input": {
+        "bytes": 1638400,
+        "location": "PS"
+      },
+      "output": {
+        "bytes": 1638400,
+        "location": "SDK-owned PLDDR INPUT"
+      },
+      "parameter_group": "InputUpload",
+      "helper_resource": "CONTROL2",
+      "shared": [
+        "CDMA",
+        "PS_DMA_POOL",
+        "DEVICE_IO_LOCK"
+      ],
+      "predecessors": [
+        "Join"
+      ],
+      "successors": [
+        "NPU"
+      ],
+      "execution_parameter_keys": {
+        "NPU": "hard_eo:InputUpload:NPU"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "NPU",
+      "name_zh": "640方形模型推理及检测头回传",
+      "function": "resident SDK RUN/wait and output download; INPUT uploaded by predecessor",
+      "resources": [
+        "NPU"
+      ],
+      "input": {
+        "shape": [
+          1,
+          640,
+          640,
+          3
+        ],
+        "input_in_PLDDR": true
+      },
+      "output": {
+        "head_bytes": [
+          204800,
+          51200,
+          12800
+        ],
+        "layout": "NCHWc32 int8"
+      },
+      "parameter_group": "NPU",
+      "helper_resource": "CONTROL2",
+      "predecessors": [
+        "InputUpload"
+      ],
+      "successors": [
+        "Decode"
+      ],
+      "execution_parameter_keys": {
+        "NPU": "hard_eo:NPU:NPU"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "Decode",
+      "name_zh": "单类检测头解码及筛选",
+      "function": "dequantize, YOLO decode confidence .44; stable score/index ordering",
+      "resources": [
+        "CPU0",
+        "CPU1"
+      ],
+      "input": {
+        "head_bytes": 268800,
+        "scales": "frozen new model metadata"
+      },
+      "output": {
+        "max_candidates": 25200,
+        "classes": 1,
+        "coordinate": "original image floating xyxy"
+      },
+      "parameter_group": "Decode",
+      "predecessors": [
+        "NPU"
+      ],
+      "successors": [
+        "NMS"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_eo:Decode:CPU0",
+        "CPU1": "hard_eo:Decode:CPU1"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "NMS",
+      "name_zh": "舰船NMS及结果交付",
+      "function": "CPU floating IoU>=.45 / RP0 Q15=14746 integer mask; gather original scores/float boxes included",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP0"
+      ],
+      "input": {
+        "cpu_max_candidates": 25200,
+        "RP0_max_candidates": 8192,
+        "admission": "FPGA rejects n>8192; no truncation; CPU-only overflow class measured separately"
+      },
+      "output": {
+        "max_kept": 25200,
+        "layout": "resident detections; no rendering or JSON IO"
+      },
+      "parameter_group": "NMS",
+      "numeric_capability": "CPU_FLOAT and RP0_Q15 remain distinct numerical implementations; boundary tolerance required",
+      "predecessors": [
+        "Decode"
+      ],
+      "successors": [],
+      "execution_parameter_keys": {
+        "CPU0": "hard_eo:NMS:CPU0",
+        "CPU1": "hard_eo:NMS:CPU1",
+        "RP0": "hard_eo:NMS:RP0"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    }
+  ],
+  "edges": [
+    {
+      "source": "Prepare",
+      "target": "ImageMake_0"
+    },
+    {
+      "source": "Prepare",
+      "target": "ImageMake_1"
+    },
+    {
+      "source": "ImageMake_0",
+      "target": "Join"
+    },
+    {
+      "source": "ImageMake_1",
+      "target": "Join"
+    },
+    {
+      "source": "Join",
+      "target": "InputUpload"
+    },
+    {
+      "source": "InputUpload",
+      "target": "NPU"
+    },
+    {
+      "source": "NPU",
+      "target": "Decode"
+    },
+    {
+      "source": "Decode",
+      "target": "NMS"
+    }
+  ],
+  "changes": [
+    "Split JoinTransfer into CPU Join and NPU-resource InputUpload; same original model/LUT",
+    "NMS already gathers float detections; no duplicate Result node",
+    "Keep both ImageMake siblings logically parallel; RP1 and shared-IO mutual exclusion explicit"
+  ],
+  "synthetic_source_sink": false,
+  "history_not_overwritten": true,
+  "source_version": "dagtest-rt-v1",
+  "bundle_status": "FROZEN_OBSERVED_PILOT"
+}

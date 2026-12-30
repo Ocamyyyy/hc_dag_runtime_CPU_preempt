@@ -19,24 +19,30 @@ def main():
         assert report["real_entrypoint_wired"] and report["backend_blockers"] == []
         assert report["boot_file_checked"] is False
         assert not any("--confirm-current-boot required" in error for error in report["preflight_errors"])
-        assert report["deployment"]["release"] == "chapter4-formal-dual-soft-20261229-v2"
-        assert report["deployment"]["release_commit"] == "167a0c14f8695eb932bd55deae16de5c800c07e7"
-        assert report["deployment"]["mapping_id"] == "72ee495fa78ee209"
+        assert report["deployment"]["release"] == "chapter4-four-rm-single-job-calibrated-r4-20261230"
+        assert report["deployment"]["release_commit"] == "878969d7c20a8a99b04b67d1e43d90135d9f886d"
+        assert report["deployment"]["mapping_id"] == "2a7ede9ec8ea6e45"
+        assert report["single_job_only_contract"] and not report["serial_deadline_certified"]
+        assert report["calibration_budget_match"]
         sar = report["tasks"][1]["bindings"]
-        for node, resource in ((8, 1), (10, 10), (11, 1), (16, 10), (20, 1), (22, 1), (23, 1)):
-            assert sar[node]["resource_id"] == resource
+        mapping = json.loads((Path(source) / "references/chapter4/calibrated_r4_four_rm_single_job_20261230/candidate_identity.json").read_text())["complete_mapping"]
+        for index, node in enumerate(sar):
+            assert node["resource_id"] == mapping["1:" + str(index)]
         qualification = report["npu_switch_qualification"]
         assert qualification["status"] == "VERIFIED_TWO_RESIDENT_SESSIONS_ABA_BIT_EXACT_PASS"
         assert qualification["DPR_count"] == 0 and not qualification["post_session_DPR_qualified"]
         assert not qualification["physical_free_allowed"] and qualification["runtime_adapter_ported"]
         assert [task["release_count"] for task in report["tasks"]] == [1, 1, 1, 1]
-        assert [task["period_us"] for task in report["tasks"]] == [15001000, 90001000, 15000000, 15000000]
+        assert [task["period_us"] for task in report["tasks"]] == [60001000, 180001000, 60000000, 60000000]
         assert [task["offset_us"] for task in report["tasks"]] == [0, 0, 7300000, 14800000]
         refused = subprocess.run(base + ["--run"], capture_output=True, text=True)
         assert refused.returncode == 2 and "PREFLIGHT_FAILED" in refused.stderr
         assert not json.loads(refused.stdout)["hardware_executed"] and not output.exists()
         conflict = subprocess.run(base + ["--periodic"], capture_output=True, text=True)
         assert conflict.returncode != 0
+        functional_periodic = subprocess.run([executable, "--root", source, "--inspect-only", "--periodic",
+                                             "--timeout-ms", "1000000"], capture_output=True, text=True)
+        assert functional_periodic.returncode != 0 and "does not authorize periodic" in functional_periodic.stderr
         for flag in ("--experimental-npu-dpr", "--acknowledge-unverified-dpr"):
             assert subprocess.run(base + [flag], capture_output=True).returncode != 0
         enabled = subprocess.run(base + ["--inspect-only", "--experimental-npu-dpr", "--acknowledge-unverified-dpr"],
@@ -48,8 +54,8 @@ def main():
         checked = subprocess.run([inspector, "--scenario", str(Path(source) / "config/scheduling/formal_dual_soft.json"),
                                   "--inspect-only"], capture_output=True, text=True, check=True)
         checked = json.loads(checked.stdout)
-        assert checked["frozen_release_commit"] == report["deployment"]["release_commit"]
-        assert checked["mapping_id"] == report["deployment"]["mapping_id"]
+        assert checked["frozen_release_commit"] == "167a0c14f8695eb932bd55deae16de5c800c07e7"
+        assert checked["mapping_id"] == "72ee495fa78ee209"
         profile = json.loads((Path(source) / "config/scheduling/formal_dual_soft.json").read_text())
         profile["deployment_package"] = str(Path(source) / "references/chapter4/formal_dual_soft_20261229_v2")
         profile["commit"] = "51323ca00819b0d93b9d08925987faafca226166"

@@ -1,0 +1,7 @@
+﻿resource_id,target_rm,measured_sources,actual_transition_measurements,observed_max_us,empirical_estimate_us,same_rm_reuse_excluded,old_target_estimate_ns,qualification
+10,Bypass,"[""FFT"", ""NMS""]",6,696871.0,871089,True,,empirical bound across measured nonresident sources only; not universal target-only WCET
+10,FFT,"[""Bypass"", ""NMS""]",6,595114.0,743893,True,364208179,empirical bound across measured nonresident sources only; not universal target-only WCET
+10,NMS,"[""Bypass"", ""FFT""]",6,627843.0,784804,True,179596128,empirical bound across measured nonresident sources only; not universal target-only WCET
+11,Bypass,"[""M2"", ""ImageMake""]",6,561758.0,702198,True,,empirical bound across measured nonresident sources only; not universal target-only WCET
+11,M2,"[""Bypass"", ""ImageMake""]",6,535557.0,669447,True,341711668,empirical bound across measured nonresident sources only; not universal target-only WCET
+11,ImageMake,"[""Bypass"", ""M2""]",6,527386.0,659233,True,174312878,empirical bound across measured nonresident sources only; not universal target-only WCET

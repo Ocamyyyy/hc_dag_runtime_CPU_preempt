@@ -74,6 +74,11 @@ def main():
             return 2
         catalog = json.loads((root / "config/assets/local_assets.json").read_text())
         configuration = json.loads((root / "config/runtime/formal_single_job.json").read_text())
+        frozen = (root / "config/runtime" / configuration["deployment_package"]).resolve()
+        frozen.relative_to(root)
+        if digest(frozen / "manifest.json") != configuration.get("expected_manifest_sha256"):
+            raise ValueError("default functional manifest differs from explicit frozen pin")
+        candidate = json.loads((frozen / "candidate_identity.json").read_text())
         records = records_for(catalog, configuration["asset_groups"])
         verify(root, records)
         executable = build / "formal_joint_board_test"
@@ -98,6 +103,16 @@ def main():
             if required not in calibration_symbols:
                 raise ValueError("real calibration symbol missing: " + required)
         subprocess.run(["cmake", "--install", str(build), "--prefix", str(output)], check=True)
+        if not (output / "bin/fft_npu_overlap_board_test").is_file():
+            raise ValueError("independent real FFT/NPU compute probe missing")
+        probe = output / "bin/fft_npu_overlap_board_test"
+        with probe.open("rb") as stream:
+            probe_header = stream.read(20)
+        if probe_header[:4] != b"\x7fELF" or int.from_bytes(probe_header[18:20], "little") != 183:
+            raise ValueError("independent probe must be AArch64")
+        probe_symbols = subprocess.check_output(["aarch64-linux-gnu-nm", "-C", str(probe)], text=True)
+        if "EoSession::fft_npu_probe(" not in probe_symbols or "dag_shared_probe_after_run" not in probe_symbols:
+            raise ValueError("real shared FFT/NPU implementation missing from probe")
         for entry in records + present:
             target = local_path(output, entry["path"])
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -123,6 +138,10 @@ def main():
                                                       for entry in requirements] if args.firmware_mode == "external" else [],
                       runtime_asset_bytes=sum(entry["bytes"] for entry in records),
                       executable_sha256=digest(output / "bin/formal_joint_board_test"),
+                      fft_npu_probe_executable_sha256=digest(output / "bin/fft_npu_overlap_board_test"),
+                      frozen_manifest_sha256=configuration["expected_manifest_sha256"],
+                      functional_mapping_id=candidate["mapping_id"], single_job_only_contract=True,
+                      serial_deadline_certified=False, full_dag_resource_parallel_implemented=False,
                       calibration_executable_sha256=digest(output / "bin/runtime_calibration_board_test"),
                       calibration_cases=79, calibration_warmups=1, calibration_measurements=3,
                       calibration_policy="SERIAL_REAL_BACKENDS_WORKERS_W3_PROTECTION_RETAINED",
@@ -134,6 +153,8 @@ def main():
                         calibration_runner=True, calibration_cases=79, warmups=1, measurements=3,
                         serial_real_backend_worker_execution=True, resume_supported=True,
                         w3_global_lock_retained=True, w3_parallelism_certified=False,
+                        isolated_fft_npu_compute_probe=True, probe_requires_explicit_risk_acknowledgement=True,
+                        pure_fft_ip_busy_interval_available=False,
                         real_hardware_calibration_performed=False, empirical_parameters_frozen=False,
                         existing_runtime_feedback_preserved=True, baseline_scheduler_replaced=False,
                         partial_bins_included=status["partial_bins_included"], board_operator_must_prepare_firmware=True)

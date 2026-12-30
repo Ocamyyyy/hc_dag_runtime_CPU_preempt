@@ -23,6 +23,34 @@ int main(int argc, char** argv) {
         const auto frozen = chapter4::FrozenDeployment::load(root.string());
         const auto latest_root=root.parent_path()/"formal_dual_soft_20261229_v2";
         const auto latest=chapter4::FrozenDeployment::load(latest_root.string());
+        const auto functional_root=root.parent_path()/"calibrated_r4_four_rm_single_job_20261230";
+        const auto functional=chapter4::FrozenDeployment::load(functional_root.string(),
+            "bc67ea6e49a98587a75ade3d1d1fc095307e161816985daf4e8c89ae36e81480");
+        require(chapter4::FrozenDeployment::load(functional_root.string()).contract.source_sha256==functional.contract.source_sha256,
+            "built-in functional manifest pin selects the new interface, not historical v1");
+        require(functional.single_job_only && !functional.serial_deadline_certified && functional.release_limits.size()==4,
+            "functional release gate, not serial hard deadline certification");
+        require(functional.mapping_id=="2a7ede9ec8ea6e45" &&
+            functional.release_commit=="878969d7c20a8a99b04b67d1e43d90135d9f886d","functional tag and mapping identity");
+        require(functional.contract.tasks.at(0).period==60001 && functional.contract.tasks.at(1).period==180001 &&
+            functional.contract.tasks.at(2).offset==7300 && functional.contract.tasks.at(3).offset==14800,
+            "new periods and original independent Soft offsets");
+        chapter4::validate_reserved_demands(functional.contract,
+            (std::filesystem::path(argv[1])/"config/calibration/parameters_for_reanalysis.json").string(),
+            {{0,"hard_eo"},{1,"hard_sar"},{2,"soft_eo"},{3,"soft_eo"}});
+        unsigned functional_nodes=0;std::set<std::pair<int,std::string>> rms;
+        for(const auto& task:functional.contract.tasks){
+            require(functional.release_limits.at(task.first)==1,"each task has exactly one release");
+            functional_nodes+=task.second.nodes.size();
+            for(const auto& node:task.second.nodes)if(node.second.type==NodeType::FPGA)rms.emplace(node.second.resource,node.second.rm);
+        }
+        require(functional_nodes==51 && rms==std::set<std::pair<int,std::string>>{{10,"FFT"},{10,"NMS"},{11,"M2"},{11,"ImageMake"}},
+            "51 nodes, four actual mapped RMs");
+        require(functional.contract.tasks.at(0).nodes.size()==8&&edge_count(functional.contract.tasks.at(0))==8&&
+                functional.contract.tasks.at(1).nodes.size()==31&&edge_count(functional.contract.tasks.at(1))==36&&
+                functional.contract.tasks.at(2).nodes.size()==6&&edge_count(functional.contract.tasks.at(2))==5&&
+                functional.contract.tasks.at(3).nodes.size()==6&&edge_count(functional.contract.tasks.at(3))==5,
+                "functional DAG contracts retain 8/8,31/36,6/5,6/5");
         const auto explicitly_pinned=chapter4::FrozenDeployment::load(latest_root.string(),"70a51eeb9816710e1a118944f31a7b1b60707c097cf0f2b5b909799d97b79004");
         require(explicitly_pinned.mapping_id==latest.mapping_id,"explicit manifest pin validates whole external release");
         bool bad_pin=false;try{chapter4::FrozenDeployment::load(latest_root.string(),std::string(64,'0'));}catch(const std::exception&){bad_pin=true;}
@@ -118,14 +146,14 @@ int main(int argc, char** argv) {
         for(unsigned index=0; index<8300; ++index) bounded.update({},index);
         require(archived==8300 && bounded.trace_evictions()==108,"scheduler ring is bounded; every update reaches archive sink");
         scratch = std::filesystem::temp_directory_path()/ ("hc-frozen-test-"+std::to_string(getpid()));
-        for(const auto& package:{root,latest_root}) {
+        for(const auto& package:{root,latest_root,functional_root}) {
         require(std::filesystem::create_directory(scratch),"exclusive scratch");
         std::filesystem::copy(package,scratch,std::filesystem::copy_options::recursive);
-        std::ofstream(scratch/"contracts/soft_eo/graph.json",std::ios::app) << ' ';
+        std::ofstream(scratch/"runtime_interface.json",std::ios::app) << ' ';
         bool rejected = false;
         try { chapter4::FrozenDeployment::load(scratch.string()); } catch (const std::exception&) { rejected = true; }
         require(rejected,"tampered payload rejected by pinned manifest");
-        std::filesystem::copy_file(package/"contracts/soft_eo/graph.json",scratch/"contracts/soft_eo/graph.json",
+        std::filesystem::copy_file(package/"runtime_interface.json",scratch/"runtime_interface.json",
                                    std::filesystem::copy_options::overwrite_existing);
         std::ofstream(scratch/"SHA256SUMS",std::ios::trunc).close();
         rejected=false;

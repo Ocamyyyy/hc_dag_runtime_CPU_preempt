@@ -1,0 +1,79 @@
+{
+  "archive": "calibration-configfix-20230302-130103.results.tar.gz",
+  "archive_sha256": "5f148fc9de2e75f2776dcc4157d8d664868fc3f50a6be51e8a107151e8392ef0",
+  "previous_archive": "calibration-m2fix-20230302-125902.hang-results.tar.gz",
+  "previous_archive_sha256": "e606a9de787e35f6bf9aea66b8e45ed02d04bb866180a31785a0366edbb852b8",
+  "plan_sha256": "1bfe09f22aae11cbb9b46211354912a3d6ef0c9e33f5363fe30f1da4e6488fb0",
+  "hardware_sha256": "c9e7e66a55e1424a38c4fbb587a773f67dbe3e414c396772e09c09d933a8b831",
+  "expected_cases": 79,
+  "complete_cases": 79,
+  "warmup_samples": 79,
+  "measured_samples": 237,
+  "failed_samples": 0,
+  "inherited_cases": 43,
+  "inherited_samples": 172,
+  "new_cases": 36,
+  "new_samples": 144,
+  "inherited_original_fields_match": true,
+  "affinity_checks_passed": true,
+  "origins": [
+    {
+      "binary_sha256": "13ac50d9f44c6433a8f905fb256f28267adfb4edf142ef75e8d14b91f56deb59",
+      "boot_id": "22ca2d28-142f-427e-bca3-b010e85129fa",
+      "samples": 152
+    },
+    {
+      "binary_sha256": "188626250dafa7616b1f69a869ca8691e8b130dbd5d1eb354bd6bc928195f2af",
+      "boot_id": "7192a123-115b-438f-bf60-dcf72da0ca0c",
+      "samples": 20
+    },
+    {
+      "binary_sha256": "8511c683dc427ad3fe4ceae3e667796df5eb73ffa5e074fdf34a0c77de204222",
+      "boot_id": "03e255c0-7a25-4233-8f5b-9e35c6bff709",
+      "samples": 144
+    }
+  ],
+  "case_family_counts": {
+    "SAR": 27,
+    "HardEO": 17,
+    "SoftEO": 13,
+    "CONFIG": 18,
+    "MODEL": 4
+  },
+  "current_process_workers": [
+    {
+      "accepted": 158,
+      "actual_core": 2,
+      "affinity_error": 0,
+      "completed": 158,
+      "target_core": 2,
+      "worker": "CONFIG"
+    },
+    {
+      "accepted": 8,
+      "actual_core": 2,
+      "affinity_error": 0,
+      "completed": 8,
+      "target_core": 2,
+      "worker": "RP0"
+    },
+    {
+      "accepted": 4,
+      "actual_core": 2,
+      "affinity_error": 0,
+      "completed": 4,
+      "target_core": 2,
+      "worker": "RP1"
+    },
+    {
+      "accepted": 61,
+      "actual_core": 2,
+      "affinity_error": 0,
+      "completed": 61,
+      "target_core": 2,
+      "worker": "NPU"
+    }
+  ],
+  "formal_parameter_freeze": false,
+  "warning": "Do not combine monotonic absolute timestamps across boot IDs; no concurrency, numerical, energy or hard-real-time guarantee is inferred."
+}

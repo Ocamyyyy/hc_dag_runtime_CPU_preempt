@@ -1,0 +1,43 @@
+{
+  "status": "CONDITIONAL_SINGLE_JOB_FUNCTIONAL_INPUT_ONLY",
+  "protected_functional_input_compatible": true,
+  "backend_release_gate_required": true,
+  "backend_release_gate_in_model_loader": false,
+  "preserve_w3_mutex": true,
+  "preserve_online_hard_safe_admission": true,
+  "all_51_nodes_completion_guaranteed": false,
+  "serial_hard_deadline_guarantee_proven": false,
+  "periodic_deployment_approved": false,
+  "parallel_rta_reused_as_serial_proof": false,
+  "totals_scope": "one Job per task, fixed reserved demands, not a response-time bound",
+  "tasks": [
+    {
+      "task_id": 0,
+      "cpu_ms": 47,
+      "w3_ms": 2843
+    },
+    {
+      "task_id": 1,
+      "cpu_ms": 29396,
+      "w3_ms": 56167
+    },
+    {
+      "task_id": 2,
+      "cpu_ms": 378,
+      "w3_ms": 480
+    },
+    {
+      "task_id": 3,
+      "cpu_ms": 378,
+      "w3_ms": 480
+    }
+  ],
+  "total_w3_device_ms": 59970,
+  "total_cpu_service_ms": 30199,
+  "actual_board_execution_performed": false,
+  "missing_conditions": [
+    "actual W3 queue arbitration and lock-wait bounds",
+    "shared DDR and buffer interference bounds",
+    "Backend release cap and end-to-end completion evidence"
+  ]
+}

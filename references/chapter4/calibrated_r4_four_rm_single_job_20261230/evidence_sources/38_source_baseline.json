@@ -1,0 +1,5 @@
+{
+  "reference": "chapter4-formal-dual-soft-20261229-v2",
+  "optimizer_parameters_sha256": "24da7f472edf9c78243f013b8753cbab5d2b6023ef37408ee1590b0b4ec69534",
+  "note": "Original frozen inputs are not modified; new node keys retain existing report schema, join against representative_node/resource and aliases."
+}

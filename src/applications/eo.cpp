@@ -24,6 +24,7 @@ int soft_imagemake_quantize(int, unsigned, unsigned);
 #include "shared_device.h"
 #include "nms.h"
 #include "device/fpga_session_guard.h"
+extern "C" void eo_device_timing(uint64_t*,uint64_t*);
 #include <opencv2/imgcodecs.hpp>
 #endif
 
@@ -443,6 +444,54 @@ public:
 EoSession::EoSession(std::string output, bool experimental_npu_dpr)
     : impl_(std::make_unique<Impl>(std::move(output),experimental_npu_dpr)) {}
 EoSession::~EoSession() { shutdown(); }
+EoFftNpuProbeResult EoSession::fft_npu_probe(const std::vector<uint8_t>& input,
+                                            std::vector<uint8_t>& output,bool overlap){
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    EoFftNpuProbeResult result;
+    if(!impl_->ready||impl_->closed||impl_->poisoned||!impl_->shared_mode||!impl_->experimental_dpr||
+       input.size()!=8192||output.size()!=8192||&input==&output){
+        result.error="probe requires a ready shared Session and independent 2048-point Buffers";return result;
+    }
+#ifdef HC_HAS_EO_SDK
+    if(hc_experimental_eo_operation_begin(HC_EO_NPU_INVOCATION)){
+        result.error="probe ownership conflicts with an active device operation";return result;
+    }
+    struct Guard{~Guard(){hc_experimental_eo_operation_end();}} guard;
+    DagFftNpuProbe probe{};probe.input=input.data();probe.output=output.data();probe.bytes=8192;probe.samples=2048;
+    bool armed=false;
+    try{
+        const auto checked=[&](int status){if(status)throw std::runtime_error(dag_error(impl_->native));};
+        if(!overlap&&dag_shared_probe_fft(&probe))throw std::runtime_error("serial FFT DMA/status/sync failed");
+        checked(dag_job_begin(impl_->native,++impl_->epoch,1,0));
+        const unsigned char* data=nullptr;size_t bytes=0;
+        checked(dag_reference_input(impl_->native,0,&data,&bytes));
+        checked(dag_upload_input(impl_->native,data,bytes));
+        if(overlap){
+            if(dag_shared_probe_arm(&probe))throw std::runtime_error("compute-only probe admission failed");
+            armed=true;
+        }
+        checked(dag_run_npu(impl_->native));
+        if(armed){if(dag_shared_probe_disarm(&probe))throw std::runtime_error("probe ownership changed");armed=false;}
+        const int8_t* heads[3]{};size_t sizes[3]{};
+        checked(dag_heads(impl_->native,heads,sizes));
+        for(unsigned index=0;index<3;++index)result.heads[index].assign(heads[index],heads[index]+sizes[index]);
+        eo_device_timing(&result.npu_run_ns,&result.npu_complete_ns);
+        result.triggered=probe.triggered;result.missed_window=probe.missed_window;
+        result.layers_before=probe.layers_before;result.layers_after=probe.layers_after;result.expected_layers=probe.expected_layers;
+        result.layer_before_ns=probe.layer_before_ns;result.mm2s_begin_ns=probe.mm2s_begin_ns;
+        result.dma_complete_ns=probe.dma_complete_ns;result.layer_after_ns=probe.layer_after_ns;
+        result.success=probe.completed;
+        if(!result.success)result.error="INCONCLUSIVE: NPU completed but no admitted FFT compute window was observed";
+        if(dag_shared_flush(0))throw std::runtime_error("native probe log flush failed");
+    }catch(const std::exception& error){
+        if(armed)dag_shared_probe_disarm(&probe);
+        impl_->poisoned=true;ffttest_session_quarantine();result.success=false;result.error=error.what();
+    }
+#else
+    (void)overlap;result.error="real SDK not compiled";
+#endif
+    return result;
+}
 bool EoSession::initialize() { return impl_->initialize(); }
 void EoSession::shutdown() { impl_->shutdown(); }
 bool EoSession::healthy() const {

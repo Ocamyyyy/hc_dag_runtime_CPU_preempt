@@ -48,7 +48,10 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
         const auto unit=deployment.contract.tick_ns/1000;
         if(prototype.task_id!=task.name || prototype.period_us!=task.period*unit || prototype.offset_us!=task.offset*unit ||
            prototype.nodes.size()!=task.nodes.size())throw std::invalid_argument("release prototype differs from formal contract");
-        const auto count=chapter4::release_count(task,options.single_job,options.window_end);
+        if(deployment.single_job_only && !options.single_job)throw std::invalid_argument("functional contract requires single-Job release gating");
+        auto count=chapter4::release_count(task,options.single_job,options.window_end);
+        const auto limit=deployment.release_limits.find(entry.first);
+        if(limit!=deployment.release_limits.end())count=std::min(count,limit->second);
         counts[entry.first]=count;expected_jobs+=count;expected_nodes+=count*prototype.nodes.size();
     }
     if(!expected_jobs)throw std::invalid_argument("experiment contains no releases");

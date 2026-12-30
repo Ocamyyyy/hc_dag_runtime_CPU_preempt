@@ -8,13 +8,15 @@
 #include <optional>
 #include <stdexcept>
 #include <sstream>
+#include <functional>
 
 namespace {
+std::function<void()> protocol_diagnostic;
 void check(bool value,const char* message) { if (!value) throw std::runtime_error(message); }
 int64_t now() { return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 template<class Predicate> void until(Predicate predicate) {
     const auto limit=now()+3000000;
-    while(!predicate()) { if(now()>limit)throw std::runtime_error("event protocol timed out"); std::this_thread::yield(); }
+    while(!predicate()) { if(now()>limit){if(protocol_diagnostic)protocol_diagnostic();throw std::runtime_error("event protocol timed out");} std::this_thread::yield(); }
 }
 class ControlledDriver final : public IFpgaDeviceDriver {
 public:
@@ -60,7 +62,7 @@ void batch_case(bool fail_middle) {
         chapter4::Task task;task.id=identity;task.name=identity?"batch-soft":"gate-hard";task.hard=identity==0;
         task.priority=identity;task.period=200;task.deadline=500;
         chapter4::Node node;node.id=0;node.external_id="work";node.type=NodeType::FPGA;node.resource=10;
-        node.execution=identity?100:10;node.reconfiguration=1;node.minimum_execution=0;node.minimum_reconfiguration=0;
+        node.execution=identity?100:10;node.reconfiguration=50;node.minimum_execution=0;node.minimum_reconfiguration=0;
         node.rm=identity?"soft-rm":"hard-rm";task.nodes[0]=node;task.analyze();
         for(const auto& path:task.paths)task.initial_slack[path.first]=450;
         contract.tasks[identity]=task;
@@ -79,6 +81,13 @@ void batch_case(bool fail_middle) {
     RuntimeManager manager(cores[2]);auto dispatcher=std::make_shared<Dispatcher>(&manager);
     dispatcher->register_execution_backend(10,fpga);manager.set_dispatcher(dispatcher);
     auto scheduler=std::make_shared<chapter4::FormalScheduler>(contract);manager.set_formal_scheduler(scheduler);
+    protocol_diagnostic=[&]{
+        std::cerr<<"batch failure_injected="<<fail_middle<<" configs="<<driver->configurations()<<" executions="<<driver->executions().size()
+                 <<" pending_config="<<driver->pending(true)<<" pending_execute="<<driver->pending(false)<<'\n';
+        const auto events=manager.trace_snapshot();
+        for(const auto& event:events)if(event.event!="SCHEDULER_DECISION")
+            std::cerr<<event.event<<' '<<event.job_id<<' '<<event.node_id<<' '<<event.detail<<'\n';
+    };
     const auto prototype=[&](int identity) {
         return std::make_shared<TaskTemplate>(chapter4::instantiate_template(contract,identity,
             {{"work",{1000+identity,-1,-1,0,1+identity}}}));
@@ -116,6 +125,7 @@ void batch_case(bool fail_middle) {
         until([&]{return bool(manager.get_job_outcome("gate-hard_job2"));});
     }
     timer.stop();manager.stop();
+    protocol_diagnostic={};
     unsigned batches=0,members=0,aborted=0;
     for(const auto& event:manager.trace_snapshot()) {
         if(event.event=="BATCH_COMMIT") { ++batches;check(event.detail.find("members=3")!=std::string::npos,"all three queued Jobs committed once"); }

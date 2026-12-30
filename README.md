@@ -1,11 +1,19 @@
 # HC DAG Runtime CPU/FPGA Middleware
 
-当前优先任务为TRY9四任务 **51节点真实联合执行及周期运行入口**。
+当前优先任务为TRY9四RM四任务 **51节点真实单Job功能验证**，以及独立FFT＋NPU
+计算窗口的定向板测。已接入标签`chapter4-four-rm-single-job-calibrated-r4-20261230`
+（`878969d7`），映射`2a7ede9ec8ea6e45`；它不是正式能耗最优或周期部署合同。
+完整命令见[`docs/chapter453_deployment_commands.md`](docs/chapter453_deployment_commands.md)，
+原始合同与适用边界见[`docs/four_rm_single_job_r4.md`](docs/four_rm_single_job_r4.md)。
+独立程序`fft_npu_overlap_board_test`默认只读，显式授权后先跑真实串行数值对照，
+再观察真实NPU RUN/层进度与FFT DMA完成；不将这些观测冒充纯FFT IP busy信号。
+该受控探针不等于完整DAG资源级并行已完成，联合入口仍保留W3串行保护。
 79组合独立串行标定已回传完成（每组1次预热、3次测量），候选预算快照在
 `config/calibration/parameters_for_reanalysis.json`。新实际反馈、驻留确认、
 周期独立上下文、共享W3提交约束和运行命令见
 [`docs/chapter453_actual_feedback.md`](docs/chapter453_actual_feedback.md)。
-正式板测必须等待并加载与新预算一致的完整映射/RTA冻结合同；旧v2合同不混用新预算。
+已加载与新预算一致的四RM功能合同；旧v2合同不混用新预算。
+正式周期板测仍须另行加载批准的周期合同，本次功能合同显式拒绝`--periodic`。
 不自动启动单Job或周期板测，不将软件回归写成51节点实机验收。
 
 最新四任务真实单Job入口与完整构建/部署/检查/运行命令见
@@ -19,7 +27,7 @@
 允许 Session 驻留/forward API 窗口中的合法 CONFIG，保留 Rec、DMA/Buffer 和失败隔离。
 这不是重叠/数值安全认证；当前组合provider与联合入口状态见上述单Job文档。
 
-最新映射与双模型移植增量见 `docs/stage11_v2_dual_model.md`：默认完整加载冻结 v2
+历史映射与双模型移植增量见 `docs/stage11_v2_dual_model.md`：当时默认加载冻结 v2
 QHA/91834（`72ee495fa78ee209`），包括新 RTA 和路径预算；已移植共享 Device 的
 352/640 双驻留 Session 与真实 Soft NPU 调用，尚待本运行时板测和组合设备接线。
 

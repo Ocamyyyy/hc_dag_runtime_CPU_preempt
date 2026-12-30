@@ -4,6 +4,7 @@
 #include <string.h>
 #include <inttypes.h>
 #include <unistd.h>
+#include <pthread.h>
 
 int dag_shared_load_partial(Hardware *,const Bit *,const Options *);
 static Buffer fft_source,fft_destination;
@@ -12,6 +13,9 @@ static int initialized;
 static unsigned generations[2];
 static char resident[2][16];
 static FILE *operation_log;
+static pthread_mutex_t probe_mutex=PTHREAD_MUTEX_INITIALIZER;
+static DagFftNpuProbe *armed_probe;
+static _Thread_local DagFftNpuProbe *active_probe;
 void dag_shared_record(const char *event_name,const char *detail){
  if(!operation_log)return;
  if(strncmp(event_name,"CONFIG_",7)&&strcmp(event_name,"MODEL_SELECTED")&&strcmp(event_name,"NPU_OUTPUTS_READY")&&strcmp(event_name,"L6_INPUT_VERIFIED")&&strcmp(event_name,"L6_OUTPUTS_CAPTURED"))return;
@@ -49,8 +53,9 @@ static int live(void){
 int dag_shared_ready(void){
  if(live())return -1;
  W3Context *context=w3_current;Hardware *hardware=&context->b.hw;
- if(context->b.npu_pending||context->command.active||context->command.error||
-    hardware->cache_device||!hardware->clean||!hardware->input_drained||hardware->active||hardware->tainted||hardware->p.fault)return -1;
+ const int compute_only=active_probe&&context->b.npu_pending;
+ if((context->b.npu_pending&&!compute_only)||context->command.active||context->command.error||
+    hardware->cache_device||(!hardware->clean&&!compute_only)||!hardware->input_drained||hardware->active||hardware->tainted||hardware->p.fault)return -1;
  uint32_t status,error,accepted,done,outstanding;
  if(dma_quiet(&hardware->p)||wait_gpio(&hardware->p,0x3c84,0x3c84)||
     cfg(&hardware->p,0xc4,0,0,&status)||cfg(&hardware->p,0xc8,0,0,&error)||
@@ -129,8 +134,20 @@ int dag_shared_fft_frame(const unsigned char *input,unsigned char *output,unsign
     dma_prepare(protocol,1)||dma_prepare(protocol,0))return -1;
  hardware->clean=hardware->input_drained=0;hardware->active=1;
  uint64_t started=w3_ns();
- if(dma_submit(protocol,1,destination.phys,bytes)||dma_submit(protocol,0,source.phys,bytes)||
-    dma_wait(protocol,0,bytes)||dma_wait(protocol,1,bytes))goto failed;
+ if(dma_submit(protocol,1,destination.phys,bytes))goto failed;
+ if(active_probe&&w3_current->b.npu_pending){
+  uint32_t layers;
+  if(b1_runtime_read(&w3_current->b,0xc,&layers))goto failed;
+  active_probe->layers_before=layers&65535u;active_probe->layer_before_ns=w3_ns();
+ }
+ if(active_probe)active_probe->mm2s_begin_ns=w3_ns();
+ if(dma_submit(protocol,0,source.phys,bytes)||dma_wait(protocol,0,bytes)||dma_wait(protocol,1,bytes))goto failed;
+ if(active_probe)active_probe->dma_complete_ns=w3_ns();
+ if(active_probe&&w3_current->b.npu_pending){
+  uint32_t layers;
+  if(b1_runtime_read(&w3_current->b,0xc,&layers))goto failed;
+  active_probe->layers_after=layers&65535u;active_probe->layer_after_ns=w3_ns();
+ }
  hardware->active=0;hardware->input_drained=1;
  if(cache_sync(hardware,1)||buffer_canaries(hardware,&source,0)||buffer_download(hardware,&destination,output,0))goto failed;
  hardware->clean=1;
@@ -139,6 +156,74 @@ int dag_shared_fft_frame(const unsigned char *input,unsigned char *output,unsign
  return 0;
 failed:
  hardware->tainted=1;w3_current->failed=1;return -1;
+}
+
+static int probe_valid(const DagFftNpuProbe *probe){
+ return probe&&probe->input&&probe->output&&probe->input!=probe->output&&
+        probe->mode==0&&probe->samples==2048&&probe->bytes==8192&&
+        (uintptr_t)probe->input<=UINTPTR_MAX-probe->bytes&&(uintptr_t)probe->output<=UINTPTR_MAX-probe->bytes&&
+        ((uintptr_t)probe->input+probe->bytes<=(uintptr_t)probe->output||
+         (uintptr_t)probe->output+probe->bytes<=(uintptr_t)probe->input);
+}
+int dag_shared_probe_fft(DagFftNpuProbe *probe){
+ pthread_mutex_lock(&probe_mutex);
+ if(!probe_valid(probe)||armed_probe||active_probe||dag_shared_ready()){
+  pthread_mutex_unlock(&probe_mutex);return -1;
+ }
+ active_probe=probe;
+ const int result=dag_shared_fft_route(probe->mode,probe->samples)||
+     dag_shared_fft_frame(probe->input,probe->output,probe->bytes);
+ active_probe=NULL;probe->completed=!result;pthread_mutex_unlock(&probe_mutex);return result?-1:0;
+}
+int dag_shared_probe_arm(DagFftNpuProbe *probe){
+ pthread_mutex_lock(&probe_mutex);
+ int result=-1;
+ if(probe_valid(probe)&&!armed_probe&&!active_probe&&!dag_shared_ready()){
+  probe->triggered=probe->completed=probe->missed_window=0;
+  probe->layers_before=probe->layers_after=probe->expected_layers=0;
+  probe->npu_run_ns=probe->layer_before_ns=probe->mm2s_begin_ns=probe->dma_complete_ns=probe->layer_after_ns=0;
+  armed_probe=probe;result=0;
+ }
+ pthread_mutex_unlock(&probe_mutex);return result;
+}
+int dag_shared_probe_disarm(DagFftNpuProbe *probe){
+ pthread_mutex_lock(&probe_mutex);
+ const int result=armed_probe==probe?0:-1;
+ if(!result)armed_probe=NULL;
+ pthread_mutex_unlock(&probe_mutex);return result;
+}
+int dag_shared_probe_after_run(void *opaque){
+ if(!opaque||opaque!=w3_current)return -1;
+ pthread_mutex_lock(&probe_mutex);
+ DagFftNpuProbe *probe=armed_probe;
+ if(!probe){pthread_mutex_unlock(&probe_mutex);return 0;}
+ W3Context *context=opaque;
+ int result=-1;
+ if(context!=w3_current||!context->b.npu_pending||probe->triggered||context->b.hw.cache_device||
+    context->command.active||context->command.error||!context->command.completed)goto done;
+ extern unsigned eo_expected_layers;
+ extern uint64_t eo_submit_ns;
+ probe->npu_run_ns=eo_submit_ns;probe->expected_layers=eo_expected_layers;
+ const uint64_t until=w3_ns()+(uint64_t)context->timeout*1000000u;
+ for(;;){
+  uint32_t value;
+  if(interrupted||w3_ns()>=until||b1_runtime_read(&context->b,0xc,&value))goto done;
+  value&=65535u;
+  if(value>=eo_expected_layers){probe->missed_window=1;result=value==eo_expected_layers?0:-1;goto done;}
+  if(value)break;
+  pause_us(50);
+ }
+ probe->triggered=1;
+ const int previous_clean=context->b.hw.clean;
+ active_probe=probe;
+ result=dag_shared_fft_route(probe->mode,probe->samples)||
+     dag_shared_fft_frame(probe->input,probe->output,probe->bytes);
+ active_probe=NULL;
+ context->b.hw.clean=previous_clean;
+ probe->completed=!result;
+done:
+ if(result){context->failed=1;context->b.hw.tainted=1;}
+ pthread_mutex_unlock(&probe_mutex);return result?-1:0;
 }
 
 static int shared_m2_gate(int stream){

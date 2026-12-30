@@ -1,0 +1,7 @@
+﻿case_id,application,node,resource_id,function_id,metric,warmups,measurements,failed,observed_min_us,observed_max_us,mean_us,empirical_estimate_us,complete
+CONFIG:r10:Bypass->Bypass,CONFIG_REUSE,Bypass->Bypass,10,-1,reuse_check_us,1,3,0,4413.0,4458.0,4439.333333333333,5573,True
+CONFIG:r10:FFT->FFT,CONFIG_REUSE,FFT->FFT,10,-1,reuse_check_us,1,3,0,4422.0,4461.0,4446.666666666667,5577,True
+CONFIG:r10:NMS->NMS,CONFIG_REUSE,NMS->NMS,10,-1,reuse_check_us,1,3,0,4414.0,4483.0,4450.666666666667,5604,True
+CONFIG:r11:Bypass->Bypass,CONFIG_REUSE,Bypass->Bypass,11,-1,reuse_check_us,1,3,0,4435.0,4485.0,4463.666666666667,5607,True
+CONFIG:r11:M2->M2,CONFIG_REUSE,M2->M2,11,-1,reuse_check_us,1,3,0,4459.0,4470.0,4465.333333333333,5588,True
+CONFIG:r11:ImageMake->ImageMake,CONFIG_REUSE,ImageMake->ImageMake,11,-1,reuse_check_us,1,3,0,4453.0,4465.0,4459.0,5582,True

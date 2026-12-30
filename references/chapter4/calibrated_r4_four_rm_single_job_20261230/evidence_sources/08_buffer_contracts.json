@@ -1,0 +1,851 @@
+{
+  "version": "dagtest-rt-v1-pilot-20261227-r1",
+  "contracts": [
+    {
+      "node_id": "S2_0",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S2_1",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S2_2",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S2_3",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S3_0",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S3_1",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S3_2",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S3_3",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S5_0",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S5_1",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S5_2",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S5_3",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S6_0",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 8388608,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S6_1",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 8388608,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S6_2",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 8388608,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S6_3",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 8388608,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S7_0",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S7_1",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S7_2",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S7_3",
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S9_0",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S9_1",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S9_2",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S9_3",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S10_0",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 3000
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S10_1",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 3000
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S10_2",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 3000
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S10_3",
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 3000
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": "DEVICE_IO_LOCK"
+    },
+    {
+      "node_id": "S4_global",
+      "input": {
+        "blocks": 4,
+        "block_bytes": 6144000,
+        "layout": "columns 2048x3000"
+      },
+      "output": {
+        "bytes": 33554432,
+        "shape": [
+          2048,
+          4096
+        ],
+        "layout": "row-major IQ16"
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": null
+    },
+    {
+      "node_id": "S8_global",
+      "input": {
+        "blocks": 4,
+        "block_bytes": 8388608,
+        "shape": [
+          2048,
+          4096
+        ]
+      },
+      "output": {
+        "bytes": 24576000,
+        "shape": [
+          3000,
+          2048
+        ],
+        "layout": "column-major IQ16"
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": null
+    },
+    {
+      "node_id": "S11_Merge",
+      "input": {
+        "blocks": 4,
+        "block_bytes": 6144000,
+        "gain_u32_bytes": 12000
+      },
+      "output": {
+        "bytes": 24576000,
+        "shape": [
+          2048,
+          3000
+        ],
+        "layout": "row-major IQ16",
+        "gain_delivery": "immutable resident 3000xuint32 view"
+      },
+      "alignment_bytes": 64,
+      "buffer_lifetime": "owned across node completion and admitted DPR; no reuse until successor consumes",
+      "states": [
+        "CPU_READY",
+        "BACKEND_OWNED",
+        "OUTPUT_READY",
+        "QUARANTINED"
+      ],
+      "acquire_release": "worker completion release fence and consumer acquire; device cache ownership through original cache_sync/CDMA path",
+      "failure": "retain allocations and lease; no output publication; no automatic reset/retry",
+      "driver_mutex": null
+    }
+  ],
+  "source_version": "dagtest-rt-v1",
+  "measurement_status": "OBSERVED_VALID_PILOT",
+  "cross_application_Session_handoff": "not implemented; independent boot/context required",
+  "scheduler_latency_budget": "not measured; must be accounted once outside resource service demand",
+  "uncovered_DDR_competition": "only isolated measured; serialize all device calls with DEVICE_IO_LOCK until concurrency is validated"
+}

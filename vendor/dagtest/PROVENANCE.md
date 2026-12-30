@@ -1,5 +1,30 @@
 # Localized DAGTest EO node implementation
 
+## Isolated FFT/NPU compute-window probe
+
+Local additions to `dag/shared_device.c` and `hw/provider.c` are opt-in and used
+by `test/fft_npu_overlap_board_test.cpp`, not the DAG dispatcher. The existing
+2048 forward route, DMA preparation/submission/wait and output synchronization
+are reused without a second DMA implementation. A held immutable input and a
+separate writable output are armed before forward. Immediately after the real
+RUN store, the provider observes nonzero, incomplete hardware layer progress
+before executing one FFT transaction. No upload, output CDMA, DPR, model switch
+or second SDK invocation is allowed inside this window. Provider callbacks are
+serialized; the hook never reenters the SDK, Session mutex or scheduler.
+
+The pending-NPU/local-clean exception is thread-local and restricted to that
+single armed transaction. Command, lease, MIG, GPIO, Writer, DMA, canary and
+failure quarantine checks remain; ordinary FFT/M2/DPR paths are not unguarded.
+The existing whole PS staging-arena cache ownership is retained: during this
+controlled window NPU operates on held PLDDR allocations and all host CDMA
+callbacks are excluded. This does NOT implement arbitrary concurrent CDMA,
+per-Buffer arena ownership or general full-DAG resource parallel dispatch.
+
+Timing samples bracket MM2S submission/S2MM observed completion and real NPU
+layer reads. They are not FPGA-IP busy signals or cycle-accurate overlap proof.
+Manual board numerical and overlap validation is pending. Only this affected
+FFT/NPU combination needs directed timing checks; prior 79 samples are unchanged.
+
 ## Configuration continuation fix (2026-12-29)
 
 Local change: `dag/shared_dfx_transport.c` launches the repository-owned sibling

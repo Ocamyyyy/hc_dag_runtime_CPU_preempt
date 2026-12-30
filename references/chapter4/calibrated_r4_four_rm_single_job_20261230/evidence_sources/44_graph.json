@@ -1,0 +1,1454 @@
+{
+  "schema": "rt-dag-v1",
+  "version": "dagtest-rt-v1-pilot-20261227-r1",
+  "task": "hard_sar",
+  "node_count": 31,
+  "edge_count": 36,
+  "historical_node_count": 30,
+  "historical_edge_count": 32,
+  "nodes": [
+    {
+      "id": "S2_0",
+      "name_zh": "方位向FFT子块0",
+      "function": "S2 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP0"
+      ],
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S2",
+      "batch": 0,
+      "representatives": {
+        "CPU": "S2_0",
+        "RP0": "S2_2"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [],
+      "successors": [
+        "S3_0"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S2:CPU0",
+        "CPU1": "hard_sar:S2:CPU1",
+        "RP0": "hard_sar:S2:RP0"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S2_1",
+      "name_zh": "方位向FFT子块1",
+      "function": "S2 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP0"
+      ],
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S2",
+      "batch": 1,
+      "representatives": {
+        "CPU": "S2_0",
+        "RP0": "S2_2"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [],
+      "successors": [
+        "S3_1"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S2:CPU0",
+        "CPU1": "hard_sar:S2:CPU1",
+        "RP0": "hard_sar:S2:RP0"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S2_2",
+      "name_zh": "方位向FFT子块2",
+      "function": "S2 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP0"
+      ],
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S2",
+      "batch": 2,
+      "representatives": {
+        "CPU": "S2_0",
+        "RP0": "S2_2"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [],
+      "successors": [
+        "S3_2"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S2:CPU0",
+        "CPU1": "hard_sar:S2:CPU1",
+        "RP0": "hard_sar:S2:RP0"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S2_3",
+      "name_zh": "方位向FFT子块3",
+      "function": "S2 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP0"
+      ],
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S2",
+      "batch": 3,
+      "representatives": {
+        "CPU": "S2_0",
+        "RP0": "S2_2"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [],
+      "successors": [
+        "S3_3"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S2:CPU0",
+        "CPU1": "hard_sar:S2:CPU1",
+        "RP0": "hard_sar:S2:RP0"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S3_0",
+      "name_zh": "第一相位复乘与Gain24子块0",
+      "function": "S3 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP1"
+      ],
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S3",
+      "batch": 0,
+      "representatives": {
+        "CPU": "S3_1",
+        "RP1": "S3_0"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [
+        "S2_0"
+      ],
+      "successors": [
+        "S4_global"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S3:CPU0",
+        "CPU1": "hard_sar:S3:CPU1",
+        "RP1": "hard_sar:S3:RP1"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S3_1",
+      "name_zh": "第一相位复乘与Gain24子块1",
+      "function": "S3 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP1"
+      ],
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S3",
+      "batch": 1,
+      "representatives": {
+        "CPU": "S3_1",
+        "RP1": "S3_0"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [
+        "S2_1"
+      ],
+      "successors": [
+        "S4_global"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S3:CPU0",
+        "CPU1": "hard_sar:S3:CPU1",
+        "RP1": "hard_sar:S3:RP1"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S3_2",
+      "name_zh": "第一相位复乘与Gain24子块2",
+      "function": "S3 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP1"
+      ],
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S3",
+      "batch": 2,
+      "representatives": {
+        "CPU": "S3_1",
+        "RP1": "S3_0"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [
+        "S2_2"
+      ],
+      "successors": [
+        "S4_global"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S3:CPU0",
+        "CPU1": "hard_sar:S3:CPU1",
+        "RP1": "hard_sar:S3:RP1"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S3_3",
+      "name_zh": "第一相位复乘与Gain24子块3",
+      "function": "S3 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP1"
+      ],
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S3",
+      "batch": 3,
+      "representatives": {
+        "CPU": "S3_1",
+        "RP1": "S3_0"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [
+        "S2_3"
+      ],
+      "successors": [
+        "S4_global"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S3:CPU0",
+        "CPU1": "hard_sar:S3:CPU1",
+        "RP1": "hard_sar:S3:RP1"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S5_0",
+      "name_zh": "距离向FFT子块0",
+      "function": "S5 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP0"
+      ],
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S5",
+      "batch": 0,
+      "representatives": {
+        "CPU": "S5_3",
+        "RP0": "S5_1"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [
+        "S4_global"
+      ],
+      "successors": [
+        "S6_0"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S5:CPU0",
+        "CPU1": "hard_sar:S5:CPU1",
+        "RP0": "hard_sar:S5:RP0"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S5_1",
+      "name_zh": "距离向FFT子块1",
+      "function": "S5 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP0"
+      ],
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S5",
+      "batch": 1,
+      "representatives": {
+        "CPU": "S5_3",
+        "RP0": "S5_1"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [
+        "S4_global"
+      ],
+      "successors": [
+        "S6_1"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S5:CPU0",
+        "CPU1": "hard_sar:S5:CPU1",
+        "RP0": "hard_sar:S5:RP0"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S5_2",
+      "name_zh": "距离向FFT子块2",
+      "function": "S5 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP0"
+      ],
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S5",
+      "batch": 2,
+      "representatives": {
+        "CPU": "S5_3",
+        "RP0": "S5_1"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [
+        "S4_global"
+      ],
+      "successors": [
+        "S6_2"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S5:CPU0",
+        "CPU1": "hard_sar:S5:CPU1",
+        "RP0": "hard_sar:S5:RP0"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S5_3",
+      "name_zh": "距离向FFT子块3",
+      "function": "S5 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP0"
+      ],
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S5",
+      "batch": 3,
+      "representatives": {
+        "CPU": "S5_3",
+        "RP0": "S5_1"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [
+        "S4_global"
+      ],
+      "successors": [
+        "S6_3"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S5:CPU0",
+        "CPU1": "hard_sar:S5:CPU1",
+        "RP0": "hard_sar:S5:RP0"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S6_0",
+      "name_zh": "第二相位复乘子块0",
+      "function": "S6 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP1"
+      ],
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 8388608,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S6",
+      "batch": 0,
+      "representatives": {
+        "CPU": "S6_0",
+        "RP1": "S6_1"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [
+        "S5_0"
+      ],
+      "successors": [
+        "S7_0"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S6:CPU0",
+        "CPU1": "hard_sar:S6:CPU1",
+        "RP1": "hard_sar:S6:RP1"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S6_1",
+      "name_zh": "第二相位复乘子块1",
+      "function": "S6 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP1"
+      ],
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 8388608,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S6",
+      "batch": 1,
+      "representatives": {
+        "CPU": "S6_0",
+        "RP1": "S6_1"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [
+        "S5_1"
+      ],
+      "successors": [
+        "S7_1"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S6:CPU0",
+        "CPU1": "hard_sar:S6:CPU1",
+        "RP1": "hard_sar:S6:RP1"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S6_2",
+      "name_zh": "第二相位复乘子块2",
+      "function": "S6 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP1"
+      ],
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 8388608,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S6",
+      "batch": 2,
+      "representatives": {
+        "CPU": "S6_0",
+        "RP1": "S6_1"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [
+        "S5_2"
+      ],
+      "successors": [
+        "S7_2"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S6:CPU0",
+        "CPU1": "hard_sar:S6:CPU1",
+        "RP1": "hard_sar:S6:RP1"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S6_3",
+      "name_zh": "第二相位复乘子块3",
+      "function": "S6 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP1"
+      ],
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 8388608,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S6",
+      "batch": 3,
+      "representatives": {
+        "CPU": "S6_0",
+        "RP1": "S6_1"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [
+        "S5_3"
+      ],
+      "successors": [
+        "S7_3"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S6:CPU0",
+        "CPU1": "hard_sar:S6:CPU1",
+        "RP1": "hard_sar:S6:RP1"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S7_0",
+      "name_zh": "距离向IFFT与Gain32子块0",
+      "function": "S7 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP0"
+      ],
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S7",
+      "batch": 0,
+      "representatives": {
+        "CPU": "S7_0",
+        "RP0": "S7_1"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [
+        "S6_0"
+      ],
+      "successors": [
+        "S8_global"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S7:CPU0",
+        "CPU1": "hard_sar:S7:CPU1",
+        "RP0": "hard_sar:S7:RP0"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S7_1",
+      "name_zh": "距离向IFFT与Gain32子块1",
+      "function": "S7 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP0"
+      ],
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S7",
+      "batch": 1,
+      "representatives": {
+        "CPU": "S7_0",
+        "RP0": "S7_1"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [
+        "S6_1"
+      ],
+      "successors": [
+        "S8_global"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S7:CPU0",
+        "CPU1": "hard_sar:S7:CPU1",
+        "RP0": "hard_sar:S7:RP0"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S7_2",
+      "name_zh": "距离向IFFT与Gain32子块2",
+      "function": "S7 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP0"
+      ],
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S7",
+      "batch": 2,
+      "representatives": {
+        "CPU": "S7_0",
+        "RP0": "S7_1"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [
+        "S6_2"
+      ],
+      "successors": [
+        "S8_global"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S7:CPU0",
+        "CPU1": "hard_sar:S7:CPU1",
+        "RP0": "hard_sar:S7:RP0"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S7_3",
+      "name_zh": "距离向IFFT与Gain32子块3",
+      "function": "S7 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP0"
+      ],
+      "input": {
+        "frames": 512,
+        "samples_per_frame": 4096,
+        "bytes": 8388608,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 8388608,
+        "layout": "row blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S7",
+      "batch": 3,
+      "representatives": {
+        "CPU": "S7_0",
+        "RP0": "S7_1"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [
+        "S6_3"
+      ],
+      "successors": [
+        "S8_global"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S7:CPU0",
+        "CPU1": "hard_sar:S7:CPU1",
+        "RP0": "hard_sar:S7:RP0"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S9_0",
+      "name_zh": "第三相位复乘子块0",
+      "function": "S9 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP1"
+      ],
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S9",
+      "batch": 0,
+      "representatives": {
+        "CPU": "S9_3",
+        "RP1": "S9_3"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [
+        "S8_global"
+      ],
+      "successors": [
+        "S10_0"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S9:CPU0",
+        "CPU1": "hard_sar:S9:CPU1",
+        "RP1": "hard_sar:S9:RP1"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S9_1",
+      "name_zh": "第三相位复乘子块1",
+      "function": "S9 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP1"
+      ],
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S9",
+      "batch": 1,
+      "representatives": {
+        "CPU": "S9_3",
+        "RP1": "S9_3"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [
+        "S8_global"
+      ],
+      "successors": [
+        "S10_1"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S9:CPU0",
+        "CPU1": "hard_sar:S9:CPU1",
+        "RP1": "hard_sar:S9:RP1"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S9_2",
+      "name_zh": "第三相位复乘子块2",
+      "function": "S9 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP1"
+      ],
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S9",
+      "batch": 2,
+      "representatives": {
+        "CPU": "S9_3",
+        "RP1": "S9_3"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [
+        "S8_global"
+      ],
+      "successors": [
+        "S10_2"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S9:CPU0",
+        "CPU1": "hard_sar:S9:CPU1",
+        "RP1": "hard_sar:S9:RP1"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S9_3",
+      "name_zh": "第三相位复乘子块3",
+      "function": "S9 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP1"
+      ],
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 6144000,
+        "gain_u32_bytes": 0
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S9",
+      "batch": 3,
+      "representatives": {
+        "CPU": "S9_3",
+        "RP1": "S9_3"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [
+        "S8_global"
+      ],
+      "successors": [
+        "S10_3"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S9:CPU0",
+        "CPU1": "hard_sar:S9:CPU1",
+        "RP1": "hard_sar:S9:RP1"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S10_0",
+      "name_zh": "方位向IFFT与冻结逐列增益子块0",
+      "function": "S10 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP0"
+      ],
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 3000
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S10",
+      "batch": 0,
+      "representatives": {
+        "CPU": "S10_0",
+        "RP0": "S10_3"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [
+        "S9_0"
+      ],
+      "successors": [
+        "S11_Merge"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S10:CPU0",
+        "CPU1": "hard_sar:S10:CPU1",
+        "RP0": "hard_sar:S10:RP0"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S10_1",
+      "name_zh": "方位向IFFT与冻结逐列增益子块1",
+      "function": "S10 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP0"
+      ],
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 3000
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S10",
+      "batch": 1,
+      "representatives": {
+        "CPU": "S10_0",
+        "RP0": "S10_3"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [
+        "S9_1"
+      ],
+      "successors": [
+        "S11_Merge"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S10:CPU0",
+        "CPU1": "hard_sar:S10:CPU1",
+        "RP0": "hard_sar:S10:RP0"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S10_2",
+      "name_zh": "方位向IFFT与冻结逐列增益子块2",
+      "function": "S10 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP0"
+      ],
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 3000
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S10",
+      "batch": 2,
+      "representatives": {
+        "CPU": "S10_0",
+        "RP0": "S10_3"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [
+        "S9_2"
+      ],
+      "successors": [
+        "S11_Merge"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S10:CPU0",
+        "CPU1": "hard_sar:S10:CPU1",
+        "RP0": "hard_sar:S10:RP0"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S10_3",
+      "name_zh": "方位向IFFT与冻结逐列增益子块3",
+      "function": "S10 frozen CSA arithmetic; complete Batch, fused gain retained",
+      "resources": [
+        "CPU0",
+        "CPU1",
+        "RP0"
+      ],
+      "input": {
+        "frames": 750,
+        "samples_per_frame": 2048,
+        "bytes": 6144000,
+        "layout": "packed LE IQ16",
+        "coeff_bytes": 0,
+        "gain_u32_bytes": 3000
+      },
+      "output": {
+        "bytes": 6144000,
+        "layout": "column blocks",
+        "private_resident_buffer": true
+      },
+      "parameter_group": "S10",
+      "batch": 3,
+      "representatives": {
+        "CPU": "S10_0",
+        "RP0": "S10_3"
+      },
+      "share_qualification": "PASS: all four Batch implementations qualified; conditional maximum covers other-block qualification observations; independent arithmetic scope retained",
+      "predecessors": [
+        "S9_3"
+      ],
+      "successors": [
+        "S11_Merge"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S10:CPU0",
+        "CPU1": "hard_sar:S10:CPU1",
+        "RP0": "hard_sar:S10:RP0"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S4_global",
+      "name_zh": "全局汇聚、转置及补零",
+      "function": "gather four private S3 column blocks; 32x32 tiled in-memory transpose; zero both 548-wide pads",
+      "resources": [
+        "CPU0",
+        "CPU1"
+      ],
+      "input": {
+        "blocks": 4,
+        "block_bytes": 6144000,
+        "layout": "columns 2048x3000"
+      },
+      "output": {
+        "bytes": 33554432,
+        "shape": [
+          2048,
+          4096
+        ],
+        "layout": "row-major IQ16"
+      },
+      "parameter_group": "S4_global",
+      "predecessors": [
+        "S3_0",
+        "S3_1",
+        "S3_2",
+        "S3_3"
+      ],
+      "successors": [
+        "S5_0",
+        "S5_1",
+        "S5_2",
+        "S5_3"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S4_global:CPU0",
+        "CPU1": "hard_sar:S4_global:CPU1"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S8_global",
+      "name_zh": "全局裁剪、转置及分发",
+      "function": "gather four private S7 row blocks; crop [548,3548), tiled in-memory transpose",
+      "resources": [
+        "CPU0",
+        "CPU1"
+      ],
+      "input": {
+        "blocks": 4,
+        "block_bytes": 8388608,
+        "shape": [
+          2048,
+          4096
+        ]
+      },
+      "output": {
+        "bytes": 24576000,
+        "shape": [
+          3000,
+          2048
+        ],
+        "layout": "column-major IQ16"
+      },
+      "parameter_group": "S8_global",
+      "predecessors": [
+        "S7_0",
+        "S7_1",
+        "S7_2",
+        "S7_3"
+      ],
+      "successors": [
+        "S9_0",
+        "S9_1",
+        "S9_2",
+        "S9_3"
+      ],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S8_global:CPU0",
+        "CPU1": "hard_sar:S8_global:CPU1"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    },
+    {
+      "id": "S11_Merge",
+      "name_zh": "最终SAR复数图像归并",
+      "function": "four private S10 column blocks -> packed row-major focused complex image; immutable per-column gains delivered as resident view; no magnitude/PNG/fsync",
+      "resources": [
+        "CPU0",
+        "CPU1"
+      ],
+      "input": {
+        "blocks": 4,
+        "block_bytes": 6144000,
+        "gain_u32_bytes": 12000
+      },
+      "output": {
+        "bytes": 24576000,
+        "shape": [
+          2048,
+          3000
+        ],
+        "layout": "row-major IQ16",
+        "gain_delivery": "immutable resident 3000xuint32 view"
+      },
+      "parameter_group": "S11_Merge",
+      "predecessors": [
+        "S10_0",
+        "S10_1",
+        "S10_2",
+        "S10_3"
+      ],
+      "successors": [],
+      "execution_parameter_keys": {
+        "CPU0": "hard_sar:S11_Merge:CPU0",
+        "CPU1": "hard_sar:S11_Merge:CPU1"
+      },
+      "numeric_scope": "independent implementation per frozen reference; not arbitrary mixed-chain equivalence"
+    }
+  ],
+  "edges": [
+    {
+      "source": "S2_0",
+      "target": "S3_0"
+    },
+    {
+      "source": "S3_0",
+      "target": "S4_global"
+    },
+    {
+      "source": "S4_global",
+      "target": "S5_0"
+    },
+    {
+      "source": "S5_0",
+      "target": "S6_0"
+    },
+    {
+      "source": "S6_0",
+      "target": "S7_0"
+    },
+    {
+      "source": "S7_0",
+      "target": "S8_global"
+    },
+    {
+      "source": "S8_global",
+      "target": "S9_0"
+    },
+    {
+      "source": "S9_0",
+      "target": "S10_0"
+    },
+    {
+      "source": "S10_0",
+      "target": "S11_Merge"
+    },
+    {
+      "source": "S2_1",
+      "target": "S3_1"
+    },
+    {
+      "source": "S3_1",
+      "target": "S4_global"
+    },
+    {
+      "source": "S4_global",
+      "target": "S5_1"
+    },
+    {
+      "source": "S5_1",
+      "target": "S6_1"
+    },
+    {
+      "source": "S6_1",
+      "target": "S7_1"
+    },
+    {
+      "source": "S7_1",
+      "target": "S8_global"
+    },
+    {
+      "source": "S8_global",
+      "target": "S9_1"
+    },
+    {
+      "source": "S9_1",
+      "target": "S10_1"
+    },
+    {
+      "source": "S10_1",
+      "target": "S11_Merge"
+    },
+    {
+      "source": "S2_2",
+      "target": "S3_2"
+    },
+    {
+      "source": "S3_2",
+      "target": "S4_global"
+    },
+    {
+      "source": "S4_global",
+      "target": "S5_2"
+    },
+    {
+      "source": "S5_2",
+      "target": "S6_2"
+    },
+    {
+      "source": "S6_2",
+      "target": "S7_2"
+    },
+    {
+      "source": "S7_2",
+      "target": "S8_global"
+    },
+    {
+      "source": "S8_global",
+      "target": "S9_2"
+    },
+    {
+      "source": "S9_2",
+      "target": "S10_2"
+    },
+    {
+      "source": "S10_2",
+      "target": "S11_Merge"
+    },
+    {
+      "source": "S2_3",
+      "target": "S3_3"
+    },
+    {
+      "source": "S3_3",
+      "target": "S4_global"
+    },
+    {
+      "source": "S4_global",
+      "target": "S5_3"
+    },
+    {
+      "source": "S5_3",
+      "target": "S6_3"
+    },
+    {
+      "source": "S6_3",
+      "target": "S7_3"
+    },
+    {
+      "source": "S7_3",
+      "target": "S8_global"
+    },
+    {
+      "source": "S8_global",
+      "target": "S9_3"
+    },
+    {
+      "source": "S9_3",
+      "target": "S10_3"
+    },
+    {
+      "source": "S10_3",
+      "target": "S11_Merge"
+    }
+  ],
+  "changes": [
+    "Add real CPU S11_Merge because Backend uses independent per-Batch output buffers and promises row-major complete output",
+    "S4/S8 include gathering from four block buffers and use resident memory, replacing old FD experimental IO",
+    "FFT plans/workspace allocated at initialization; no Batch changes",
+    "CPU/FPGA math baseline differences retained; arbitrary mixed-chain numerical equivalence not claimed"
+  ],
+  "synthetic_source_sink": false,
+  "history_not_overwritten": true,
+  "source_version": "dagtest-rt-v1",
+  "bundle_status": "FROZEN_OBSERVED_PILOT"
+}

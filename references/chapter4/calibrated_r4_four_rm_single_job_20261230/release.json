@@ -1,0 +1,9 @@
+{
+  "version": "chapter4-four-rm-single-job-calibrated-r4-20261230",
+  "branch": "chapter4-four-rm-single-job-20261230",
+  "tag": "chapter4-four-rm-single-job-calibrated-r4-20261230",
+  "immutable": true,
+  "purpose": "FOUR_RM_SINGLE_JOB_FUNCTIONAL_ONLY",
+  "energy_optimization_winner": false,
+  "formal_periodic_deployment": false
+}

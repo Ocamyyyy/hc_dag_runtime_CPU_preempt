@@ -64,6 +64,9 @@ struct FrozenDeployment {
     std::string release, release_commit, manifest_sha256, mapping_id;
     Tick window_start{0}, window_end{0};
     std::map<int,unsigned> max_active_jobs;
+    std::map<int,unsigned> release_limits;
+    bool single_job_only{false};
+    bool serial_deadline_certified{false};
     std::map<std::string,double> policy_weights;
     static FrozenDeployment load(const std::string& package_root, const std::string& expected_manifest_sha256 = {});
     TaskTemplate instantiate(int task_id, const std::map<std::string,ExecutionBinding>& bindings) const;

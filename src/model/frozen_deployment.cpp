@@ -35,13 +35,14 @@ FrozenDeployment FrozenDeployment::load(const std::string& package_root,const st
     const auto root=std::filesystem::canonical(package_root);
     const auto manifest_path=root/"manifest.json";
     const auto identity=file_digest(manifest_path);
+    const bool functional=identity=="bc67ea6e49a98587a75ade3d1d1fc095307e161816985daf4e8c89ae36e81480";
     const bool version2=identity=="70a51eeb9816710e1a118944f31a7b1b60707c097cf0f2b5b909799d97b79004";
     const bool external=!expected_manifest_sha256.empty();
     if(external && (expected_manifest_sha256.size()!=64 || identity!=expected_manifest_sha256))throw std::invalid_argument("deployment manifest differs from explicit pin");
-    if(!external && !version2 && identity!="7fa8bbb8ea44ac410f4276dce654592763f18da7425e881da60bdab23c85eae1")
+    if(!external && !functional && !version2 && identity!="7fa8bbb8ea44ac410f4276dce654592763f18da7425e881da60bdab23c85eae1")
         throw std::invalid_argument("manifest differs from pinned formal v1/v2 deployment");
     std::ifstream manifest_stream(manifest_path);const auto manifest=Json::parse(manifest_stream);
-    if(!external && manifest.at("release")!=(version2?"chapter4-formal-dual-soft-20261229-v2":"chapter4-formal-dual-soft-20261229"))
+    if(!external && !functional && manifest.at("release")!=(version2?"chapter4-formal-dual-soft-20261229-v2":"chapter4-formal-dual-soft-20261229"))
         throw std::invalid_argument("wrong frozen release");
     if(!external && version2 && (manifest.at("candidate").at("mapping_id")!="72ee495fa78ee209" ||
         manifest.at("candidate").at("seed")!=91834))throw std::invalid_argument("wrong v2 QHA candidate");
@@ -50,13 +51,15 @@ FrozenDeployment FrozenDeployment::load(const std::string& package_root,const st
         const auto name=item.at("path").get<std::string>();
         if(!listed.insert(name).second)throw std::invalid_argument("duplicate frozen payload");
         const auto path=payload_path(root,name);
-        if(std::filesystem::file_size(path)!=item.at("bytes").get<uint64_t>() || file_digest(path)!=item.at("sha256"))
+        if((item.contains("bytes") && std::filesystem::file_size(path)!=item.at("bytes").get<uint64_t>()) ||
+           (!functional && !item.contains("bytes")) || file_digest(path)!=item.at("sha256"))
             throw std::invalid_argument("frozen payload size/SHA mismatch: "+name);
     }
     std::ifstream sums(root/"SHA256SUMS");std::string line;
     if(!sums)throw std::runtime_error("missing frozen checksum list");
     std::set<std::string> checked;
     while(std::getline(sums,line)) {
+        if(!line.empty() && line.back()=='\r')line.pop_back();
         if(line.size()<67 || line.substr(64,2)!="  ")throw std::invalid_argument("invalid frozen checksum list");
         const auto name=line.substr(66);
         if((!listed.count(name) && name!="manifest.json") || !checked.insert(name).second ||
@@ -70,30 +73,55 @@ FrozenDeployment FrozenDeployment::load(const std::string& package_root,const st
             throw std::invalid_argument("unexpected frozen package entry");
     std::ifstream scenario_stream(root/"frozen_scenario.json");const auto scenario=Json::parse(scenario_stream);
     if(scenario.at("analysis_mode")!="FIXED_DETERMINISTIC_ENGINEERING_BUDGET" ||
+       (!functional && (
        scenario.at("task_instances").size()!=4 || scenario.at("early_real_completion_callback_enabled")!=false ||
-       scenario.at("hard_resident_dpr_skip_enabled")!=false)throw std::invalid_argument("unsupported deployment semantics");
+       scenario.at("hard_resident_dpr_skip_enabled")!=false)))throw std::invalid_argument("unsupported deployment semantics");
     FrozenDeployment result;std::map<int,std::string> names;
-    result.release=manifest.at("release").get<std::string>();
+    result.release=functional?manifest.at("frozen_release_tag").get<std::string>():manifest.at("release").get<std::string>();
     result.release_commit=external?manifest.value("release_commit",std::string("EXPLICIT_MANIFEST_PIN")):version2?"167a0c14f8695eb932bd55deae16de5c800c07e7":
         "51323ca00819b0d93b9d08925987faafca226166";
     result.manifest_sha256=identity;
-    result.mapping_id=scenario.at("selection").value("mapping_id",std::string{});
+    if(functional){
+        result.release_commit="878969d7c20a8a99b04b67d1e43d90135d9f886d";
+        std::ifstream candidate_stream(root/"candidate_identity.json");
+        result.mapping_id=Json::parse(candidate_stream).at("mapping_id").get<std::string>();
+    }else result.mapping_id=scenario.at("selection").value("mapping_id",std::string{});
     for(const auto& instance:scenario.at("task_instances")) {
         const int identity=instance.at("task_id").get<int>();
         if(!names.emplace(identity,instance.at("name").get<std::string>()).second)throw std::invalid_argument("duplicate task instance");
-        result.max_active_jobs[identity]=instance.at("max_active_jobs").get<unsigned>();
+        result.max_active_jobs[identity]=functional && instance.at("max_active_jobs").is_null()?0:
+            instance.at("max_active_jobs").get<unsigned>();
     }
     result.contract=Contract::load((root/"runtime_interface.json").string(),
-        external?file_digest(root/"runtime_interface.json"):version2?"8a15e7900abb66ee15d00cfa18a0d0790567fddfab7c9c4dfa5b4ea1700901e6":
+        (external||functional)?file_digest(root/"runtime_interface.json"):version2?"8a15e7900abb66ee15d00cfa18a0d0790567fddfab7c9c4dfa5b4ea1700901e6":
         "d8837128a916cf4e0cfb7fc4a7260ec6c1adb8438347dd5711fb33bbb17ef9ef",names);
-    result.window_start=scenario.at("experiment_window").at("start_ms").get<Tick>();
-    result.window_end=scenario.at("experiment_window").at("end_ms").get<Tick>();
+    if(functional){
+        std::ifstream plan_stream(root/"single_job_release_plan.json"),applicability_stream(root/"w3_applicability.json");
+        const auto plan=Json::parse(plan_stream),applicability=Json::parse(applicability_stream);
+        if(plan.at("schema")!="chapter4-backend-release-plan-v1" || plan.at("mode")!="single_job" ||
+           plan.at("analysis_periods_and_path_budgets_unchanged")!=true || plan.at("total_compute_nodes")!=51 ||
+           applicability.at("preserve_online_hard_safe_admission")!=true || applicability.at("periodic_deployment_approved")!=false)
+            throw std::invalid_argument("unsupported single-Job functional release");
+        result.single_job_only=true;
+        result.serial_deadline_certified=applicability.at("serial_hard_deadline_guarantee_proven").get<bool>();
+        for(const auto& entry:plan.at("tasks")){
+            const int task_id=entry.at("task_id");const auto& task=result.contract.tasks.at(task_id);
+            if(entry.at("max_releases")!=1 || entry.at("period_ms")!=task.period || entry.at("offset_ms")!=task.offset ||
+               !result.release_limits.emplace(task_id,1).second)throw std::invalid_argument("release plan differs from analysis");
+            result.window_end=std::max(result.window_end,checked_add(task.offset,task.period));
+        }
+        if(result.release_limits.size()!=4)throw std::invalid_argument("incomplete release plan");
+    }else{
+        result.window_start=scenario.at("experiment_window").at("start_ms").get<Tick>();
+        result.window_end=scenario.at("experiment_window").at("end_ms").get<Tick>();
+    }
     result.policy_weights=scenario.at("soft_policy").get<std::map<std::string,double>>();
     if(result.window_start!=0 || result.window_end<=0 || result.contract.initial_rm.at(10)!="Bypass" ||
        result.contract.initial_rm.at(11)!="Bypass")throw std::invalid_argument("frozen window/initial RP mismatch");
     for(const auto& instance:scenario.at("task_instances")) {
         const int identity=instance.at("task_id");const auto& task=result.contract.tasks.at(identity);
-        if(task.period!=instance.at("period_ms") || task.offset!=instance.at("offset_ms") || result.max_active_jobs.at(identity)!=3)
+        if(task.period!=instance.at("period_ms") || task.offset!=instance.at("offset_ms") ||
+           ((!functional || !task.hard) && result.max_active_jobs.at(identity)!=3))
             throw std::invalid_argument("task period/offset/capacity mismatch");
     }
     return result;

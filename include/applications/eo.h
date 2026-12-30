@@ -16,6 +16,15 @@ struct EoMapping {
     int64_t period_us{30000000}, deadline_us{30000000}, offset_us{0};
 };
 
+struct EoFftNpuProbeResult {
+    bool success{false}, triggered{false}, missed_window{false};
+    unsigned layers_before{0}, layers_after{0}, expected_layers{0};
+    uint64_t npu_run_ns{0}, npu_complete_ns{0}, layer_before_ns{0}, mm2s_begin_ns{0},
+        dma_complete_ns{0}, layer_after_ns{0};
+    std::array<std::vector<int8_t>,3> heads;
+    std::string error;
+};
+
 class EoSession {
 public:
     explicit EoSession(std::string new_output_directory, bool experimental_npu_dpr = false);
@@ -31,6 +40,8 @@ public:
     virtual FpgaDriverResult configure(const ReconfigurationRequest& request,const std::string& basename,
                                uint64_t bytes,const std::string& sha256,const std::string& rm);
     virtual ExecutionResult execute(const ExecutionRequest& request);
+    EoFftNpuProbeResult fft_npu_probe(const std::vector<uint8_t>& input,
+                                     std::vector<uint8_t>& output, bool overlap);
     virtual FpgaDriverResult verify_residency(const ReconfigurationRequest&,const std::string& rm);
 private:
     class Impl;

@@ -1,0 +1,58 @@
+{
+  "analysis_mode": "FIXED_DETERMINISTIC_ENGINEERING_BUDGET",
+  "test_scope": "SINGLE_JOB_FUNCTIONAL_NOT_FORMAL_ENERGY_EXPERIMENT",
+  "task_instances": [
+    {
+      "task_id": 0,
+      "name": "hard_eo",
+      "period_ms": 60001,
+      "deadline_ms": 60000,
+      "offset_ms": 0,
+      "priority": 0,
+      "max_active_jobs": null
+    },
+    {
+      "task_id": 1,
+      "name": "hard_sar",
+      "period_ms": 180001,
+      "deadline_ms": 180000,
+      "offset_ms": 0,
+      "priority": 1,
+      "max_active_jobs": null
+    },
+    {
+      "task_id": 2,
+      "name": "soft_eo_1",
+      "period_ms": 60000,
+      "deadline_ms": null,
+      "offset_ms": 7300,
+      "priority": null,
+      "max_active_jobs": 3
+    },
+    {
+      "task_id": 3,
+      "name": "soft_eo_2",
+      "period_ms": 60000,
+      "deadline_ms": null,
+      "offset_ms": 14800,
+      "priority": null,
+      "max_active_jobs": 3
+    }
+  ],
+  "initial_rp_state": {
+    "10": "Bypass",
+    "11": "Bypass"
+  },
+  "true_wcet_proven": false,
+  "w3_backend_certified": false,
+  "soft_policy": {
+    "weight_aoi": 1,
+    "weight_progress": 1,
+    "weight_queue": 0.5,
+    "weight_reuse": 0.5,
+    "weight_reconfiguration": 0.25,
+    "weight_occupancy": 0.25
+  },
+  "schema": "chapter4-frozen-dual-soft-scenario-v1",
+  "release": "CALIBRATED_R4_SINGLE_JOB_FUNCTIONAL_ONLY_NOT_FORMAL_FREEZE"
+}
