@@ -214,7 +214,7 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
                 },window_boundary));
             releases.back()->start();
         }
-        bool failed=false,timed_out=false,cancelled=false,trace_failed=false,first_submission_seen=false,window_closed=false,snapshot_written=false;
+        bool failed=false,timed_out=false,cancelled=false,trace_failed=false,data_archive_failed=false,first_submission_seen=false,window_closed=false,snapshot_written=false;
         while(true) {
             if(timed_window&&!window_closed&&stamp_us()>=window_boundary){
                 manager.close_release_window(window_boundary);
@@ -239,20 +239,22 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
             timed_out=manager.now_us()/1000>=options.timeout_ms;
             const auto trace_state=archive->stats();
             trace_failed=trace_state.failed || trace_state.lost || (resources.archive_health && !resources.archive_health());
+            data_archive_failed=resources.data_archive_health&&!resources.data_archive_health();
             if(options.first_submission_only) {
                 const auto rows=manager.trace_snapshot();
                 first_submission_seen=std::any_of(rows.begin(),rows.end(),[](const auto& row){return row.event=="SUBMIT";});
             }
             const bool finished=timed_window?window_closed&&terminal==totals.released:terminal==expected_jobs;
-            if(finished || failed || cancelled || timed_out || trace_failed || first_submission_seen)break;
+            if(finished || failed || cancelled || timed_out || trace_failed || data_archive_failed || first_submission_seen)break;
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
         for(auto& release:releases)release->stop();
         manager.stop();
         hc_runtime_diagnostic("RUNTIME_STOP_END","");
-        if(resources.finish_data_archive&&!resources.finish_data_archive())trace_failed=true;
+        if(resources.finish_data_archive&&!resources.finish_data_archive())data_archive_failed=true;
+        const bool compute_outputs_complete=!resources.data_output_complete||resources.data_output_complete();
         if(options.first_submission_only) {
-            const bool valid=first_submission_seen&&!failed&&!timed_out&&!cancelled&&!trace_failed&&archive->stats().complete();
+            const bool valid=first_submission_seen&&!failed&&!timed_out&&!cancelled&&!trace_failed&&!data_archive_failed&&archive->stats().complete();
             write_json(output/"summary.json",{{"stage","first-submit"},{"stage_passed",valid},{"passed",false},
                 {"released_jobs",manager.totals().released},{"completed_nodes",manager.totals().completed_nodes},
                 {"first_submission_seen",first_submission_seen},{"numerical_acceptance","NOT_PERFORMED"}});
@@ -263,12 +265,28 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
         const auto completed_jobs=totals.completed,completed_nodes=totals.completed_nodes;
         const bool hard_miss=totals.hard_deadline_misses>0;
         uint64_t timed_nodes=0;
+        uint64_t real_npu_nodes=0,real_npu_uploads=0,observed_terminal_nodes=0;
+        int64_t observation_end_us=0;
+        {std::ifstream events(output/"events.jsonl");std::string line;
+            while(std::getline(events,line)){
+                const auto row=Json::parse(line);if(row.value("schema","")!="runtime-event-v2")continue;
+                observation_end_us=std::max(observation_end_us,row.value("time_us",int64_t(0)));
+                const auto event=row.value("event","");
+                if(event=="NODE_COMPLETE"||event=="FAIL")++observed_terminal_nodes;
+                if(event!="NODE_COMPLETE")continue;
+                const auto tags=row.value("tags",Json::object());
+                if(tags.value("timing_simulated","")=="true"){++timed_nodes;continue;}
+                if(!physical||resources.npu_timing||tags.value("device_type","")!="NPU")continue;
+                const auto function=tags.value("function_id","");
+                if(function=="330"||function=="420")++real_npu_nodes;
+                if(function=="322")++real_npu_uploads;
+            }
+        }
         if(options.single_job||finite)for(const auto& entry:counts)for(unsigned sequence=1;sequence<=entry.second;++sequence) {
             const auto identity=tasks.at(entry.first)->task_id+"_job"+std::to_string(sequence);
             const auto outcome=manager.get_job_outcome(identity);
             if(!outcome){outcomes.push_back({{"job_id",identity},{"status","NOT_RELEASED_OR_HISTORY_RETIRED"}});continue;}
             const bool completed=outcome->state==JobState::COMPLETED;
-            for(const auto& node:outcome->node_traces)if(node.second.backend_name=="NpuTimingBackend"&&node.second.final_state==NodeState::COMPLETED)++timed_nodes;
             const bool miss=outcome->deadline_monotonic_us>0 && outcome->finish_monotonic_us>outcome->deadline_monotonic_us;
             outcomes.push_back({{"task_id",entry.first},{"job_id",identity},{"status",completed?"COMPLETED":"FAILED_OR_CANCELLED"},
                 {"completed_nodes",outcome->completed_nodes},{"total_nodes",outcome->total_nodes},
@@ -288,7 +306,7 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
         const bool all_terminal=totals.completed+totals.failed+totals.dropped==expected_jobs;
         const bool target_met=(options.single_job||finite)?(completed_jobs==expected_jobs && completed_nodes==expected_nodes):all_terminal;
         const bool resources_settled=!usage.live_jobs&&!usage.live_requests&&!usage.live_hard_predictions;
-        const bool execution_completed=target_met&&!failed&&!timed_out&&!cancelled&&!trace_failed&&resources_settled&&archive->stats().complete();
+        const bool execution_completed=target_met&&!failed&&!timed_out&&!cancelled&&!trace_failed&&!data_archive_failed&&compute_outputs_complete&&resources_settled&&archive->stats().complete();
         const bool passed=execution_completed && !hard_miss &&
             !timed_out && !cancelled && !trace_failed && archive->stats().complete();
         if(timed_window){
@@ -302,6 +320,7 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
                 const auto row=Json::parse(line);const auto kind=row.value("event","");
                 const auto kind_time=kind=="JOB_COMPLETE"?row.value("finish_monotonic_us",int64_t(0)):row.value("monotonic_us",int64_t(0));
                 if(row.value("schema","")!="runtime-event-v2"||kind_time>=window_boundary)continue;
+                if(kind!="RELEASE_TIMING"&&kind!="JOB_COMPLETE"&&kind!="JOB_DROPPED"&&kind!="JOB_FAIL")continue;
                 const auto task=row.value("task_id","");
                 if(!streams_in_window.contains(task))streams_in_window[task]=Json::object();
                 if(kind=="RELEASE_TIMING"){++released_inside;streams_in_window[task]["requested"]=streams_in_window[task].value("requested",0)+1;}
@@ -315,11 +334,14 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
             }
             for(auto& entry:streams_in_window.items()){
                 auto& stream=entry.value();const auto done=stream.value("completed",0),requested=stream.value("requested",0);
-                stream["throughput_jobs_per_second"]=double(done)*1000/ *options.duration_ms;
+                stream["throughput_jobs_per_second"]=window_closed?Json(double(done)*1000/ *options.duration_ms):Json(nullptr);
+                stream["observation_throughput_jobs_per_second"]=observation_end_us>0?Json(double(done)*1000000/observation_end_us):Json(nullptr);
                 stream["completion_rate"]=requested?Json(double(done)/requested):Json(nullptr);
                 stream["response_mean_us"]=done?Json(double(stream.value("response_total_us",int64_t(0)))/done):Json(nullptr);
             }
             write_json(output/"window_summary.json",{{"schema","formal-window-summary-v1"},{"duration_ms",*options.duration_ms},
+                {"window_closed",window_closed},{"actual_observation_us",observation_end_us},
+                {"statistics_scope",window_closed?"CLOSED_FORMAL_WINDOW":"EARLY_TERMINATED_PARTIAL_OBSERVATION"},
                 {"window","[0,L)"},{"expected_releases",expected_jobs},{"actual_enqueued_inside",released_inside},
                 {"completed_inside",completed_inside},{"dropped_inside",dropped_inside},{"failed_inside",failed_inside},
                 {"unfinished_inside",released_inside-completed_inside-dropped_inside-failed_inside},
@@ -334,8 +356,10 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
                 {"timed_out",timed_out},{"cancelled",cancelled},{"trace_complete",archive->stats().complete()}});
         }
         write_json(output/"summary.json",{{"schema","formal-experiment-summary-v1"},{"execution_scope",execution_scope},
-            {"npu_mode",resources.npu_timing?"timer":"real"},{"npu_hardware_inference",!resources.npu_timing&&physical},
-            {"timed_npu_completed_nodes",(options.single_job||finite)?Json(timed_nodes):Json(nullptr)},
+            {"npu_mode",resources.npu_timing?"timer":"real"},{"npu_hardware_inference",real_npu_nodes>0},
+            {"real_npu_backend_selected",!resources.npu_timing&&physical},
+            {"timed_npu_completed_nodes",timed_nodes},{"real_npu_completed_nodes",real_npu_nodes},
+            {"real_npu_input_uploads_completed",real_npu_uploads},
             {"npu_completion_scope",resources.npu_timing?"MONOTONIC_TIMER_AND_VERIFIED_REFERENCE_OUTPUT_NOT_INFERENCE":"DEVICE_API"},
             {"device_mode",resources.rp_phase_handoff?"rp-phased":resources.fft_npu_window?"fft-npu-window":"serial"},
             {"physical_compute_overlap_verified",false},{"functional_completion_only",true},
@@ -343,6 +367,12 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
             {"expected_jobs",expected_jobs},{"finite_functional_validation",finite!=nullptr},
             {"finite_release_plan_sha256",finite?finite->source_sha256:""},{"periodic_deadline_certified",false},
             {"functional_execution_completed",execution_completed},{"resources_settled",resources_settled},
+            {"trace_healthy",!trace_failed&&archive->stats().complete()},
+            {"data_archive_healthy",!data_archive_failed},{"compute_outputs_complete",compute_outputs_complete},
+            {"task_failed",totals.failed>0},{"window_closed",window_closed},{"actual_observation_us",observation_end_us},
+            {"unreleased_jobs",expected_jobs-totals.released},{"uncompleted_nodes",expected_nodes-completed_nodes},
+            {"unexecuted_nodes",expected_nodes-observed_terminal_nodes},
+            {"hard_deadline_validation",hard_miss?"MISS_OBSERVED":passed?"COMPLETED_WORKLOAD_NO_MISS_OBSERVED_NOT_A_PROOF":"INCOMPLETE_EXPERIMENT_NOT_VALIDATED"},
             {"failed_jobs",totals.failed},{"hard_deadline_misses",totals.hard_deadline_misses},
             {"released_jobs",totals.released},{"dropped_jobs",totals.dropped},
             {"timed_out",timed_out},{"cancelled",cancelled},{"trace_failed",trace_failed},{"hard_deadline_miss",hard_miss},{"jobs",outcomes},

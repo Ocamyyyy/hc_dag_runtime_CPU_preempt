@@ -66,7 +66,7 @@ public:
                 {"target_core",target_core_},{"actual_core",actual_core_},
                 {"physical_computation_simulated",false},{"power_loss_durability_claim",false}}.dump(2)<<'\n';
             receipt.close();
-            {std::lock_guard<std::mutex> guard(mutex_);pending_bytes_-=bytes;failed_=failed_||!good||!receipt||!work.complete;++written_;}
+            {std::lock_guard<std::mutex> guard(mutex_);pending_bytes_-=bytes;failed_=failed_||!good||!receipt;incomplete_=incomplete_||!work.complete;++written_;}
             work.source.reset();work.target.reset();
         }}catch(...){std::lock_guard<std::mutex> guard(mutex_);failed_=true;queue_.clear();pending_bytes_=0;}
     }){
@@ -81,6 +81,7 @@ public:
         catch(...){failed_=true;}
     }
     bool healthy()const{std::lock_guard<std::mutex> guard(mutex_);return !failed_;}
+    bool outputs_complete()const{std::lock_guard<std::mutex> guard(mutex_);return !incomplete_;}
     bool close(){
         {std::lock_guard<std::mutex> guard(mutex_);closing_=true;}condition_.notify_all();
         if(worker_.joinable())worker_.join();return healthy();
@@ -91,7 +92,7 @@ private:
     std::condition_variable condition_;
     std::deque<Work> queue_;
     uint64_t pending_bytes_{0},written_{0};
-    bool started_{false},closing_{false},failed_{false};
+    bool started_{false},closing_{false},failed_{false},incomplete_{false};
     int target_core_{-1},actual_core_{-1};
     std::thread worker_;
 };
@@ -106,6 +107,7 @@ struct SarCachedOutput final:ApplicationExecutionContext {
 }
 
 bool SarReferenceData::archive_healthy()const{return !archive_||archive_->healthy();}
+bool SarReferenceData::outputs_complete()const{return !archive_||archive_->outputs_complete();}
 bool SarReferenceData::finish_archive(){return !archive_||archive_->close();}
 void SarReferenceData::prepare_bounded_outputs(int core,unsigned slots){
     if(core<0||archive_||!slots||slots>16)throw std::invalid_argument("bounded SAR archive requires explicit affinity and 1..16 slots");

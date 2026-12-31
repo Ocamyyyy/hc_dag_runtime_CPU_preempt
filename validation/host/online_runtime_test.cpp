@@ -28,6 +28,12 @@ int main(int argc,char** argv) {
         const auto graph = build_eo_formal_task(EoMapping{});
         const auto bindings = bind_eo_formal_payloads(0);
         check(graph.nodes.size()==8 && graph.edges.size()==8 && bindings.size()==8,"formal Hard EO 8/8 binding");
+        auto mapped=graph;
+        for(auto& node:mapped.nodes)if(node.node_type==NodeType::CPU)
+            node.assigned_cpu_core=(node.function_id==300||node.function_id==340)?1:0;
+        check(eo_cpu_mapping_errors(mapped).empty(),"node-level EO mapping allows ordered cross-core handoff");
+        for(auto& node:mapped.nodes)if(node.node_id=="ImageMake_1")node.assigned_cpu_core=1;
+        check(!eo_cpu_mapping_errors(mapped).empty(),"unordered concurrent cross-core DagRuntime access is rejected before run");
         check(graph.find_node("InputUpload")->node_type==NodeType::NPU &&
               graph.find_node("NPU")->predecessors==std::vector<std::string>{"InputUpload"},"upload and inference remain distinct resource operations");
         const auto cores = available_cpu_cores(); check(cores.size() >= 3,"three available cores required");

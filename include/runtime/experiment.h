@@ -8,6 +8,8 @@ struct ExperimentResources {
     std::function<bool()> prepare_before_epoch;
     std::function<RuntimeEvent(int,uint64_t)> payload_factory;
     std::function<bool()> archive_health;
+    std::function<bool()> data_archive_health;
+    std::function<bool()> data_output_complete;
     std::function<bool()> finish_data_archive;
     bool hardware_qualified{false};
     std::string initialization_evidence;

@@ -8,6 +8,47 @@ import sys
 from local_assets import digest, local_path, records_for, verify
 
 
+def qha93608_overlay(root,build,output,validation_log):
+    executable=build / "formal_joint_board_test"
+    if int.from_bytes(executable.read_bytes()[18:20],"little")!=183 or "HC_BUILD_EO_DEVICE:BOOL=ON" not in (build / "CMakeCache.txt").read_text():
+        raise ValueError("real AArch64 SDK build required")
+    if "100% tests passed, 0 tests failed" not in (root / validation_log).read_text():
+        raise ValueError("complete host regression required")
+    cpu_report=(root / "build/r25_real_cpu_qemu_verified.log").read_text()
+    if cpu_report.count("R25_REAL_CPU_CROSS_CORE_PASS")!=3 or "FAIL:" in cpu_report:
+        raise ValueError("real AArch64/QEMU CPU regression required, not only Mock")
+    for directory in ("src","include","test","vendor/dagtest/dag"):
+        if any(path.stat().st_mtime_ns>executable.stat().st_mtime_ns for path in (root/directory).rglob("*")
+               if path.is_file() and path.suffix in (".cpp",".h",".c")):
+            raise ValueError("incremental executable predates changed source")
+    configuration=json.loads((root/"config/runtime/final_periodic.json").read_text())
+    frozen=root/"references/chapter4/r22_qha93608_board_candidate_20261231"
+    if digest(frozen/"manifest.json")!=configuration["expected_manifest_sha256"]:
+        raise ValueError("frozen identity changed")
+    files={"bin/formal_joint_board_test":executable,"bin/fpga_manager_loader":build/"fpga_manager_loader"}
+    for name in ("tools/export_runtime_trace.py","tools/check_formal_joint_results.py","tools/compare_frozen_experiment.py",
+                 "docs/r25_periodic_commands.md","docs/r25_cpu_mapping_validation.md"):
+        files[name]=root/name
+    for name in ("r25_ctest.log","r25_cross_build.log","r25_real_cpu_qemu_verified.log","r25_r24_reexport.log",
+                 "r25_assets_verify.log","r25_real_preflight_no_bulk_sha.json","r25_focused_repeat.log",
+                 "r25_cpu_gcc9_ice.log","r25_real_cpu_qemu_repeat_failure.log"):
+        files["validation_reports/"+name]=root/"build"/name
+    output.mkdir(parents=True)
+    for name,source in files.items():
+        target=output/name;target.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(source,target)
+    (output/"README.md").write_bytes((root/"docs/r25_periodic_commands.md").read_bytes())
+    status=dict(schema="qha93608-incremental-package-v1",source_commit=subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip(),
+                mapping_id="4c31c2b7d7e6b532",manifest_sha256=configuration["expected_manifest_sha256"],
+                requires_base_package="formal_joint_try9-qha93608-r24.tar.gz",requires_existing_assets=True,
+                asset_files_included=False,partial_bins_included=False,firmware_mode="external",
+                executable_sha256=digest(executable),MODEL_EXPERIMENT_READY=True,DEPLOYMENT_APPROVED=False,
+                duration_ms=300001,planned_jobs=34,planned_nodes=314,board_run_performed=False)
+    (output/"PACKAGE_STATUS.json").write_text(json.dumps(status,indent=2)+"\n")
+    (output/"SHA256SUMS").write_text("".join(digest(path)+"  "+str(path.relative_to(output))+"\n"
+        for path in sorted(output.rglob("*")) if path.is_file() and path!=output/"SHA256SUMS"))
+    print(json.dumps(status,indent=2));return 0
+
+
 def periodic_package(root, build, output, validation_log):
     configuration = json.loads((root / "config/runtime/final_periodic.json").read_text())
     frozen = (root / "config/runtime" / configuration["deployment_package"]).resolve()
@@ -212,6 +253,7 @@ def main():
     parser.add_argument("--three-rm-overlay", action="store_true", help="r21 derived functional profile, finite plan and local DPR probe; requires existing full assets")
     parser.add_argument("--runtime-final-overlay", action="store_true", help="r22 runtime/IO and directed handoff candidates; does not certify final parameters")
     parser.add_argument("--formal-periodic-package", action="store_true", help="complete QHA93608 runtime, localized contract, models/data and SDK; firmware remains external")
+    parser.add_argument("--qha93608-overlay",action="store_true",help="r25 CPU mapping/statistics update, requires the installed r24 full assets")
     parser.add_argument("--validation-log", type=Path, default=Path("build/r20_ctest_final.log"))
     args = parser.parse_args()
     root = args.root.resolve()
@@ -225,6 +267,9 @@ def main():
         manifest_name = str(manifest_path.relative_to(root))
         hardware = json.loads(manifest_path.read_text())
         requirements = hardware_records(hardware)
+        if args.qha93608_overlay:
+            if args.firmware_mode!="external":raise ValueError("r25 uses existing external firmware")
+            return qha93608_overlay(root,build,output,args.validation_log)
         if args.formal_periodic_package:
             if args.firmware_mode != "external":
                 raise ValueError("formal periodic package requires user-prepared external firmware")

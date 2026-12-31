@@ -228,6 +228,16 @@ def export_trace(source, destination, rec_resource=99):
                     job_outcomes[(job["task_id"],job["job_id"])] = job
         if rows != receipt["written"] or slices or seen_cpu or logical_slices:
             raise ValueError("row count mismatch or unfinished CPU slices; experiment export incomplete")
+        plan_path=source.parent / "release_plan.jsonl"
+        observed_jobs={key[1] for key in job_outcomes}
+        if plan_path.is_file():
+            with plan_path.open() as plan:
+                for line in plan:
+                    item=json.loads(line)
+                    if item["job_id"] not in observed_jobs and item["job_id"] not in release_times:
+                        writers["jobs"].writerow(dict(task_id=item["job_id"].rsplit("_job",1)[0],job_id=item["job_id"],
+                            planned_release_us=item["planned_release_us"],deadline_us=item.get("deadline_us"),
+                            total_nodes=item["nodes"],completed_nodes=0,status="NOT_RELEASED"))
         performance = {}
         for task in {key[0] for key in job_outcomes}:
             jobs = [job for key, job in job_outcomes.items() if key[0] == task]
@@ -260,6 +270,9 @@ def export_trace(source, destination, rec_resource=99):
             "actual_dpr_successes": counters.get("CONFIG_COMPLETE", 0),
             "actual_dpr_failures": counters.get("CONFIG_FAIL", 0),
             "configuration_reuse_hits": counters.get("CONFIG_REUSE", 0),
+            "completed_node_records": counters.get("NODE_COMPLETE",0),
+            "failed_node_records": counters.get("FAIL",0),
+            "performance_scope": "ACTUAL_OBSERVATION_NOT_ASSUMED_COMPLETE_FORMAL_WINDOW",
             "complete": True, "time_unit": "integer microseconds relative to experiment epoch",
             "cpu_slice_scope": "wall interval; actual processor service is separately reported",
             "saving_scope": "certified_saving_us is maximum node credit on one affected path, NOT sum or global budget; ledger.csv is authoritative per-path accounting",

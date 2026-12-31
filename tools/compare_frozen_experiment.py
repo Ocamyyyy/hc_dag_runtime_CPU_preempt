@@ -86,10 +86,14 @@ def audit(contract, output, run=None):
                        simulation_start_us=round(float(reference["start"]) * 1000),
                        simulation_end_us=round(float(reference["completion"] or reference["last_observed_end"]) * 1000))
             if actual:
+                row["board_execution_status"]=actual.get("status","UNKNOWN_TERMINAL_STATUS")
                 for field in ("initial_planned_start_us", "initial_planned_end_us", "submitted_planned_start_us", "submitted_planned_end_us", "actual_start_us", "actual_end_us", "actual_execution_us", "estimated_execution_us", "ready_to_submit_us"):
                     row[field] = actual.get(field)
                 row["simulation_start_error_us"] = int(actual["actual_start_us"])-row["simulation_start_us"]
                 row["simulation_end_error_us"] = int(actual["actual_end_us"])-row["simulation_end_us"]
+            elif run:
+                job=actual_jobs.get(key[:2],{})
+                row["board_execution_status"]="NOT_RELEASED" if job.get("status")=="NOT_RELEASED" else "NOT_EXECUTED_OR_NO_TERMINAL_EVENT"
             comparisons.append(row)
         for reference in records(directory / "jobs.csv"):
             key = (int(reference["task_id"]), int(reference["job_id"]))
@@ -134,6 +138,9 @@ def audit(contract, output, run=None):
     table(output / "job_response_comparison.csv", job_comparisons)
     table(output / "resource_gantt_data.csv", gantt)
     summary = dict(mapping_id=gap["mapping_id"], source_manifest_sha256=PIN, board_run_present=bool(run),
+                   board_completed_nodes=sum(row.get("status")=="NODE_COMPLETE" for row in actual_nodes.values()),
+                   board_failed_nodes=sum(row.get("status")=="FAIL" for row in actual_nodes.values()),
+                   reference_rows_are_not_board_completion_counts=True,
                    per_mode_nodes={mode: sum(row["mode"] == mode for row in comparisons) for mode in ("BUDGET", "MEASURED_REFERENCE")},
                    missing_board_nodes=sum(row["match"] == "MISSING_BOARD" for row in comparisons),
                    scope="IDENTITY_ALIGNED_MEASUREMENTS_NOT_EXPECTED_PERFORMANCE_OR_HARDWARE_CERTIFICATION")

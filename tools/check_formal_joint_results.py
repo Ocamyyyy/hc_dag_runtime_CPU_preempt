@@ -20,6 +20,7 @@ def check_window(directory):
                 failures.append("duplicate or out-of-window planned release")
             plan[identity] = row
     releases, terminal, nodes, requests = set(), {}, set(), set()
+    real_inferences=0
     with (directory / "events.jsonl").open() as stream:
         for line in stream:
             row = json.loads(line)
@@ -34,6 +35,9 @@ def check_window(directory):
                     failures.append("duplicate or invalid node completion")
                 nodes.add(key)
                 requests.add(row["request_id"])
+                tags=row.get("tags",{})
+                if summary.get("execution_scope")=="PHYSICAL_DEVICES" and tags.get("device_type")=="NPU" and tags.get("function_id") in ("330","420") and tags.get("timing_simulated")!="true":
+                    real_inferences+=1
             if event in ("JOB_COMPLETE", "JOB_FAIL", "JOB_DROPPED"):
                 if identity in terminal:
                     failures.append("duplicate terminal Job")
@@ -59,8 +63,15 @@ def check_window(directory):
         failures.append("Trace incomplete")
     if any(summary.get(key) for key in ("live_jobs", "live_requests", "live_hard_predictions")):
         failures.append("live runtime state not retired")
+    if summary.get("real_npu_completed_nodes",real_inferences)!=real_inferences:
+        failures.append("real NPU inference count differs from actual completion events")
+    if summary.get("passed") and any(summary.get(key) is False for key in ("trace_healthy","data_archive_healthy","compute_outputs_complete")):
+        failures.append("successful experiment has inconsistent Trace/data/output health")
     return dict(schema="formal-window-results-check-v1", runtime_milestone_passed=not failures,
                 failures=failures, expected_jobs=len(plan), completed_nodes=len(nodes),
+                real_npu_completed_nodes=real_inferences,window_closed=drain.get("window_closed"),
+                trace_healthy=receipt.get("complete") and not receipt.get("lost") and not receipt.get("failed"),
+                data_archive_healthy=summary.get("data_archive_healthy"),compute_outputs_complete=summary.get("compute_outputs_complete"),
                 scope="WINDOW_RELEASE_DRAIN_AND_TRACE_PROTOCOL_NOT_NUMERICAL_OR_HARDWARE_CERTIFICATION",
                 npu_mode=summary.get("npu_mode"), periodic_deadline_certified=False)
 

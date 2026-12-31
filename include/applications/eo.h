@@ -105,6 +105,7 @@ private:
 };
 
 bool eo_sdk_available();
+std::vector<std::string> eo_cpu_mapping_errors(const TaskTemplate& task);
 bool eo_invocation_extent_valid(const ExecutionRequest& request, bool shared_device);
 bool register_eo_functions(ExecutionRegistry& registry, const EoMapping& mapping,
                             std::shared_ptr<EoSession> session);

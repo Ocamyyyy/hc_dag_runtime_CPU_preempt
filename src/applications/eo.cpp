@@ -8,6 +8,8 @@
 #include <cmath>
 #include <chrono>
 #include <atomic>
+#include <set>
+#include <sched.h>
 #include <condition_variable>
 #include <deque>
 #include <filesystem>
@@ -48,6 +50,31 @@ bool eo_invocation_extent_valid(const ExecutionRequest& request, bool shared_dev
     if (shared_device && request.target.node_type == NodeType::FPGA && payload->contract_version == "csa-typed-dag-v1")
         return payload->begin < payload->end;
     return payload->begin == 0 && payload->end == 1;
+}
+
+std::vector<std::string> eo_cpu_mapping_errors(const TaskTemplate& task){
+    std::vector<const NodeTemplate*> shared;
+    std::vector<std::string> errors;
+    for(const auto& node:task.nodes)if(node.node_type==NodeType::CPU&&
+        (node.function_id==300||node.function_id==310||node.function_id==321||node.function_id==340||node.function_id==350)){
+        shared.push_back(&node);
+        if(node.assigned_cpu_core<0)errors.push_back(node.node_id+": Hard EO CPU node requires an explicit physical core");
+    }
+    const auto ordered=[&](const std::string& from,const std::string& to){
+        std::vector<std::string> pending{from};std::set<std::string> visited;
+        while(!pending.empty()){
+            const auto current=pending.back();pending.pop_back();
+            if(!visited.insert(current).second)continue;
+            for(const auto& edge:task.edges)if(edge.first==current){if(edge.second==to)return true;pending.push_back(edge.second);}
+        }
+        return false;
+    };
+    for(size_t first=0;first<shared.size();first++)for(size_t second=first+1;second<shared.size();second++){
+        const auto& left=*shared[first];const auto& right=*shared[second];
+        if(left.assigned_cpu_core!=right.assigned_cpu_core&&!ordered(left.node_id,right.node_id)&&!ordered(right.node_id,left.node_id))
+            errors.push_back(left.node_id+" / "+right.node_id+": unordered cross-core access to one private Hard EO DagRuntime is unsupported");
+    }
+    return errors;
 }
 
 bool eo_probe_dma_busy_progress(const EoFftNpuProbeResult& result) {
@@ -133,15 +160,19 @@ ExecutionResult failure(const std::string& message, bool quarantine = false) {
 struct EoCpuContext final : ApplicationExecutionContext {
     DagRuntime* runtime{nullptr};
     std::array<DagTicket,2> tickets{};
-    int physical_core{-1};
+    std::atomic<bool> executing{false};
     ~EoCpuContext() override{if(runtime)dag_destroy(runtime);}
 };
 ExecutionResult execute_private_cpu(const ExecutionRequest& request){
     const auto payload=std::dynamic_pointer_cast<const InvocationPayload>(request.payload);
     const auto context=payload?std::dynamic_pointer_cast<EoCpuContext>(payload->application_context):nullptr;
     if(!context||!context->runtime)return failure("private EO CPU Job context required");
-    if(context->physical_core<0)context->physical_core=request.target.cpu_core;
-    if(context->physical_core!=request.target.cpu_core)return failure("frozen Hard EO CPU context requires its single fixed CPU mapping");
+    if(request.target.cpu_core<0||sched_getcpu()!=request.target.cpu_core)return failure("Hard EO CPU node affinity differs from its fixed mapping");
+    if(context->executing.exchange(true,std::memory_order_acquire))return failure("concurrent access to one private Hard EO CPU context is not supported");
+    struct ContextRelease {
+        std::atomic<bool>& executing;
+        ~ContextRelease(){executing.store(false,std::memory_order_release);}
+    } release{context->executing};
     const auto checked=[&](int status){if(status)throw std::runtime_error(dag_error(context->runtime));};
     const auto read=[&](unsigned index){const auto& view=payload->inputs.at(index);std::vector<uint8_t> bytes(view.length);
         if(!view.storage->read(view.offset,bytes.data(),bytes.size()))throw std::runtime_error("EO CPU input read");return bytes;};

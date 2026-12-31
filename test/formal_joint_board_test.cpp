@@ -375,8 +375,10 @@ int main(int argc,char** argv) {
         report["rp_phase_runtime_board_validated"]=false;
         report["cpu_preemption_scope"]="ACTUAL_SAFEPOINTS_OPAQUE_CODEC_RESIZE_SORT_SPANS_NOT_WCET_CERTIFIED";
         bool all_bindings=true;
+        Json application_mapping_errors=Json::array();
         unsigned total=0;
         for(const auto& task:tasks) {
+            for(const auto& error:eo_cpu_mapping_errors(*task.second))application_mapping_errors.push_back(task.second->task_id+": "+error);
             total+=static_cast<unsigned>(task.second->nodes.size())*counts.at(task.first);
             Json nodes=Json::array();
             for(const auto& node:task.second->nodes) {
@@ -384,6 +386,7 @@ int main(int argc,char** argv) {
                 const auto matched=std::any_of(capabilities.begin(),capabilities.end(),[&](const auto& capability){
                     const auto type=capability.kind==ResourceKind::CPU?NodeType::CPU:capability.kind==ResourceKind::STATIC_NPU?NodeType::NPU:NodeType::FPGA;
                     return type==node.node_type&&capability.resource_id==node.assigned_resource_id&&capability.function_id==node.function_id&&
+                        (type!=NodeType::CPU||capability.cpu_core==node.assigned_cpu_core)&&
                         capability.rp_id==node.assigned_region_id&&capability.configuration_id==node.configuration_id;
                 });
                 const ExecutionTarget target{node.node_type,node.assigned_resource_id,node.assigned_cpu_core,node.assigned_region_id,node.function_id,node.configuration_id};
@@ -398,6 +401,9 @@ int main(int argc,char** argv) {
                 {"offset_us",task.second->offset_us},{"bindings",nodes}});
         }
         report["scheduled_computation_nodes"]=total;
+        report["application_mapping_errors"]=application_mapping_errors;
+        report["application_mapping_executable"]=application_mapping_errors.empty()&&all_bindings;
+        report["hard_eo_cpu_context_policy"]="NODE_AFFINITY_WITH_RELEASE_ACQUIRE_JOB_HANDOFF_NONBLOCKING_REENTRY_REJECTION";
         const auto switch_evidence_path=local(options.root,config_path.parent_path()/config.at("npu_switch_evidence").get<std::string>());
         char evidence_sha[65]{};
         const int evidence_fd=open(switch_evidence_path.c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
@@ -471,6 +477,7 @@ int main(int argc,char** argv) {
             errors.push_back("frozen QHA93608 experiment requires duration, real NPU, staged RP and ACTUAL_FEEDBACK without functional overrides");
         if(!eo_sdk_available())errors.push_back("AArch64 real EO/SDK adapter not compiled");
         if(!all_bindings)errors.push_back("one or more real function/resource/CPU safe-point bindings missing");
+        if(!application_mapping_errors.empty())errors.push_back("application context conflicts with DAG mapping; see application_mapping_errors");
         if(!assets_valid)errors.push_back("missing or mismatched local model/input/reference/SDK asset package");
         if(!mapping.npu_timing&&!options.experimental_npu_dpr)errors.push_back("explicit --experimental-npu-dpr --acknowledge-unverified-dpr required for this Session-resident DPR experiment");
         report["boot_file_checked"]=false;
@@ -659,8 +666,10 @@ int main(int argc,char** argv) {
                 return event;
             };
             resources.hardware_qualified=true;
-            resources.archive_health=[device_events,references]{const auto state=device_events->stats();
-                return !state.failed&&!state.lost&&(!*references||(*references)->archive_healthy());};
+            resources.archive_health=[device_events]{const auto state=device_events->stats();
+                return !state.failed&&!state.lost;};
+            resources.data_archive_health=[references]{return !*references||(*references)->archive_healthy();};
+            resources.data_output_complete=[references]{return !*references||(*references)->outputs_complete();};
             resources.finish_data_archive=[references]{return !*references||(*references)->finish_archive();};
             resources.serial_device_domain=!mapping.fft_npu_window;
             resources.fft_npu_window=mapping.fft_npu_window;
@@ -706,6 +715,7 @@ int main(int argc,char** argv) {
             catch(...){if(*references)(*references)->finish_archive();if(std::filesystem::is_directory(output))save_events();throw;}
             const bool data_archived=!*references||(*references)->finish_archive();
             std::ofstream(output/"sar_io_status.json")<<Json{{"archive_complete",data_archived},
+                {"compute_outputs_complete",!*references||(*references)->outputs_complete()},
                 {"reference_storage",options.reference_storage},{"included_in_node_API",false},
                 {"reference_resident_copy_bytes",*references?(*references)->resident_copy_bytes:0},
                 {"archive_power_loss_durability_claim",false}}.dump(2)<<'\n';

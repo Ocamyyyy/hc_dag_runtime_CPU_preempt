@@ -19,6 +19,7 @@ public:
     uint64_t resident_copy_bytes{0};
     std::string manifest_sha256;
     bool archive_healthy() const;
+    bool outputs_complete() const;
     bool finish_archive();
     void prepare_bounded_outputs(int archive_core, unsigned output_slots = 2);
     void bind_cached_outputs(std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>>& payloads,

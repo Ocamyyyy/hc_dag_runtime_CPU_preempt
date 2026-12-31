@@ -22,6 +22,36 @@ struct DagTask {
  vector<DagNmsBox> integer;
  vector<uint32_t> expected_mask,actual_mask;
 };
+struct DagSources {
+ string root;
+ std::array<cv::Mat,2> images;
+ std::array<vector<unsigned char>,2> ref_input,ref_rgb;
+ std::array<std::array<vector<int8_t>,3>,2> ref_heads;
+ std::array<unsigned char,256> host_q{};
+ DagSources():root(fs::canonical(fs::current_path()).string()){
+  cv::setNumThreads(1);
+  json oracle;std::ifstream("imagemake/data/oracle.json")>>oracle;
+  for(unsigned index=0;index<256;index++)host_q[index]=oracle.at("host_cast_u8").at(index).get<unsigned>();
+  for(unsigned image=0;image<2;image++){
+   string name="test"+std::to_string(image+1);images[image]=cv::imread(name+(image?".jpg":".png"));require(!images[image].empty(),"source load");
+   ref_input[image]=readBytes("imagemake/data/"+name+".host-cast.c4",bytes);
+   ref_rgb[image]=readBytes("imagemake/data/"+name+".rgb",640*640*3);
+   for(unsigned head=0;head<3;head++){
+    auto reference=readBytes(name+"."+std::to_string(head)+".f32",side[head]*side[head]*18*4);
+    ref_heads[image][head].assign(side[head]*side[head]*32,0);
+    for(unsigned channel=0;channel<18;channel++)for(int pixel=0;pixel<side[head]*side[head];pixel++){
+     float value;memcpy(&value,reference.data()+4*(channel*side[head]*side[head]+pixel),4);
+     ref_heads[image][head][pixel*32+channel]=std::lround(value/scales[head]);
+    }
+   }
+  }
+ }
+};
+static std::shared_ptr<const DagSources> dag_sources(){
+ static const auto sources=std::make_shared<const DagSources>();
+ require(sources->root==fs::canonical(fs::current_path()).string(),"immutable DAG source directory changed within process");
+ return sources;
+}
 struct DagRuntime {
  string output,error,identity;bool hardware=false,has_npu=false,verify=true,warmup=false,light=false,fpga_valid=true;
  uint64_t job=0,generation=1,next_ticket=1;unsigned npu_epoch=0,nms_seq=0;
@@ -31,11 +61,8 @@ struct DagRuntime {
  std::mutex resource;
  std::array<DagTask,3> tasks;
  vector<DagSample> samples;
- std::array<cv::Mat,2> images;
+ std::shared_ptr<const DagSources> sources;
  cv::Mat canvas,rgb;
- std::array<vector<unsigned char>,2> ref_input,ref_rgb;
- std::array<std::array<vector<int8_t>,3>,2> ref_heads;
- std::array<unsigned char,256> host_q{};
  Frame frame{1,"unused"};
  vector<unsigned char> joined;
  vector<char> check;vector<unsigned char> sentinel;
@@ -77,7 +104,7 @@ struct DagRuntime {
  }
  DagTask& task(DagTicket id){for(auto& t:tasks)if(t.ticket==id&&id)return t;throw std::runtime_error("stale or unknown ticket");}
  void source(unsigned index){
-  require(index<2,"source index");heads_ready=false;frame.name="test"+std::to_string(index+1);frame.image=images[index];
+  require(index<2,"source index");heads_ready=false;frame.name="test"+std::to_string(index+1);frame.image=sources->images[index];
   double r=640./std::max(frame.image.cols,frame.image.rows);
   frame.geo={r,(640-int(std::lround(frame.image.cols*r)))/2,(640-int(std::lround(frame.image.rows*r)))/2};
  }
@@ -143,7 +170,7 @@ struct DagRuntime {
   if(verify){
    begin=w3_ns();unsigned image=frame.name=="test1"?0:1;
    for(unsigned h=0;h<3;h++)for(int j=0;j<side[h]*side[h];j++)for(unsigned c=0;c<18;c++)
-    require(frame.heads[h][32*j+c]==ref_heads[image][h][32*j+c],"NPU head versus frozen BY INT8");
+    require(frame.heads[h][32*j+c]==sources->ref_heads[image][h][32*j+c],"NPU head versus frozen BY INT8");
    record("NPU",DAG_CPU,"validation",begin,0);
   }
   model.ctx.trace("L6_OUTPUTS_CAPTURED",{{"job",job}});
@@ -161,7 +188,7 @@ struct DagRuntime {
    auto begin=w3_ns();
    for(size_t p=0;p<IM_PIXELS;p++){
     if(p%640==0)cpu_boundary();
-    for(unsigned c=0;c<3;c++)t.output[4*p+c]=host_q[t.rgb[3*p+c]];
+    for(unsigned c=0;c<3;c++)t.output[4*p+c]=sources->host_q[t.rgb[3*p+c]];
     t.output[4*p+3]=0;
    }
    record(node,DAG_CPU,"host_cast_lookup",begin);
@@ -188,7 +215,7 @@ struct DagRuntime {
   if(verify){
    auto begin=w3_ns();
    for(size_t p=0;p<IM_PIXELS;p++)for(unsigned c=0;c<4;c++)
-    require(t.output[p*4+c]==(c<3?host_q[t.rgb[p*3+c]]:0),"half output versus Host Cast");
+    require(t.output[p*4+c]==(c<3?sources->host_q[t.rgb[p*3+c]]:0),"half output versus Host Cast");
    record(node,DAG_CPU,"validation",begin,0);
   }
  }
@@ -244,23 +271,9 @@ static DagRuntime *create_runtime(const DagConfig *cfg,const char *soft_json,con
  DagRuntime *r=nullptr;
  try{
   require(cfg&&cfg->output,"DAG config");r=new DagRuntime;r->output=cfg->output;
-  require(fs::create_directory(r->output),"new output directory required");cv::setNumThreads(1);
+  require(fs::create_directory(r->output),"new output directory required");
   auto begin=w3_ns();
-  json oracle;std::ifstream("imagemake/data/oracle.json")>>oracle;
-  for(unsigned i=0;i<256;i++)r->host_q[i]=oracle.at("host_cast_u8").at(i).get<unsigned>();
-  for(unsigned i=0;i<2;i++){
-   string name="test"+std::to_string(i+1);r->images[i]=cv::imread(name+(i?".jpg":".png"));require(!r->images[i].empty(),"source load");
-   r->ref_input[i]=readBytes("imagemake/data/"+name+".host-cast.c4",bytes);
-   r->ref_rgb[i]=readBytes("imagemake/data/"+name+".rgb",640*640*3);
-   for(unsigned h=0;h<3;h++){
-    auto f=readBytes(name+"."+std::to_string(h)+".f32",side[h]*side[h]*18*4);
-    r->ref_heads[i][h].assign(side[h]*side[h]*32,0);
-    for(unsigned c=0;c<18;c++)for(int j=0;j<side[h]*side[h];j++){
-     float value;memcpy(&value,f.data()+4*(c*side[h]*side[h]+j),4);
-     r->ref_heads[i][h][j*32+c]=std::lround(value/scales[h]);
-    }
-   }
-  }
+  r->sources=dag_sources();
   r->source(0);r->init["source_oracle_load_ms"]=ms(begin);r->hardware=cfg->hardware||cfg->npu;r->has_npu=cfg->npu;
   begin=w3_ns();
   if(r->has_npu){
@@ -333,7 +346,7 @@ extern "C" int dag_prepare(DagRuntime *r,unsigned image,const unsigned char **da
  cpu_boundary();
  cv::cvtColor(r->canvas,r->rgb,cv::COLOR_BGR2RGB);r->record("Prepare",DAG_CPU,"letterbox_rgb",begin);
  cpu_boundary();
- if(r->verify){begin=w3_ns();require(!memcmp(r->rgb.data,r->ref_rgb[image].data(),640*640*3),"Windows RGB differs");r->record("Prepare",DAG_CPU,"validation",begin,0);}
+ if(r->verify){begin=w3_ns();require(!memcmp(r->rgb.data,r->sources->ref_rgb[image].data(),640*640*3),"Windows RGB differs");r->record("Prepare",DAG_CPU,"validation",begin,0);}
  *data=r->rgb.data;*n=640*640*3;
 });}
 extern "C" int dag_image_submit(DagRuntime *r,unsigned node,int backend,uint64_t job,const unsigned char *rgb,size_t n,DagTicket *ticket){return call(r,[&]{
@@ -377,7 +390,7 @@ extern "C" int dag_join(DagRuntime *r,DagTicket a,DagTicket b,const unsigned cha
  require(x.node==0&&y.node==1&&x.state==DAG_DONE&&y.state==DAG_DONE&&x.job==y.job&&x.job==r->job,"join requires both independent halves from same job");
  auto begin=w3_ns();memcpy(r->joined.data(),x.output.data(),IM_OUTPUT_BYTES);memcpy(r->joined.data()+IM_OUTPUT_BYTES,y.output.data(),IM_OUTPUT_BYTES);
  memcpy(r->frame.input.data(),r->joined.data(),bytes);r->record("Stitch",DAG_CPU,"join_copy",begin);
- if(r->verify){begin=w3_ns();auto image=r->frame.name=="test1"?0:1;require(r->joined==r->ref_input[image],"full C4 versus Host Cast");r->record("Stitch",DAG_CPU,"validation",begin,0);}
+ if(r->verify){begin=w3_ns();auto image=r->frame.name=="test1"?0:1;require(r->joined==r->sources->ref_input[image],"full C4 versus Host Cast");r->record("Stitch",DAG_CPU,"validation",begin,0);}
  *data=r->joined.data();*n=bytes;
 });}
 extern "C" int dag_join_actual_halves(DagRuntime *r,const void *upper,size_t upper_bytes,const void *lower,size_t lower_bytes,const unsigned char **data,size_t *n){return call(r,[&]{
@@ -454,8 +467,8 @@ extern "C" int dag_transfer_probe(DagRuntime *r,const unsigned char *data,size_t
  require(!r->input_ready,"cannot overwrite pending NPU input");
  DagIoTotals before{},after{};dag_io_totals(&before);r->transfer(data,n,true);dag_io_totals(&after);r->io_record("Transfer",before,after,"transfer_envelope");
 });}
-extern "C" int dag_reference_input(DagRuntime *r,unsigned i,const unsigned char **data,size_t *n){return call(r,[&]{require(data&&n,"reference output pointers");r->source(i);*data=r->ref_input[i].data();*n=bytes;memcpy(r->frame.input.data(),*data,bytes);});}
-extern "C" int dag_reference_heads(DagRuntime *r,unsigned i){return call(r,[&]{r->source(i);for(unsigned h=0;h<3;h++)r->frame.heads[h]=r->ref_heads[i][h];r->heads_ready=true;});}
+extern "C" int dag_reference_input(DagRuntime *r,unsigned i,const unsigned char **data,size_t *n){return call(r,[&]{require(data&&n,"reference output pointers");r->source(i);*data=r->sources->ref_input[i].data();*n=bytes;memcpy(r->frame.input.data(),*data,bytes);});}
+extern "C" int dag_reference_heads(DagRuntime *r,unsigned i){return call(r,[&]{r->source(i);for(unsigned h=0;h<3;h++)r->frame.heads[h]=r->sources->ref_heads[i][h];r->heads_ready=true;});}
 extern "C" int dag_decode(DagRuntime *r,const DagDetection **d,size_t *n){return call(r,[&]{
  require(d&&n,"decode output pointers");
  require(r->heads_ready,"Decode requires completed NPU heads or explicit reference-head setup");
@@ -549,9 +562,9 @@ extern "C" int dag_validate_task(DagRuntime *r,DagTicket id){return call(r,[&]{
  auto& t=r->task(id);require(t.state==DAG_DONE,"validate requires completed task");
  if(t.node<2){
   for(size_t p=0;p<IM_PIXELS;p++)for(unsigned c=0;c<4;c++)
-   require(t.output[4*p+c]==(c<3?r->host_q[t.rgb[3*p+c]]:0),"independent half Host Cast mismatch");
+   require(t.output[4*p+c]==(c<3?r->sources->host_q[t.rgb[3*p+c]]:0),"independent half Host Cast mismatch");
   unsigned image=r->frame.name=="test1"?0:1;
-  require(!memcmp(t.output.data(),r->ref_input[image].data()+t.node*IM_OUTPUT_BYTES,IM_OUTPUT_BYTES),"independent half golden mismatch");
+  require(!memcmp(t.output.data(),r->sources->ref_input[image].data()+t.node*IM_OUTPUT_BYTES,IM_OUTPUT_BYTES),"independent half golden mismatch");
  }else{
   require(dag::same_boxes(t.kept,dag::cpu_keep(t.boxes)),"independent NMS CPU golden mismatch");
  }

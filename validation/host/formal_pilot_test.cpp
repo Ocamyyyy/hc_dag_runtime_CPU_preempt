@@ -42,7 +42,8 @@ int main(int argc,char** argv) {
         const std::string mode=argc==3?argv[2]:"legacy";
         const bool four_rm=mode!="legacy";
         const bool timer_mode=mode=="--timer";
-        const bool frozen_r22=mode=="--qha93608";
+        const bool early_failure=mode=="--qha93608-early-fail";
+        const bool frozen_r22=mode=="--qha93608"||early_failure;
         const bool window_mode=mode=="--window"||frozen_r22;
         const bool three_rm=mode=="--three-rm";
         const bool two_jobs=mode=="--two-jobs"||three_rm;
@@ -148,6 +149,7 @@ int main(int argc,char** argv) {
             if(implementations.insert({node.function_id,node.node_type}).second) {
                 FunctionExecutor execute;
                 if(node.node_type==NodeType::CPU)execute=[&](const ExecutionRequest& request){
+                    if(early_failure&&request.node_id=="ImageMake_0")return ExecutionResult{};
                     uint64_t value=1;for(unsigned index=0;index<200;++index)value=value*1664525+1013904223;
                     CpuWorker::checkpoint();const auto data=std::dynamic_pointer_cast<const InvocationPayload>(request.payload);
                     check(data->outputs[0].storage->write(0,&value,8),"fixture arithmetic output");++actual_cpu_computations;
@@ -182,6 +184,7 @@ int main(int argc,char** argv) {
         }
         unsigned preparations=0;devices.prepare_before_epoch=[&]{++preparations;return true;};
         devices.initialization_evidence="HOST_PROTOCOL_ONLY; no Bypass loaded; no NPU model switched";
+        if(early_failure){devices.data_output_complete=[] {return false;};devices.finish_data_archive=[] {return true;};}
         std::vector<std::weak_ptr<BufferStorage>> storage;
         std::mutex factory_mutex;
         std::set<const BufferStorage*> identities;std::map<int,unsigned> factories;
@@ -205,6 +208,17 @@ int main(int argc,char** argv) {
         options.initialize_only=initialize_only;options.first_submission_only=first_submit;
         options.scope=ExperimentScope::HOST_PROTOCOL_VALIDATION;options.output_directory=(scratch/"run").string();
         const int result=run_formal_experiment(deployment,tasks,topology,devices,options);
+        if(early_failure){
+            check(result!=0,"injected real-protocol task failure must fail experiment");
+            std::ifstream summary(scratch/"run/summary.json"),window(scratch/"run/window_summary.json");
+            const auto report=nlohmann::json::parse(summary),partial=nlohmann::json::parse(window);
+            check(report.at("trace_healthy")==true&&report.at("trace_failed")==false,"partial computation does not imply lost Trace");
+            check(report.at("data_archive_healthy")==true&&report.at("compute_outputs_complete")==false,"archive IO and output completeness are independent");
+            check(report.at("task_failed")==true&&report.at("real_npu_completed_nodes")==0&&report.at("npu_hardware_inference")==false,"real inference requires actual completed nodes");
+            check(report.at("unreleased_jobs").get<unsigned>()>0&&!partial.at("window_closed").get<bool>(),"early stop does not claim closed window");
+            for(const auto& stream:partial.at("task_streams"))check(stream.at("throughput_jobs_per_second").is_null(),"no full-window throughput from partial observation");
+            std::filesystem::remove_all(scratch);std::cout<<"FORMAL_EARLY_FAILURE_SEMANTICS_PASS\n";return 0;
+        }
         if(result)std::cerr<<"fixture trace retained at "<<scratch<<'\n';
         check(result==0,"51-node generic Runtime protocol completion; not real SAR/EO devices");
         if(window_mode){

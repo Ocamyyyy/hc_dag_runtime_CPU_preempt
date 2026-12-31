@@ -100,6 +100,8 @@ def main():
         assert frozen["scheduled_computation_nodes"] == 314 and [item["release_count"] for item in frozen["tasks"]] == [5, 4, 20, 5]
         assert frozen["calibration_budget_match"] and not frozen["DEPLOYMENT_APPROVED"]
         assert frozen["feedback_semantics"].startswith("FROZEN_WAIT_WINDOW")
+        assert frozen["application_mapping_errors"] == []
+        assert frozen["hard_eo_cpu_context_policy"].startswith("NODE_AFFINITY")
         compared = subprocess.run([sys.executable, str(Path(source) / "tools/compare_frozen_experiment.py"),
                                   "--contract", str(Path(source) / "references/chapter4/r22_qha93608_board_candidate_20261231"),
                                   "--output", str(Path(scratch) / "frozen-comparison")], capture_output=True, text=True, check=True)

@@ -1,5 +1,19 @@
 # Localized DAGTest EO node implementation
 
+## r25 private CPU context adaptation
+
+The local `dag/runtime.cpp` shares a process-pinned, immutable source bundle
+(images, quantization lookup and reference bytes) between private Job runtimes.
+OpenCV's global thread count is set only during the first source initialization,
+before any application invocation; subsequent Jobs do not mutate it or reread
+the source files. Mutable images, tensors, tickets, decoded boxes and samples
+remain private to each DagRuntime. Changing the asset working directory in the
+same process is rejected. The application adapter permits ordered cross-core
+handoff using per-Job acquire/release ownership and rejects reentrancy without
+blocking or holding a global mutex across CPU safe points. These changes do not
+modify hardware or the frozen algorithm snapshot. QEMU CPU-only tests use real
+operators and reference inference heads, not real NPU inference or board timing.
+
 ## r15 completion observation
 
 The original eo_done safety predicates (real layer completion, input epoch, cache

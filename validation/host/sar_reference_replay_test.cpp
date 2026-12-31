@@ -186,7 +186,7 @@ void assets(const std::string& root) {
 }
 }
 
-void cached_output_archive(){
+void cached_output_archive(bool complete=true){
     char directory[]="/tmp/hc-sar-cache-XXXXXX";
     check(mkdtemp(directory)!=nullptr,"private cache fixture");
     const auto path=std::filesystem::path(directory)/"s7_output.bin";
@@ -204,11 +204,12 @@ void cached_output_archive(){
     auto cached=std::dynamic_pointer_cast<const InvocationPayload>(payloads.at("S7_0"))->outputs[0].storage;
     check(cached!=target&&cached->capacity()==33554432,"actual output is private RAM, not frozen reference");
     const uint64_t actual=12345;check(cached->write(0,&actual,sizeof actual),"fixture actual write");
-    cached->validity=BufferValidity::VALID;
+    if(complete)cached->validity=BufferValidity::VALID;
     payloads.clear();check(references.finish_archive(),"archive drains after context release");
     uint64_t observed=0;check(target->read(0,&observed,8)&&observed==actual,"actual RAM data, not reference result, archived");
     std::ifstream receipt(path.string()+".archive.json");const auto report=nlohmann::json::parse(receipt);
-    check(report.at("archived").get<bool>()&&report.at("compute_output_complete").get<bool>(),"archive completion explicit");
+    check(report.at("archived").get<bool>()&&report.at("compute_output_complete").get<bool>()==complete,"archive completion explicit");
+    check(references.archive_healthy()&&references.outputs_complete()==complete,"successful IO is independent of aborted computation");
     std::filesystem::remove_all(directory);
 }
 
@@ -266,7 +267,7 @@ int main(int argc,char** argv) {
             for (const auto& edge : graph.at("edges")) expected.emplace(edge.at("source").get<std::string>(),edge.at("target").get<std::string>());
             check(expected==std::set<std::pair<std::string,std::string>>(task.edges.begin(),task.edges.end()),"same frozen 36 dependency edges in both data modes");
         }
-        cached_output_archive();cached_output_reuse();flow(false,true); flow(true,true); flow(true,false);
+        cached_output_archive();cached_output_archive(false);cached_output_reuse();flow(false,true); flow(true,true); flow(true,false);
         if (argc==3 && std::string(argv[2])=="--verify-assets") assets(argv[1]);
         std::cout<<"SAR reference input/control tests PASS; not FPGA/numerical-image acceptance\n"; return 0;
     } catch (const std::exception& error) { std::cerr<<"REPLAY FAIL: "<<error.what()<<'\n'; return 1; }
