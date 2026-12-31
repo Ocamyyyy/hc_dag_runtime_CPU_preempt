@@ -1,0 +1,4253 @@
+[
+  {
+    "time": 25,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      1,
+      0,
+      "execution"
+    ],
+    "served": 25,
+    "budget": 31
+  },
+  {
+    "time": 41,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      1,
+      1,
+      "execution"
+    ],
+    "served": 16,
+    "budget": 31
+  },
+  {
+    "time": 57,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      1,
+      2,
+      "execution"
+    ],
+    "served": 16,
+    "budget": 31
+  },
+  {
+    "time": 63,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      1,
+      3,
+      "execution"
+    ],
+    "served": 6,
+    "budget": 12
+  },
+  {
+    "time": 282,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      1,
+      4,
+      "execution"
+    ],
+    "served": 219,
+    "budget": 273
+  },
+  {
+    "time": 363,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      1,
+      5,
+      "execution"
+    ],
+    "served": 81,
+    "budget": 102
+  },
+  {
+    "time": 377,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      1,
+      6,
+      "execution"
+    ],
+    "served": 14,
+    "budget": 17
+  },
+  {
+    "time": 380,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      1,
+      7,
+      "execution"
+    ],
+    "served": 3,
+    "budget": 6
+  },
+  {
+    "time": 1159,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      0,
+      "execution"
+    ],
+    "served": 1118,
+    "budget": 2236
+  },
+  {
+    "time": 1194,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      2,
+      "execution"
+    ],
+    "served": 1155,
+    "budget": 1443
+  },
+  {
+    "time": 1449,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      4,
+      "execution"
+    ],
+    "served": 255,
+    "budget": 509
+  },
+  {
+    "time": 1704,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      6,
+      "execution"
+    ],
+    "served": 255,
+    "budget": 509
+  },
+  {
+    "time": 2277,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      1,
+      "execution"
+    ],
+    "served": 1118,
+    "budget": 2236
+  },
+  {
+    "time": 3395,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      3,
+      "execution"
+    ],
+    "served": 1118,
+    "budget": 2236
+  },
+  {
+    "time": 3650,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      7,
+      "execution"
+    ],
+    "served": 255,
+    "budget": 509
+  },
+  {
+    "time": 3691,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      5,
+      "execution"
+    ],
+    "served": 296,
+    "budget": 370
+  },
+  {
+    "time": 5714,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      28,
+      "execution"
+    ],
+    "served": 2023,
+    "budget": 2528
+  },
+  {
+    "time": 7211,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      8,
+      "execution"
+    ],
+    "served": 1497,
+    "budget": 2994
+  },
+  {
+    "time": 7230,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      9,
+      "execution"
+    ],
+    "served": 1516,
+    "budget": 1895
+  },
+  {
+    "time": 7556,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      13,
+      "execution"
+    ],
+    "served": 326,
+    "budget": 407
+  },
+  {
+    "time": 7802,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      1,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 8139,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      17,
+      "configuration"
+    ],
+    "served": 583,
+    "budget": 729
+  },
+  {
+    "time": 8655,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      2,
+      1,
+      1,
+      "configuration"
+    ],
+    "served": 516,
+    "budget": 645
+  },
+  {
+    "time": 8746,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      10,
+      "execution"
+    ],
+    "served": 1516,
+    "budget": 1895
+  },
+  {
+    "time": 8855,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      2,
+      1,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 9272,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      1,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 9290,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      1,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 9292,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      1,
+      4,
+      "execution"
+    ],
+    "served": 2,
+    "budget": 2
+  },
+  {
+    "time": 9293,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      1,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  },
+  {
+    "time": 10262,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      11,
+      "execution"
+    ],
+    "served": 1516,
+    "budget": 1895
+  },
+  {
+    "time": 10514,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      12,
+      "execution"
+    ],
+    "served": 252,
+    "budget": 504
+  },
+  {
+    "time": 10588,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      15,
+      "execution"
+    ],
+    "served": 326,
+    "budget": 407
+  },
+  {
+    "time": 10766,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      14,
+      "execution"
+    ],
+    "served": 252,
+    "budget": 504
+  },
+  {
+    "time": 12360,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      18,
+      "execution"
+    ],
+    "served": 1594,
+    "budget": 3188
+  },
+  {
+    "time": 13954,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      19,
+      "execution"
+    ],
+    "served": 1594,
+    "budget": 3188
+  },
+  {
+    "time": 15046,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      3,
+      1,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 15246,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      3,
+      2,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 15663,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      3,
+      1,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 15681,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      3,
+      1,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 16914,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      17,
+      "execution"
+    ],
+    "served": 8775,
+    "budget": 10969
+  },
+  {
+    "time": 17497,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      16,
+      "configuration"
+    ],
+    "served": 583,
+    "budget": 729
+  },
+  {
+    "time": 22546,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      2,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 22746,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      2,
+      3,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 23163,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      2,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 23181,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      2,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 23183,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      2,
+      4,
+      "execution"
+    ],
+    "served": 2,
+    "budget": 2
+  },
+  {
+    "time": 23184,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      2,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  },
+  {
+    "time": 26272,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      16,
+      "execution"
+    ],
+    "served": 8775,
+    "budget": 10969
+  },
+  {
+    "time": 26889,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      3,
+      4,
+      4,
+      "configuration"
+    ],
+    "served": 617,
+    "budget": 771
+  },
+  {
+    "time": 26892,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      3,
+      4,
+      4,
+      "execution"
+    ],
+    "served": 3,
+    "budget": 6
+  },
+  {
+    "time": 26893,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      3,
+      1,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  },
+  {
+    "time": 28199,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      29,
+      "execution"
+    ],
+    "served": 1927,
+    "budget": 3853
+  },
+  {
+    "time": 28388,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      22,
+      "execution"
+    ],
+    "served": 189,
+    "budget": 378
+  },
+  {
+    "time": 28432,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      20,
+      "execution"
+    ],
+    "served": 233,
+    "budget": 291
+  },
+  {
+    "time": 28577,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      23,
+      "execution"
+    ],
+    "served": 189,
+    "budget": 378
+  },
+  {
+    "time": 28665,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      21,
+      "execution"
+    ],
+    "served": 233,
+    "budget": 291
+  },
+  {
+    "time": 29888,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      24,
+      "execution"
+    ],
+    "served": 1223,
+    "budget": 2446
+  },
+  {
+    "time": 31111,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      25,
+      "execution"
+    ],
+    "served": 1223,
+    "budget": 2446
+  },
+  {
+    "time": 32334,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      26,
+      "execution"
+    ],
+    "served": 1223,
+    "budget": 2446
+  },
+  {
+    "time": 33557,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      27,
+      "execution"
+    ],
+    "served": 1223,
+    "budget": 2446
+  },
+  {
+    "time": 35571,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      1,
+      30,
+      "execution"
+    ],
+    "served": 2014,
+    "budget": 2518
+  },
+  {
+    "time": 37546,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      3,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 37746,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      2,
+      5,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 38163,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      3,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 38181,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      3,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 38183,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      3,
+      4,
+      "execution"
+    ],
+    "served": 2,
+    "budget": 2
+  },
+  {
+    "time": 38184,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      3,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  },
+  {
+    "time": 52546,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      4,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 52746,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      2,
+      6,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 53163,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      4,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 53181,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      4,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 53183,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      4,
+      4,
+      "execution"
+    ],
+    "served": 2,
+    "budget": 2
+  },
+  {
+    "time": 53184,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      4,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  },
+  {
+    "time": 60026,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      2,
+      0,
+      "execution"
+    ],
+    "served": 25,
+    "budget": 31
+  },
+  {
+    "time": 60042,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      2,
+      1,
+      "execution"
+    ],
+    "served": 16,
+    "budget": 31
+  },
+  {
+    "time": 60058,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      2,
+      2,
+      "execution"
+    ],
+    "served": 16,
+    "budget": 31
+  },
+  {
+    "time": 60064,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      2,
+      3,
+      "execution"
+    ],
+    "served": 6,
+    "budget": 12
+  },
+  {
+    "time": 60283,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      2,
+      4,
+      "execution"
+    ],
+    "served": 219,
+    "budget": 273
+  },
+  {
+    "time": 60364,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      2,
+      5,
+      "execution"
+    ],
+    "served": 81,
+    "budget": 102
+  },
+  {
+    "time": 60378,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      2,
+      6,
+      "execution"
+    ],
+    "served": 14,
+    "budget": 17
+  },
+  {
+    "time": 60381,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      2,
+      7,
+      "execution"
+    ],
+    "served": 3,
+    "budget": 6
+  },
+  {
+    "time": 67546,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      5,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 67746,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      2,
+      7,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 68163,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      5,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 68181,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      5,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 68183,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      5,
+      4,
+      "execution"
+    ],
+    "served": 2,
+    "budget": 2
+  },
+  {
+    "time": 68184,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      5,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  },
+  {
+    "time": 76119,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      0,
+      "execution"
+    ],
+    "served": 1118,
+    "budget": 2236
+  },
+  {
+    "time": 76156,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      2,
+      "execution"
+    ],
+    "served": 1155,
+    "budget": 1443
+  },
+  {
+    "time": 76411,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      4,
+      "execution"
+    ],
+    "served": 255,
+    "budget": 509
+  },
+  {
+    "time": 76666,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      6,
+      "execution"
+    ],
+    "served": 255,
+    "budget": 509
+  },
+  {
+    "time": 76711,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      3,
+      2,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 76911,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      3,
+      8,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 77237,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      1,
+      "execution"
+    ],
+    "served": 1118,
+    "budget": 2236
+  },
+  {
+    "time": 77328,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      3,
+      2,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 77346,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      3,
+      2,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 77349,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      3,
+      9,
+      4,
+      "execution"
+    ],
+    "served": 3,
+    "budget": 6
+  },
+  {
+    "time": 77350,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      3,
+      2,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  },
+  {
+    "time": 78355,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      3,
+      "execution"
+    ],
+    "served": 1118,
+    "budget": 2236
+  },
+  {
+    "time": 78610,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      7,
+      "execution"
+    ],
+    "served": 255,
+    "budget": 509
+  },
+  {
+    "time": 78651,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      5,
+      "execution"
+    ],
+    "served": 296,
+    "budget": 370
+  },
+  {
+    "time": 80674,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      28,
+      "execution"
+    ],
+    "served": 2023,
+    "budget": 2528
+  },
+  {
+    "time": 82171,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      8,
+      "execution"
+    ],
+    "served": 1497,
+    "budget": 2994
+  },
+  {
+    "time": 82190,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      9,
+      "execution"
+    ],
+    "served": 1516,
+    "budget": 1895
+  },
+  {
+    "time": 82516,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      13,
+      "execution"
+    ],
+    "served": 326,
+    "budget": 407
+  },
+  {
+    "time": 82762,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      6,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 82962,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      2,
+      10,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 83099,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      17,
+      "configuration"
+    ],
+    "served": 583,
+    "budget": 729
+  },
+  {
+    "time": 83379,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      6,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 83397,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      6,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 83399,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      6,
+      4,
+      "execution"
+    ],
+    "served": 2,
+    "budget": 2
+  },
+  {
+    "time": 83400,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      6,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  },
+  {
+    "time": 83706,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      10,
+      "execution"
+    ],
+    "served": 1516,
+    "budget": 1895
+  },
+  {
+    "time": 85222,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      11,
+      "execution"
+    ],
+    "served": 1516,
+    "budget": 1895
+  },
+  {
+    "time": 85474,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      12,
+      "execution"
+    ],
+    "served": 252,
+    "budget": 504
+  },
+  {
+    "time": 85548,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      15,
+      "execution"
+    ],
+    "served": 326,
+    "budget": 407
+  },
+  {
+    "time": 85726,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      14,
+      "execution"
+    ],
+    "served": 252,
+    "budget": 504
+  },
+  {
+    "time": 87320,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      18,
+      "execution"
+    ],
+    "served": 1594,
+    "budget": 3188
+  },
+  {
+    "time": 88914,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      19,
+      "execution"
+    ],
+    "served": 1594,
+    "budget": 3188
+  },
+  {
+    "time": 91874,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      17,
+      "execution"
+    ],
+    "served": 8775,
+    "budget": 10969
+  },
+  {
+    "time": 92457,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      16,
+      "configuration"
+    ],
+    "served": 583,
+    "budget": 729
+  },
+  {
+    "time": 97546,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      7,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 97746,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      2,
+      11,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 98163,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      7,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 98181,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      7,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 98183,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      7,
+      4,
+      "execution"
+    ],
+    "served": 2,
+    "budget": 2
+  },
+  {
+    "time": 98184,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      7,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  },
+  {
+    "time": 101232,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      16,
+      "execution"
+    ],
+    "served": 8775,
+    "budget": 10969
+  },
+  {
+    "time": 103159,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      29,
+      "execution"
+    ],
+    "served": 1927,
+    "budget": 3853
+  },
+  {
+    "time": 103348,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      22,
+      "execution"
+    ],
+    "served": 189,
+    "budget": 378
+  },
+  {
+    "time": 103392,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      20,
+      "execution"
+    ],
+    "served": 233,
+    "budget": 291
+  },
+  {
+    "time": 103537,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      23,
+      "execution"
+    ],
+    "served": 189,
+    "budget": 378
+  },
+  {
+    "time": 103625,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      21,
+      "execution"
+    ],
+    "served": 233,
+    "budget": 291
+  },
+  {
+    "time": 104848,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      24,
+      "execution"
+    ],
+    "served": 1223,
+    "budget": 2446
+  },
+  {
+    "time": 106071,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      25,
+      "execution"
+    ],
+    "served": 1223,
+    "budget": 2446
+  },
+  {
+    "time": 107294,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      26,
+      "execution"
+    ],
+    "served": 1223,
+    "budget": 2446
+  },
+  {
+    "time": 108517,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      27,
+      "execution"
+    ],
+    "served": 1223,
+    "budget": 2446
+  },
+  {
+    "time": 110531,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      2,
+      30,
+      "execution"
+    ],
+    "served": 2014,
+    "budget": 2518
+  },
+  {
+    "time": 112546,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      8,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 112746,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      2,
+      12,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 113163,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      8,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 113181,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      8,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 113183,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      8,
+      4,
+      "execution"
+    ],
+    "served": 2,
+    "budget": 2
+  },
+  {
+    "time": 113184,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      8,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  },
+  {
+    "time": 120027,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      3,
+      0,
+      "execution"
+    ],
+    "served": 25,
+    "budget": 31
+  },
+  {
+    "time": 120043,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      3,
+      1,
+      "execution"
+    ],
+    "served": 16,
+    "budget": 31
+  },
+  {
+    "time": 120059,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      3,
+      2,
+      "execution"
+    ],
+    "served": 16,
+    "budget": 31
+  },
+  {
+    "time": 120065,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      3,
+      3,
+      "execution"
+    ],
+    "served": 6,
+    "budget": 12
+  },
+  {
+    "time": 120284,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      3,
+      4,
+      "execution"
+    ],
+    "served": 219,
+    "budget": 273
+  },
+  {
+    "time": 120365,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      3,
+      5,
+      "execution"
+    ],
+    "served": 81,
+    "budget": 102
+  },
+  {
+    "time": 120379,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      3,
+      6,
+      "execution"
+    ],
+    "served": 14,
+    "budget": 17
+  },
+  {
+    "time": 120382,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      3,
+      7,
+      "execution"
+    ],
+    "served": 3,
+    "budget": 6
+  },
+  {
+    "time": 127546,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      9,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 127746,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      2,
+      13,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 128163,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      9,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 128181,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      9,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 128183,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      9,
+      4,
+      "execution"
+    ],
+    "served": 2,
+    "budget": 2
+  },
+  {
+    "time": 128184,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      9,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  },
+  {
+    "time": 135046,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      3,
+      3,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 135246,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      3,
+      14,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 135663,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      3,
+      3,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 135681,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      3,
+      3,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 136298,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      3,
+      15,
+      4,
+      "configuration"
+    ],
+    "served": 617,
+    "budget": 771
+  },
+  {
+    "time": 136301,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      3,
+      15,
+      4,
+      "execution"
+    ],
+    "served": 3,
+    "budget": 6
+  },
+  {
+    "time": 136302,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      3,
+      3,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  },
+  {
+    "time": 142546,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      10,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 142746,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      2,
+      16,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 143163,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      10,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 143181,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      10,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 143183,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      10,
+      4,
+      "execution"
+    ],
+    "served": 2,
+    "budget": 2
+  },
+  {
+    "time": 143184,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      10,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  },
+  {
+    "time": 151120,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      0,
+      "execution"
+    ],
+    "served": 1118,
+    "budget": 2236
+  },
+  {
+    "time": 151157,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      2,
+      "execution"
+    ],
+    "served": 1155,
+    "budget": 1443
+  },
+  {
+    "time": 151412,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      4,
+      "execution"
+    ],
+    "served": 255,
+    "budget": 509
+  },
+  {
+    "time": 151667,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      6,
+      "execution"
+    ],
+    "served": 255,
+    "budget": 509
+  },
+  {
+    "time": 152238,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      1,
+      "execution"
+    ],
+    "served": 1118,
+    "budget": 2236
+  },
+  {
+    "time": 153356,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      3,
+      "execution"
+    ],
+    "served": 1118,
+    "budget": 2236
+  },
+  {
+    "time": 153611,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      7,
+      "execution"
+    ],
+    "served": 255,
+    "budget": 509
+  },
+  {
+    "time": 153652,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      5,
+      "execution"
+    ],
+    "served": 296,
+    "budget": 370
+  },
+  {
+    "time": 155675,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      28,
+      "execution"
+    ],
+    "served": 2023,
+    "budget": 2528
+  },
+  {
+    "time": 157172,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      8,
+      "execution"
+    ],
+    "served": 1497,
+    "budget": 2994
+  },
+  {
+    "time": 157191,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      9,
+      "execution"
+    ],
+    "served": 1516,
+    "budget": 1895
+  },
+  {
+    "time": 157517,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      13,
+      "execution"
+    ],
+    "served": 326,
+    "budget": 407
+  },
+  {
+    "time": 157763,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      11,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 157963,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      2,
+      17,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 158100,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      17,
+      "configuration"
+    ],
+    "served": 583,
+    "budget": 729
+  },
+  {
+    "time": 158380,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      11,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 158398,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      11,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 158400,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      11,
+      4,
+      "execution"
+    ],
+    "served": 2,
+    "budget": 2
+  },
+  {
+    "time": 158401,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      11,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  },
+  {
+    "time": 158707,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      10,
+      "execution"
+    ],
+    "served": 1516,
+    "budget": 1895
+  },
+  {
+    "time": 160223,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      11,
+      "execution"
+    ],
+    "served": 1516,
+    "budget": 1895
+  },
+  {
+    "time": 160475,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      12,
+      "execution"
+    ],
+    "served": 252,
+    "budget": 504
+  },
+  {
+    "time": 160549,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      15,
+      "execution"
+    ],
+    "served": 326,
+    "budget": 407
+  },
+  {
+    "time": 160727,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      14,
+      "execution"
+    ],
+    "served": 252,
+    "budget": 504
+  },
+  {
+    "time": 162321,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      18,
+      "execution"
+    ],
+    "served": 1594,
+    "budget": 3188
+  },
+  {
+    "time": 163915,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      19,
+      "execution"
+    ],
+    "served": 1594,
+    "budget": 3188
+  },
+  {
+    "time": 166875,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      17,
+      "execution"
+    ],
+    "served": 8775,
+    "budget": 10969
+  },
+  {
+    "time": 167458,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      16,
+      "configuration"
+    ],
+    "served": 583,
+    "budget": 729
+  },
+  {
+    "time": 172546,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      12,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 172746,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      2,
+      18,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 173163,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      12,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 173181,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      12,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 173183,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      12,
+      4,
+      "execution"
+    ],
+    "served": 2,
+    "budget": 2
+  },
+  {
+    "time": 173184,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      12,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  },
+  {
+    "time": 176233,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      16,
+      "execution"
+    ],
+    "served": 8775,
+    "budget": 10969
+  },
+  {
+    "time": 178160,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      29,
+      "execution"
+    ],
+    "served": 1927,
+    "budget": 3853
+  },
+  {
+    "time": 178349,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      22,
+      "execution"
+    ],
+    "served": 189,
+    "budget": 378
+  },
+  {
+    "time": 178393,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      20,
+      "execution"
+    ],
+    "served": 233,
+    "budget": 291
+  },
+  {
+    "time": 178538,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      23,
+      "execution"
+    ],
+    "served": 189,
+    "budget": 378
+  },
+  {
+    "time": 178626,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      21,
+      "execution"
+    ],
+    "served": 233,
+    "budget": 291
+  },
+  {
+    "time": 179849,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      24,
+      "execution"
+    ],
+    "served": 1223,
+    "budget": 2446
+  },
+  {
+    "time": 180028,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      4,
+      0,
+      "execution"
+    ],
+    "served": 25,
+    "budget": 31
+  },
+  {
+    "time": 180044,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      4,
+      1,
+      "execution"
+    ],
+    "served": 16,
+    "budget": 31
+  },
+  {
+    "time": 180060,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      4,
+      2,
+      "execution"
+    ],
+    "served": 16,
+    "budget": 31
+  },
+  {
+    "time": 180066,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      4,
+      3,
+      "execution"
+    ],
+    "served": 6,
+    "budget": 12
+  },
+  {
+    "time": 180285,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      4,
+      4,
+      "execution"
+    ],
+    "served": 219,
+    "budget": 273
+  },
+  {
+    "time": 180366,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      4,
+      5,
+      "execution"
+    ],
+    "served": 81,
+    "budget": 102
+  },
+  {
+    "time": 180380,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      4,
+      6,
+      "execution"
+    ],
+    "served": 14,
+    "budget": 17
+  },
+  {
+    "time": 180383,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      4,
+      7,
+      "execution"
+    ],
+    "served": 3,
+    "budget": 6
+  },
+  {
+    "time": 181111,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      25,
+      "execution"
+    ],
+    "served": 1223,
+    "budget": 2446
+  },
+  {
+    "time": 182334,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      26,
+      "execution"
+    ],
+    "served": 1223,
+    "budget": 2446
+  },
+  {
+    "time": 183557,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      27,
+      "execution"
+    ],
+    "served": 1223,
+    "budget": 2446
+  },
+  {
+    "time": 185571,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      3,
+      30,
+      "execution"
+    ],
+    "served": 2014,
+    "budget": 2518
+  },
+  {
+    "time": 187546,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      13,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 187746,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      2,
+      19,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 188163,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      13,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 188181,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      13,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 188183,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      13,
+      4,
+      "execution"
+    ],
+    "served": 2,
+    "budget": 2
+  },
+  {
+    "time": 188184,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      13,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  },
+  {
+    "time": 195046,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      3,
+      4,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 195246,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      3,
+      20,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 195663,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      3,
+      4,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 195681,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      3,
+      4,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 196298,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      3,
+      21,
+      4,
+      "configuration"
+    ],
+    "served": 617,
+    "budget": 771
+  },
+  {
+    "time": 196301,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      3,
+      21,
+      4,
+      "execution"
+    ],
+    "served": 3,
+    "budget": 6
+  },
+  {
+    "time": 196302,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      3,
+      4,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  },
+  {
+    "time": 202546,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      14,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 202746,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      2,
+      22,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 203163,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      14,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 203181,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      14,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 203183,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      14,
+      4,
+      "execution"
+    ],
+    "served": 2,
+    "budget": 2
+  },
+  {
+    "time": 203184,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      14,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  },
+  {
+    "time": 217546,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      15,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 217746,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      2,
+      23,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 218163,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      15,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 218181,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      15,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 218183,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      15,
+      4,
+      "execution"
+    ],
+    "served": 2,
+    "budget": 2
+  },
+  {
+    "time": 218184,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      15,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  },
+  {
+    "time": 226121,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      0,
+      "execution"
+    ],
+    "served": 1118,
+    "budget": 2236
+  },
+  {
+    "time": 226158,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      2,
+      "execution"
+    ],
+    "served": 1155,
+    "budget": 1443
+  },
+  {
+    "time": 226413,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      4,
+      "execution"
+    ],
+    "served": 255,
+    "budget": 509
+  },
+  {
+    "time": 226668,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      6,
+      "execution"
+    ],
+    "served": 255,
+    "budget": 509
+  },
+  {
+    "time": 227239,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      1,
+      "execution"
+    ],
+    "served": 1118,
+    "budget": 2236
+  },
+  {
+    "time": 228357,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      3,
+      "execution"
+    ],
+    "served": 1118,
+    "budget": 2236
+  },
+  {
+    "time": 228612,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      7,
+      "execution"
+    ],
+    "served": 255,
+    "budget": 509
+  },
+  {
+    "time": 228653,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      5,
+      "execution"
+    ],
+    "served": 296,
+    "budget": 370
+  },
+  {
+    "time": 230676,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      28,
+      "execution"
+    ],
+    "served": 2023,
+    "budget": 2528
+  },
+  {
+    "time": 232173,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      8,
+      "execution"
+    ],
+    "served": 1497,
+    "budget": 2994
+  },
+  {
+    "time": 232192,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      9,
+      "execution"
+    ],
+    "served": 1516,
+    "budget": 1895
+  },
+  {
+    "time": 232518,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      13,
+      "execution"
+    ],
+    "served": 326,
+    "budget": 407
+  },
+  {
+    "time": 232764,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      16,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 232964,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      2,
+      24,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 233101,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      17,
+      "configuration"
+    ],
+    "served": 583,
+    "budget": 729
+  },
+  {
+    "time": 233381,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      16,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 233399,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      16,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 233401,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      16,
+      4,
+      "execution"
+    ],
+    "served": 2,
+    "budget": 2
+  },
+  {
+    "time": 233402,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      16,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  },
+  {
+    "time": 233708,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      10,
+      "execution"
+    ],
+    "served": 1516,
+    "budget": 1895
+  },
+  {
+    "time": 235224,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      11,
+      "execution"
+    ],
+    "served": 1516,
+    "budget": 1895
+  },
+  {
+    "time": 235476,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      12,
+      "execution"
+    ],
+    "served": 252,
+    "budget": 504
+  },
+  {
+    "time": 235550,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      15,
+      "execution"
+    ],
+    "served": 326,
+    "budget": 407
+  },
+  {
+    "time": 235728,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      14,
+      "execution"
+    ],
+    "served": 252,
+    "budget": 504
+  },
+  {
+    "time": 237322,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      18,
+      "execution"
+    ],
+    "served": 1594,
+    "budget": 3188
+  },
+  {
+    "time": 238916,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      19,
+      "execution"
+    ],
+    "served": 1594,
+    "budget": 3188
+  },
+  {
+    "time": 240029,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      5,
+      0,
+      "execution"
+    ],
+    "served": 25,
+    "budget": 31
+  },
+  {
+    "time": 240045,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      5,
+      1,
+      "execution"
+    ],
+    "served": 16,
+    "budget": 31
+  },
+  {
+    "time": 240061,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      5,
+      2,
+      "execution"
+    ],
+    "served": 16,
+    "budget": 31
+  },
+  {
+    "time": 240067,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      5,
+      3,
+      "execution"
+    ],
+    "served": 6,
+    "budget": 12
+  },
+  {
+    "time": 240286,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      5,
+      4,
+      "execution"
+    ],
+    "served": 219,
+    "budget": 273
+  },
+  {
+    "time": 240367,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      5,
+      5,
+      "execution"
+    ],
+    "served": 81,
+    "budget": 102
+  },
+  {
+    "time": 240381,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      5,
+      6,
+      "execution"
+    ],
+    "served": 14,
+    "budget": 17
+  },
+  {
+    "time": 240384,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      0,
+      5,
+      7,
+      "execution"
+    ],
+    "served": 3,
+    "budget": 6
+  },
+  {
+    "time": 241876,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      17,
+      "execution"
+    ],
+    "served": 8775,
+    "budget": 10969
+  },
+  {
+    "time": 242459,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      16,
+      "configuration"
+    ],
+    "served": 583,
+    "budget": 729
+  },
+  {
+    "time": 247546,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      17,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 247746,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      2,
+      25,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 248163,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      17,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 248181,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      17,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 248183,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      17,
+      4,
+      "execution"
+    ],
+    "served": 2,
+    "budget": 2
+  },
+  {
+    "time": 248184,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      17,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  },
+  {
+    "time": 251234,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      16,
+      "execution"
+    ],
+    "served": 8775,
+    "budget": 10969
+  },
+  {
+    "time": 253161,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      29,
+      "execution"
+    ],
+    "served": 1927,
+    "budget": 3853
+  },
+  {
+    "time": 253350,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      22,
+      "execution"
+    ],
+    "served": 189,
+    "budget": 378
+  },
+  {
+    "time": 253394,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      20,
+      "execution"
+    ],
+    "served": 233,
+    "budget": 291
+  },
+  {
+    "time": 253539,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      23,
+      "execution"
+    ],
+    "served": 189,
+    "budget": 378
+  },
+  {
+    "time": 253627,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      21,
+      "execution"
+    ],
+    "served": 233,
+    "budget": 291
+  },
+  {
+    "time": 254850,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      24,
+      "execution"
+    ],
+    "served": 1223,
+    "budget": 2446
+  },
+  {
+    "time": 255046,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      3,
+      5,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 255246,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      3,
+      26,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 255663,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      3,
+      5,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 255681,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      3,
+      5,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 256073,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      25,
+      "execution"
+    ],
+    "served": 1223,
+    "budget": 2446
+  },
+  {
+    "time": 256298,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      3,
+      27,
+      4,
+      "configuration"
+    ],
+    "served": 617,
+    "budget": 771
+  },
+  {
+    "time": 256301,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      3,
+      27,
+      4,
+      "execution"
+    ],
+    "served": 3,
+    "budget": 6
+  },
+  {
+    "time": 256302,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      3,
+      5,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  },
+  {
+    "time": 257296,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      26,
+      "execution"
+    ],
+    "served": 1223,
+    "budget": 2446
+  },
+  {
+    "time": 258519,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      27,
+      "execution"
+    ],
+    "served": 1223,
+    "budget": 2446
+  },
+  {
+    "time": 260533,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "hard",
+      1,
+      4,
+      30,
+      "execution"
+    ],
+    "served": 2014,
+    "budget": 2518
+  },
+  {
+    "time": 262546,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      18,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 262746,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      2,
+      28,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 263163,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      18,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 263181,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      18,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 263183,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      18,
+      4,
+      "execution"
+    ],
+    "served": 2,
+    "budget": 2
+  },
+  {
+    "time": 263184,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      18,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  },
+  {
+    "time": 277546,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      19,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 277746,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      2,
+      29,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 278163,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      19,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 278181,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      19,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 278183,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      19,
+      4,
+      "execution"
+    ],
+    "served": 2,
+    "budget": 2
+  },
+  {
+    "time": 278184,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      19,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  },
+  {
+    "time": 292546,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      20,
+      0,
+      "execution"
+    ],
+    "served": 246,
+    "budget": 308
+  },
+  {
+    "time": 292746,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "batch",
+      2,
+      30,
+      1,
+      "execution"
+    ],
+    "served": 200,
+    "budget": 250
+  },
+  {
+    "time": 293163,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      20,
+      2,
+      "execution"
+    ],
+    "served": 417,
+    "budget": 522
+  },
+  {
+    "time": 293181,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      20,
+      3,
+      "execution"
+    ],
+    "served": 18,
+    "budget": 27
+  },
+  {
+    "time": 293183,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      20,
+      4,
+      "execution"
+    ],
+    "served": 2,
+    "budget": 2
+  },
+  {
+    "time": 293184,
+    "event": "PHASE_COMPLETE",
+    "key": [
+      "soft",
+      2,
+      20,
+      5,
+      "execution"
+    ],
+    "served": 1,
+    "budget": 2
+  }
+]

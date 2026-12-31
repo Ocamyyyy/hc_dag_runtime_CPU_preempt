@@ -360,7 +360,10 @@ Admission FormalScheduler::assess(Candidate candidate) const {
         result.reason = "INVALID_ACTION"; return result;
     }
     const Tick end = checked_add(now_, candidate.duration);
-    if (feedback_) return assess_feedback(candidate);
+    if (feedback_&&!contract_.frozen_wait_window_feedback) return assess_feedback(candidate);
+    if(feedback_&&contract_.frozen_wait_window_feedback&&!feedback_headroom(candidate.duration)){
+        result.reason="RESIDUAL_PRIORITY_WORK_ENVELOPE";return result;
+    }
     struct View { const Task* task; Tick release; const JobSnapshot* job; std::map<int, Interval> windows; };
     std::vector<View> views;
     for (const auto& task_entry : contract_.tasks) {

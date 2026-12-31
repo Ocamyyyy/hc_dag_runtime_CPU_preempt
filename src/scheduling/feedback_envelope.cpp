@@ -82,7 +82,8 @@ std::optional<Tick> FormalScheduler::feedback_headroom(Tick added) const {
             Tick execution = entry.second.execution;
             if (job && entry.second.type == NodeType::CPU && job->cpu_service.count(entry.first))
                 execution -= std::min(execution,job->cpu_service.at(entry.first));
-            work = checked_add(work,checked_add(execution,entry.second.reconfiguration));
+            const bool configured=job&&settled_phases_.count({Ref{task.id,job->id,entry.first},true});
+            work = checked_add(work,checked_add(execution,contract_.frozen_wait_window_feedback&&configured?0:entry.second.reconfiguration));
         }
         return work;
     };
@@ -127,6 +128,7 @@ std::optional<Tick> FormalScheduler::feedback_headroom(Tick added) const {
         const auto current=jobs.find({target.first->id,target.second});
         for(const auto& entry:target.first->nodes){
             if(current!=jobs.end() && current->second->completed.count(entry.first))continue;
+            if(contract_.frozen_wait_window_feedback&&entry.second.type==NodeType::CPU)continue;
             Tick lower_block=0,rec_block=0;
             for(const auto& lower:contract_.tasks)if(!lower.second.hard || lower.first>target.first->id)
                 for(const auto& possible:lower.second.nodes){
@@ -140,7 +142,7 @@ std::optional<Tick> FormalScheduler::feedback_headroom(Tick added) const {
                 }
             priority_work=checked_add(priority_work,checked_add(lower_block,rec_block));
         }
-        work=std::min(work,priority_work);
+        work=contract_.frozen_wait_window_feedback?priority_work:std::min(work,priority_work);
         const Tick available = deadline-std::max(now_,target.second);
         if (available < work) return {};
         margin = std::min(margin,available-work);

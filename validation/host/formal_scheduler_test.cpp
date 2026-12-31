@@ -294,6 +294,30 @@ int main(int argc, char** argv) {
         policies(contract, fixture);
         completion_replan();
         model_projection(contract);
+        {
+            const auto frozen=FrozenDeployment::load(root+"/references/chapter4/r22_qha93608_board_candidate_20261231");
+            FormalScheduler feedback(frozen.contract);feedback.enable_actual_feedback();
+            JobSnapshot job;job.task=0;job.id=1;job.release=0;
+            auto schedule=predict_hard(frozen.contract,{{{0,1},job}},0);
+            feedback.update(schedule,0);
+            const auto key=PathKey{0,0,0};const auto initial=feedback.remaining(key);
+            const Tick budget=frozen.contract.tasks.at(0).nodes.at(0).execution;
+            for(const auto& observation:std::vector<std::pair<Tick,Tick>>{{budget-1,0},{budget+1,1},{budget+3,3},{budget+3,3}}){
+                feedback.record_overrun({0,1,0},observation.first,budget);
+                require(feedback.remaining(key)==initial-observation.second,"frozen PhaseAccounting incremental debit: 0,1,2,0");
+            }
+            feedback.settle_phase({0,1,0},false,budget+3,budget);
+            feedback.settle_phase({0,1,0},false,budget+3,budget);
+            require(feedback.remaining(key)==initial-3,"frozen repeated phase settlement must not double debit");
+            auto baseline=frozen.contract;baseline.frozen_wait_window_feedback=false;
+            FormalScheduler reference(baseline);reference.update(schedule,0);
+            FormalScheduler selected(frozen.contract);selected.enable_actual_feedback();selected.update(schedule,0);
+            const auto old=reference.assess({ActionKind::Npu,20,1,0});
+            const auto quote=selected.assess({ActionKind::Npu,20,1,0});
+            require(old.accepted==quote.accepted&&old.debits.size()==quote.debits.size(),"frozen feedback retains waiting-window admission charges");
+            for(size_t index=0;index<old.debits.size();++index)
+                require(old.debits[index].key==quote.debits[index].key&&old.debits[index].cost==quote.debits[index].cost,"waiting-window costs not replaced by full-duration all-path charges");
+        }
         std::cout << "formal kernel PASS: 3 Hard predictions; 24 windows; 72 ordered FPGA/NPU admissions; 6 utility selections; shadow/reuse invariants\n";
         return 0;
     } catch (const std::exception& error) {

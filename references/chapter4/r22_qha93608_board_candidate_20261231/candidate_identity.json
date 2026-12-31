@@ -1,0 +1,9 @@
+{
+  "method": "QHA",
+  "seed": 93608,
+  "mapping_id": "4c31c2b7d7e6b532",
+  "energy_status": "BOUND_ONLY",
+  "EXACT": null,
+  "user_selected": true,
+  "lowest_energy": false
+}

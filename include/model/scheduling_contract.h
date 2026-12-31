@@ -52,6 +52,7 @@ struct Contract {
     std::vector<int> npus;
     int rec{-1};
     bool serial_device_domain{false};
+    bool frozen_wait_window_feedback{false};
     std::map<int, std::string> initial_rm;
     std::map<int, Task> tasks;
     static Contract load(const std::string& path, const std::string& expected_sha256,

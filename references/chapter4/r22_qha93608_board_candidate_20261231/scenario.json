@@ -1,0 +1,29 @@
+{
+  "status": "PROPOSED_MODEL_SCENARIO_NOT_FROZEN_APPLICATION_REQUIREMENT",
+  "hard_eo_workload": {
+    "max_candidates": 8192,
+    "integer_boxes_qualified": true
+  },
+  "tasks": {
+    "hard_sar": {
+      "period_ticks": 75001,
+      "deadline_ticks": 75000,
+      "offset_ticks": 0
+    },
+    "hard_eo": {
+      "period_ticks": 60001,
+      "deadline_ticks": 60000,
+      "offset_ticks": 0
+    },
+    "soft_eo_1": {
+      "period_ticks": 15000,
+      "deadline_ticks": null,
+      "offset_ticks": 7300
+    },
+    "soft_eo_2": {
+      "period_ticks": 60000,
+      "deadline_ticks": null,
+      "offset_ticks": 14800
+    }
+  }
+}

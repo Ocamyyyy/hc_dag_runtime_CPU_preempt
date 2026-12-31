@@ -1,0 +1,45 @@
+{
+  "schema": "verified-resource-analysis-boundary-v1",
+  "status": "R22_AB_REVIEWED_PENDING_JOINT_PARAMETER_CONFIRMATION",
+  "analysis_default_serial_device_domain": true,
+  "same_RP_compute_and_DPR_exclusive": true,
+  "shared_Rec_exclusive": true,
+  "NPU_single_nonpreemptive": true,
+  "NPU_uses_Rec": false,
+  "shared_DMA_Router_requires_generation_complete_and_RX_ownership": true,
+  "range_disjoint_buffers_prove_physical_independence": false,
+  "verified_evidence": [
+    {
+      "scope": "r22 A: 4 Job/51 nodes; B: 8 Job/102 nodes; real Hard640 and Soft352 NPU",
+      "raw_evidence_verified": true,
+      "runtime_handoff_triggered": true,
+      "handoff_scope": "complete FFT frame boundary with Hard640 ImageMake in A and Soft352 ImageMake in B; same-RP ownership retained",
+      "A_transfer_writer_pairs": 2,
+      "B_transfer_writer_pairs": 1,
+      "compute_overlap_proven": false,
+      "NMS_parking_covered": false,
+      "active_Writer_DPR_covered": false,
+      "new_RTA_certificate": false
+    },
+    {
+      "scope": "r21 finite three-RM 8Job/102node completion with original shared-domain protection",
+      "raw_evidence_verified": true,
+      "real_NPU": true,
+      "runtime_handoff_triggered": false,
+      "compute_overlap_proven": false
+    },
+    {
+      "scope": "r21 local RP0 DPR preserves completed RP1 Soft352 output",
+      "raw_evidence_verified": true,
+      "non_target_compute_active": false,
+      "compute_DPR_overlap_proven": false
+    }
+  ],
+  "excluded_analysis_assumptions": [
+    "unqualified generic NMS parking, unfinished FFT frame parking, or pure-compute overlap inferred from the qualified complete-frame handoff",
+    "RP1 active Writer plus RP0 DPR",
+    "real NPU active plus DPR",
+    "API overlap equals pure core overlap"
+  ],
+  "safety_guarantee": "No new RTA certificate; use candidates only after matched board evidence and analysis review"
+}

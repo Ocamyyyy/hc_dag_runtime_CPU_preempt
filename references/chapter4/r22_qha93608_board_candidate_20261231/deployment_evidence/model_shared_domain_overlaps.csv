@@ -1,0 +1,7 @@
+﻿mode,resource_a,resource_b,overlap_ms,overlap_segments,strict_W3_serial_compatible
+BUDGET,10,11,1500,6,False
+BUDGET,10,20,3882,10,False
+BUDGET,11,20,0,0,True
+MEASURED_REFERENCE,10,11,2316,10,False
+MEASURED_REFERENCE,10,20,4053,14,False
+MEASURED_REFERENCE,11,20,0,0,True

@@ -434,6 +434,10 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
         return false;
     }
     if(reused_configuration){
+        if(formal_->contract().frozen_wait_window_feedback&&formal_->contract().tasks.at(ref.task).hard){
+            const auto& demand=formal_->contract().tasks.at(ref.task).nodes.at(ref.node);
+            formal_->settle_phase(ref,true,(node->trace.actual_configuration_us+formal_->contract().tick_ns/1000-1)/(formal_->contract().tick_ns/1000),demand.reconfiguration);
+        }
         RuntimeTraceRecord reused{"CONFIG_REUSE",node->tmpl->task_id,node->job_id,node->node_id,node->trace.request_id,
             node->execution_resource(),start_time_us_+now_us(),node->tmpl->conservative_reconfiguration_us};
         reused.tags={{"rm",target->rm},{"bitstream_sha256",target->bitstream_sha256},

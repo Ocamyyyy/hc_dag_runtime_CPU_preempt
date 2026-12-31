@@ -1,0 +1,86 @@
+[
+  {
+    "resource_id": 10,
+    "target_rm": "Bypass",
+    "measured_sources": [
+      "FFT",
+      "NMS"
+    ],
+    "actual_transition_measurements": 6,
+    "observed_max_us": 696871.0,
+    "empirical_estimate_us": 871089,
+    "same_rm_reuse_excluded": true,
+    "old_target_estimate_ns": null,
+    "qualification": "empirical bound across measured nonresident sources only; not universal target-only WCET"
+  },
+  {
+    "resource_id": 10,
+    "target_rm": "FFT",
+    "measured_sources": [
+      "Bypass",
+      "NMS"
+    ],
+    "actual_transition_measurements": 6,
+    "observed_max_us": 595114.0,
+    "empirical_estimate_us": 743893,
+    "same_rm_reuse_excluded": true,
+    "old_target_estimate_ns": 364208179,
+    "qualification": "empirical bound across measured nonresident sources only; not universal target-only WCET"
+  },
+  {
+    "resource_id": 10,
+    "target_rm": "NMS",
+    "measured_sources": [
+      "Bypass",
+      "FFT"
+    ],
+    "actual_transition_measurements": 6,
+    "observed_max_us": 627843.0,
+    "empirical_estimate_us": 784804,
+    "same_rm_reuse_excluded": true,
+    "old_target_estimate_ns": 179596128,
+    "qualification": "empirical bound across measured nonresident sources only; not universal target-only WCET"
+  },
+  {
+    "resource_id": 11,
+    "target_rm": "Bypass",
+    "measured_sources": [
+      "M2",
+      "ImageMake"
+    ],
+    "actual_transition_measurements": 6,
+    "observed_max_us": 561758.0,
+    "empirical_estimate_us": 702198,
+    "same_rm_reuse_excluded": true,
+    "old_target_estimate_ns": null,
+    "qualification": "empirical bound across measured nonresident sources only; not universal target-only WCET"
+  },
+  {
+    "resource_id": 11,
+    "target_rm": "M2",
+    "measured_sources": [
+      "Bypass",
+      "ImageMake"
+    ],
+    "actual_transition_measurements": 6,
+    "observed_max_us": 535557.0,
+    "empirical_estimate_us": 669447,
+    "same_rm_reuse_excluded": true,
+    "old_target_estimate_ns": 341711668,
+    "qualification": "empirical bound across measured nonresident sources only; not universal target-only WCET"
+  },
+  {
+    "resource_id": 11,
+    "target_rm": "ImageMake",
+    "measured_sources": [
+      "Bypass",
+      "M2"
+    ],
+    "actual_transition_measurements": 6,
+    "observed_max_us": 527386.0,
+    "empirical_estimate_us": 659233,
+    "same_rm_reuse_excluded": true,
+    "old_target_estimate_ns": 174312878,
+    "qualification": "empirical bound across measured nonresident sources only; not universal target-only WCET"
+  }
+]

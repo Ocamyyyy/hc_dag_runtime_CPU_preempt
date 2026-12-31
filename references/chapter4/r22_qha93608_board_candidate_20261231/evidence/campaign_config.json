@@ -1,0 +1,59 @@
+{
+  "version": "r22-three-rm-formal-v1-20261231",
+  "parameter_input": "experiments/real_heterogeneous/output/r22_preparation_003/r22_parameter_review/input_A.json",
+  "parameter_input_sha256": "a470710891444d346453b48346a31f02e1a933bcc899afc55132703977b24049",
+  "eo_period": 60001,
+  "eo_deadline": 60000,
+  "sar_period": 75001,
+  "sar_deadline": 75000,
+  "soft_periods": [
+    15000,
+    60000
+  ],
+  "soft_offsets": [
+    7300,
+    14800
+  ],
+  "window_ticks": 300001,
+  "trace_wall_seconds": 240,
+  "minimum_soft_completions_per_stream": 2,
+  "max_soft_npu_ready_wait_ticks": 5000,
+  "runtime_modes": [
+    "BUDGET",
+    "MEASURED_REFERENCE"
+  ],
+  "methods": [
+    "QHA",
+    "RANDOM",
+    "LLH_ONLY"
+  ],
+  "search_seeds": [
+    93601,
+    93602,
+    93603,
+    93604,
+    93605,
+    93606,
+    93607,
+    93608,
+    93609,
+    93610
+  ],
+  "unique_budget": 384,
+  "workers": 4,
+  "maximum_runtime_chunks": 20,
+  "population": 16,
+  "iterations": 12,
+  "phase_iterations": 1,
+  "elitism_ratio": 0.125,
+  "operator_selection": "fixed_uniform_LLH1/LLH2/LLH4/LLH5; actual Q-bit rotation updates=0",
+  "time_first_rule": "minimum total Hard node execution+configuration occupancy after parameter_builder; canonical mapping tie break; no energy in ranking",
+  "time_first_pool": "raw time-first; all single/pair Hard FPGA substitutions; all single-FPGA plus one CPU-resource substitutions; original cpu-first reference",
+  "recommendation_rule": "before runtime validation choose minimum training upper among complete384; tie maximum minimum Hard RTA margin then canonical mapping then method then seed; failure means no recommendation, never substitute another mapping",
+  "shared_initial_order": [
+    "RAW_TIME_FIRST",
+    "QUALIFIED_TIME_FIRST",
+    "LEGACY_COMMON_INITIAL"
+  ],
+  "preferred_gain_2_percent_is_gate": false
+}

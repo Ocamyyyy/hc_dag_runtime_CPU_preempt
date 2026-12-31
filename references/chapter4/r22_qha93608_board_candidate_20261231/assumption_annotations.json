@@ -1,0 +1,8 @@
+{
+  "superseded_historical_strings": [
+    "Latest single-Job overrun logs are pending unless explicitly qualified in additional observations.",
+    "Existing model runtime has no actual completion feedback callback; fixed measured-time planning is not online slack recovery."
+  ],
+  "original_input_preserved": true,
+  "explanation": "Metadata clarification only; timing, power, graph, RTA and formal witnesses unchanged"
+}

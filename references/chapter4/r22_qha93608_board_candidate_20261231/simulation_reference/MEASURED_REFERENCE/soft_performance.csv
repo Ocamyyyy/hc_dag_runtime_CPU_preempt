@@ -1,0 +1,3 @@
+﻿task,completed,throughput_per_second,active_job_peak,npu_queue_peak,aoi
+soft_eo_1,20,0.06666644444518519,1,0,"{""start"": 9293, ""mean_ms"": 8348.142039434759, ""max_ms"": 16102, ""scope"": ""after first completed update only; no assumed initial information timestamp""}"
+soft_eo_2,5,0.016666611111296296,1,0,"{""start"": 26893, ""mean_ms"": 31386.136165912387, ""max_ms"": 62550, ""scope"": ""after first completed update only; no assumed initial information timestamp""}"

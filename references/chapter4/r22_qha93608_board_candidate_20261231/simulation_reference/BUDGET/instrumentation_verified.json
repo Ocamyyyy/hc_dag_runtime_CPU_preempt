@@ -1,0 +1,9 @@
+{
+  "trace_equal_to_formal_witness": true,
+  "job_statistics_equal": true,
+  "future_actual_demand_not_read": true,
+  "prediction_snapshots": 8825,
+  "path_slack_snapshots": 22902,
+  "batch_semantics": "Node completion occurs at shared atomic batch end, no invented per-node hardware timestamps",
+  "EXACT": null
+}

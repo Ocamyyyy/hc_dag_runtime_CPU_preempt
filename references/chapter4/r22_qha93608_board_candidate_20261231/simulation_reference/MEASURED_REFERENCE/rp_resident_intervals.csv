@@ -1,0 +1,16 @@
+﻿resource,bitstream,start_ms,end_ms,phase
+10,Bypass,0,7556,resident_until_DPR_start
+10,FFT,8139,16914,resident_until_DPR_start
+10,FFT,17497,26272,resident_until_DPR_start
+10,NMS,26889,82516,resident_until_DPR_start
+10,FFT,83099,91874,resident_until_DPR_start
+10,FFT,92457,135681,resident_until_DPR_start
+10,NMS,136298,157517,resident_until_DPR_start
+10,FFT,158100,166875,resident_until_DPR_start
+10,FFT,167458,195681,resident_until_DPR_start
+10,NMS,196298,232518,resident_until_DPR_start
+10,FFT,233101,241876,resident_until_DPR_start
+10,FFT,242459,255681,resident_until_DPR_start
+10,NMS,256298,300001,resident_until_window_end
+11,Bypass,0,8139,resident_until_DPR_start
+11,ImageMake,8655,300001,resident_until_window_end

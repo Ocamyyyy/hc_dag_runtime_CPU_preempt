@@ -1,0 +1,54 @@
+{
+  "qualified": true,
+  "window_complete": true,
+  "actual_compute_functions": [
+    "FFT",
+    "ImageMake",
+    "NMS"
+  ],
+  "actual_compute_counts": {
+    "ImageMake": 25,
+    "FFT": 8,
+    "NMS": 5
+  },
+  "actual_compute_ticks": {
+    "ImageMake": 5000,
+    "FFT": 70200,
+    "NMS": 15
+  },
+  "long_term_exact": false,
+  "hard_compute_instances": 8,
+  "compute_function_switches": {
+    "11": 0,
+    "10": 7
+  },
+  "actual_dpr_starts": 13,
+  "failure": null,
+  "DEPLOYMENT_APPROVED": false,
+  "soft_streams": [
+    {
+      "task": "soft_eo_1",
+      "completed": 20,
+      "requested": 20,
+      "dropped": 0,
+      "response_mean": 972.0,
+      "response_max": 1993,
+      "npu_wait_mean": 0.0,
+      "npu_wait_max": 0
+    },
+    {
+      "task": "soft_eo_2",
+      "completed": 5,
+      "requested": 5,
+      "dropped": 0,
+      "response_mean": 3829.8,
+      "response_max": 12093,
+      "npu_wait_mean": 0.0,
+      "npu_wait_max": 0
+    }
+  ],
+  "mode": "MEASURED_REFERENCE",
+  "model_gate": true,
+  "npu_pending_wait_max": 0,
+  "status": "QUALIFIED"
+}

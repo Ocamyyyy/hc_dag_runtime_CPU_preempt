@@ -8,6 +8,65 @@ import sys
 from local_assets import digest, local_path, records_for, verify
 
 
+def periodic_package(root, build, output, validation_log):
+    configuration = json.loads((root / "config/runtime/final_periodic.json").read_text())
+    frozen = (root / "config/runtime" / configuration["deployment_package"]).resolve()
+    if digest(frozen / "manifest.json") != configuration["expected_manifest_sha256"]:
+        raise ValueError("periodic frozen contract pin mismatch")
+    executable = build / "formal_joint_board_test"
+    header = executable.read_bytes()[:20]
+    if int.from_bytes(header[18:20], "little") != 183 or "HC_BUILD_EO_DEVICE:BOOL=ON" not in (build / "CMakeCache.txt").read_text():
+        raise ValueError("real AArch64 SDK-enabled runtime required")
+    if "100% tests passed, 0 tests failed" not in (root / validation_log).read_text():
+        raise ValueError("passing complete software regression required")
+    for directory in ("src", "include", "test"):
+        if any(path.stat().st_mtime_ns > executable.stat().st_mtime_ns for path in (root / directory).rglob("*")
+               if path.is_file() and path.suffix in (".cpp", ".h")):
+            raise ValueError("board binary predates source/header")
+    catalog = json.loads((root / "config/assets/local_assets.json").read_text())
+    records = records_for(catalog, configuration["asset_groups"])
+    references = json.loads((root / "config/applications/eo_reference.json").read_text())
+    names = {item["path"] for item in records}
+    records += [item for item in references["assets"].values() if item["path"] not in names]
+    verify(root, records)
+    output.mkdir(parents=True)
+    files = {item["path"]: local_path(root, item["path"]) for item in records}
+    files["bin/formal_joint_board_test"] = executable
+    for name in ("config/runtime/final_periodic.json", "config/runtime/measured_three_core.conf",
+                 "config/assets/local_assets.json", "config/applications/eo_reference.json",
+                 "config/applications/csa/references/manifest.json", "config/hardware/formal_joint_try9.json",
+                 "tools/check_formal_joint_results.py", "tools/export_runtime_trace.py", "tools/compare_frozen_experiment.py",
+                 "docs/r24_formal_periodic_commands.md", "docs/r24_formal_integration.md", "docs/r24_validation.md"):
+        files[name] = root / name
+    for path in (root / "references/hardware/dual_model_aba").rglob("*"):
+        if path.is_file():
+            files[str(path.relative_to(root))] = path
+    for path in (root / "vendor/dagtest/lib").glob("*.so*"):
+        if path.is_file():
+            files["lib/" + path.name] = path
+    for path in frozen.rglob("*"):
+        if path.is_file():
+            files[str(path.relative_to(root))] = path
+    for name in ("r24_ctest.log", "r24_frozen_verify.json", "r24_contract_sha_crlf_compatible.log", "r24_frozen_feedback_pytest.log", "r24_cross_verified.log", "r24_compare_fixture_test.log", "r24_repeat.log", "r24_host_build.log"):
+        files["validation_reports/" + name] = root / "build" / name
+    for name, source in files.items():
+        target = output / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+    (output / "README.md").write_text((root / "docs/r24_formal_periodic_commands.md").read_text())
+    status = dict(schema="formal-periodic-package-v1", source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip(),
+                  mapping_id="4c31c2b7d7e6b532", manifest_sha256=configuration["expected_manifest_sha256"],
+                  MODEL_EXPERIMENT_READY=True, DEPLOYMENT_APPROVED=False, deployment_assets_complete=True,
+                  duration_ms=300001, planned_jobs=34, planned_nodes=314, requires_resource_model_gap_ack=True,
+                  partial_bins_included=False, firmware_mode="external", physical_parallelism_certified=False,
+                  executable_sha256=digest(executable), board_run_performed=False, contract_changed=False)
+    (output / "PACKAGE_STATUS.json").write_text(json.dumps(status, indent=2)+"\n")
+    (output / "SHA256SUMS").write_text("".join(digest(path)+"  "+str(path.relative_to(output))+"\n"
+        for path in sorted(output.rglob("*")) if path.is_file() and path != output / "SHA256SUMS"))
+    print(json.dumps(status, indent=2))
+    return 0
+
+
 def finite_overlay(root, build, output, validation_log, three_rm=False, final_runtime=False):
     revision = "r22" if final_runtime else "r21" if three_rm else "r20"
     plan = "config/experiments/three_rm_two_jobs.json" if three_rm else "config/experiments/four_rm_two_jobs.json"
@@ -152,6 +211,7 @@ def main():
     parser.add_argument("--finite-overlay", action="store_true", help="only update the finite/phased entry; requires existing r18/r19 assets")
     parser.add_argument("--three-rm-overlay", action="store_true", help="r21 derived functional profile, finite plan and local DPR probe; requires existing full assets")
     parser.add_argument("--runtime-final-overlay", action="store_true", help="r22 runtime/IO and directed handoff candidates; does not certify final parameters")
+    parser.add_argument("--formal-periodic-package", action="store_true", help="complete QHA93608 runtime, localized contract, models/data and SDK; firmware remains external")
     parser.add_argument("--validation-log", type=Path, default=Path("build/r20_ctest_final.log"))
     args = parser.parse_args()
     root = args.root.resolve()
@@ -165,6 +225,10 @@ def main():
         manifest_name = str(manifest_path.relative_to(root))
         hardware = json.loads(manifest_path.read_text())
         requirements = hardware_records(hardware)
+        if args.formal_periodic_package:
+            if args.firmware_mode != "external":
+                raise ValueError("formal periodic package requires user-prepared external firmware")
+            return periodic_package(root, build, output, args.validation_log)
         if args.finite_overlay or args.three_rm_overlay or args.runtime_final_overlay:
             if args.firmware_mode != "external":
                 raise ValueError("finite overlay uses user-prepared external firmware only")

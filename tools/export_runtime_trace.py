@@ -14,7 +14,7 @@ def export_trace(source, destination, rec_resource=99):
     destination.mkdir(parents=True, exist_ok=False)
     columns = {
         "components": ["task_id", "job_id", "node_id", "request_id", "resource_id", "component", "duration_us", "scope"],
-        "nodes": ["task_id", "job_id", "node_id", "request_id", "resource_id", "device_type",
+        "nodes": ["task_id", "job_id", "node_id", "request_id", "resource_id", "rm_id", "device_type",
                   "timing_mode", "logical_budget_us", "logical_service_us", "logical_start_us", "logical_release_us",
                   "sar_mode", "input_source", "output_source", "reference_manifest_sha256", "job_reference_binding_us",
                   "initial_planned_start_us", "initial_planned_end_us", "initial_schedule_revision",
@@ -32,7 +32,7 @@ def export_trace(source, destination, rec_resource=99):
                   "buffer_batch_begin", "buffer_batch_end", "buffer_input_ranges", "buffer_output_ranges", "compute_parameters",
                   "actual_configuration_us", "start_error_us", "end_error_us", "potential_execution_saving_us",
                   "potential_configuration_saving_us", "certified_saving_us", "status", "error_code"],
-        "jobs": ["task_id", "job_id", "release_us", "planned_release_us", "actual_release_us", "release_lateness_us", "actual_release_response_us", "finish_us", "response_us", "deadline_us",
+        "jobs": ["task_id", "job_id", "release_us", "planned_release_us", "actual_release_us", "release_lateness_us", "actual_release_response_us", "initial_predicted_completion_us", "finish_us", "response_us", "deadline_us",
                  "deadline_margin_us", "deadline_miss", "completed_nodes", "total_nodes", "unsettled_nodes", "status",
                  "job_completion_scope", "actual_last_backend_end_us"],
         "resources": ["task_id", "job_id", "node_id", "request_id", "resource_id", "kind", "start_us", "end_us"],
@@ -62,6 +62,7 @@ def export_trace(source, destination, rec_resource=99):
     scheduling_metrics = {}
     job_outcomes, queue_totals = {}, {}
     release_times = {}
+    initial_jobs = {}
     path_credits = {}
     with source.open() as stream:
         for line in stream:
@@ -106,6 +107,10 @@ def export_trace(source, destination, rec_resource=99):
                 if row.get("schema") != "runtime-event-v2":
                     raise ValueError("unsupported event schema")
                 tags, request = row.get("tags", {}), row.get("request_id")
+                if event == "INITIAL_JOB_PREDICTION":
+                    if row["job_id"] in initial_jobs:
+                        raise ValueError("initial Job prediction overwritten")
+                    initial_jobs[row["job_id"]] = int(tags["planned_finish_us"])
                 if event == "RELEASE_TIMING":
                     release_times[row["job_id"]] = dict(planned_release_us=int(tags["planned_release_monotonic_us"])-row["experiment_epoch_monotonic_us"],
                         actual_release_us=int(tags["actual_release_monotonic_us"])-row["experiment_epoch_monotonic_us"],
@@ -214,6 +219,7 @@ def export_trace(source, destination, rec_resource=99):
                                deadline_margin_us=deadline-finish if deadline >= 0 and finish is not None else None, status=event)
                     release = release_times.pop(row["job_id"], {})
                     job.update(release)
+                    job["initial_predicted_completion_us"] = initial_jobs.pop(row["job_id"], None)
                     if release:
                         job["release_us"] = release["planned_release_us"]
                     if release and job["finish_us"] is not None:

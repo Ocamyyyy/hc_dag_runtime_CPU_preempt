@@ -1,0 +1,231 @@
+{
+  "method": "QHA",
+  "seed": 93608,
+  "unique": 384,
+  "duplicates": 25,
+  "seconds": 47.74873610003851,
+  "cpu_seconds": 47.390625,
+  "actual_new_rta_evaluations": 123,
+  "cache_hits": 0,
+  "rta_called": 123,
+  "rta_pass": 83,
+  "best_score": 788.4555331748998,
+  "stop_reason": "unique_budget_reached",
+  "qbit_updates": 0,
+  "final_operator_selection_probabilities": {
+    "LLH1": 0.25,
+    "LLH2": 0.25,
+    "LLH4": 0.25,
+    "LLH5": 0.25
+  },
+  "training_winner": {
+    "label": "batch_1_0_0_0_20_20_1_0_0_0_1_0_1_0_1_1_0_1_1_1_1_0_1_0_10_10_1_1_1_1_0_0_1_1_1_1_1_0_1",
+    "mapping_id": "4c31c2b7d7e6b532",
+    "mapping": {
+      "0:0": 1,
+      "0:1": 0,
+      "0:2": 0,
+      "0:3": 0,
+      "0:4": 20,
+      "0:5": 20,
+      "0:6": 1,
+      "0:7": 0,
+      "1:0": 0,
+      "1:1": 0,
+      "1:2": 1,
+      "1:3": 0,
+      "1:4": 1,
+      "1:5": 0,
+      "1:6": 1,
+      "1:7": 1,
+      "1:8": 0,
+      "1:9": 1,
+      "1:10": 1,
+      "1:11": 1,
+      "1:12": 1,
+      "1:13": 0,
+      "1:14": 1,
+      "1:15": 0,
+      "1:16": 10,
+      "1:17": 10,
+      "1:18": 1,
+      "1:19": 1,
+      "1:20": 1,
+      "1:21": 1,
+      "1:22": 0,
+      "1:23": 0,
+      "1:24": 1,
+      "1:25": 1,
+      "1:26": 1,
+      "1:27": 1,
+      "1:28": 1,
+      "1:29": 0,
+      "1:30": 1
+    },
+    "status": "BOUND_ONLY",
+    "rta_pass": true,
+    "lower_mw": 788.4555331748998,
+    "upper_mw": 788.4555331748998,
+    "has_m2": false,
+    "has_fft": true,
+    "has_nms": false,
+    "hard_functions": [
+      [
+        10,
+        "FFT"
+      ]
+    ],
+    "cpu_cluster_mean_load": 0.3140358093003797,
+    "resource_load": {
+      "0": 0.2079305564815432,
+      "1": 0.4201410621192162,
+      "10": 0.3119425074332342,
+      "11": 0.0,
+      "20": 0.006249895835069416
+    },
+    "rec_load": 0.019439740803455955,
+    "critical_paths": {
+      "hard_eo": 472.0,
+      "hard_sar": 29664.0
+    },
+    "response_ms": {
+      "hard_eo": 503.0,
+      "hard_sar": 70598.0
+    },
+    "blocking": {
+      "hard_eo": {
+        "response_ticks": 503.0,
+        "deadline_ticks": 60000,
+        "hp_interference": 0.0,
+        "self_interference": 31.0,
+        "fpga_lp_blocking": 0.0,
+        "npu_lp_blocking": 0.0
+      },
+      "hard_sar": {
+        "response_ticks": 70598.0,
+        "deadline_ticks": 75000,
+        "hp_interference": 256.0,
+        "self_interference": 40678.0,
+        "fpga_lp_blocking": 0.0,
+        "npu_lp_blocking": 0.0
+      }
+    },
+    "rta_seconds": 0.03406930004712194,
+    "evaluation_seconds": 0.04801440006121993,
+    "error": null
+  },
+  "status": "QUALIFIED",
+  "trace_qualifications": {
+    "BUDGET": {
+      "qualified": true,
+      "window_complete": true,
+      "actual_compute_functions": [
+        "FFT",
+        "ImageMake",
+        "NMS"
+      ],
+      "actual_compute_counts": {
+        "ImageMake": 25,
+        "FFT": 8,
+        "NMS": 5
+      },
+      "actual_compute_ticks": {
+        "ImageMake": 6250,
+        "FFT": 87752,
+        "NMS": 30
+      },
+      "long_term_exact": false,
+      "hard_compute_instances": 8,
+      "compute_function_switches": {
+        "11": 0,
+        "10": 7
+      },
+      "actual_dpr_starts": 13,
+      "failure": null,
+      "DEPLOYMENT_APPROVED": false,
+      "soft_streams": [
+        {
+          "task": "soft_eo_1",
+          "completed": 20,
+          "requested": 20,
+          "dropped": 0,
+          "response_mean": 1143.25,
+          "response_max": 1756,
+          "npu_wait_mean": 0.0,
+          "npu_wait_max": 0
+        },
+        {
+          "task": "soft_eo_2",
+          "completed": 5,
+          "requested": 5,
+          "dropped": 0,
+          "response_mean": 7491.8,
+          "response_max": 22810,
+          "npu_wait_mean": 0.0,
+          "npu_wait_max": 0
+        }
+      ],
+      "mode": "BUDGET",
+      "model_gate": true,
+      "npu_pending_wait_max": 0,
+      "status": "QUALIFIED"
+    },
+    "MEASURED_REFERENCE": {
+      "qualified": true,
+      "window_complete": true,
+      "actual_compute_functions": [
+        "FFT",
+        "ImageMake",
+        "NMS"
+      ],
+      "actual_compute_counts": {
+        "ImageMake": 25,
+        "FFT": 8,
+        "NMS": 5
+      },
+      "actual_compute_ticks": {
+        "ImageMake": 5000,
+        "FFT": 70200,
+        "NMS": 15
+      },
+      "long_term_exact": false,
+      "hard_compute_instances": 8,
+      "compute_function_switches": {
+        "11": 0,
+        "10": 7
+      },
+      "actual_dpr_starts": 13,
+      "failure": null,
+      "DEPLOYMENT_APPROVED": false,
+      "soft_streams": [
+        {
+          "task": "soft_eo_1",
+          "completed": 20,
+          "requested": 20,
+          "dropped": 0,
+          "response_mean": 972.0,
+          "response_max": 1993,
+          "npu_wait_mean": 0.0,
+          "npu_wait_max": 0
+        },
+        {
+          "task": "soft_eo_2",
+          "completed": 5,
+          "requested": 5,
+          "dropped": 0,
+          "response_mean": 3829.8,
+          "response_max": 12093,
+          "npu_wait_mean": 0.0,
+          "npu_wait_max": 0
+        }
+      ],
+      "mode": "MEASURED_REFERENCE",
+      "model_gate": true,
+      "npu_pending_wait_max": 0,
+      "status": "QUALIFIED"
+    }
+  },
+  "EXACT": null,
+  "DEPLOYMENT_APPROVED": false,
+  "runtime_witness_group": "fee224f507feb41e"
+}

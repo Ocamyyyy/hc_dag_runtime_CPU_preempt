@@ -1,0 +1,25 @@
+{
+  "schema": "formal-pilot-single-job-v1",
+  "deployment_package": "../../references/chapter4/r22_qha93608_board_candidate_20261231",
+  "expected_manifest_sha256": "ef219a2be95a982cfd1f152f90f0925f83f82cc3888b5b26834e920792821b08",
+  "frozen_selected_budgets": true,
+  "requires_resource_model_ack": true,
+  "rp_image_phases": true,
+  "topology": "measured_three_core.conf",
+  "asset_manifest": "../assets/local_assets.json",
+  "asset_groups": ["sar", "sar-reference", "eo", "eo-soft"],
+  "sar_reference_manifest": "../applications/csa/references/manifest.json",
+  "soft_model_json": "../../data/eo/soft/assets/YoloV5_s_352x640_8_BY.json",
+  "soft_model_raw": "../../data/eo/soft/assets/YoloV5_s_352x640_8_BY.raw",
+  "npu_switch_evidence": "../../references/hardware/dual_model_aba/review.json",
+  "rm_bindings": [
+    {"resource_id":10,"rm":"FFT","rp_id":0,"configuration_id":100},
+    {"resource_id":10,"rm":"NMS","rp_id":0,"configuration_id":101},
+    {"resource_id":11,"rm":"M2","rp_id":1,"configuration_id":200},
+    {"resource_id":11,"rm":"ImageMake","rp_id":1,"configuration_id":201}
+  ],
+  "execution_blockers": [],
+  "MODEL_EXPERIMENT_READY": true,
+  "DEPLOYMENT_APPROVED": false,
+  "experiment_scope": "BOUNDED_BOARD_CANDIDATE_REQUIRES_ACKNOWLEDGED_RESOURCE_MODEL_GAP_NOT_HARD_REALTIME_CERTIFICATION"
+}

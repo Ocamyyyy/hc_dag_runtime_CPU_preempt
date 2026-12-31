@@ -1,0 +1,17 @@
+{
+  "version": "r22-formal-analysis-v1",
+  "population": "all 30 saved search identities; runtime failures remain in training-objective statistics",
+  "primary_reference": "independent finite-pool qualified TIME_FIRST, no energy ranking",
+  "secondary_reference": "raw unrestricted TIME_FIRST, explicitly outside Hard FPGA qualification",
+  "metrics": [
+    "mean",
+    "sample standard deviation",
+    "median",
+    "min",
+    "max"
+  ],
+  "paired_comparisons": "same seed; QHA-RANDOM, QHA-LLH_ONLY, RANDOM-LLH_ONLY; upper-objective differences, wins/ties/losses at 1e-8mW, exact two-sided sign test, Holm adjustment",
+  "figures": "600 dpi JPG and vector PDF; Chinese Microsoft YaHei; coral/navy/green/yellow palette; no seeds or redundant engineering status text",
+  "no_survivorship_filter": true,
+  "EXACT": "N/A until canonical cycle confirmation; no partial mean substitution"
+}

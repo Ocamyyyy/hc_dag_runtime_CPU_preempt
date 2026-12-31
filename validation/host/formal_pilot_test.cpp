@@ -42,17 +42,19 @@ int main(int argc,char** argv) {
         const std::string mode=argc==3?argv[2]:"legacy";
         const bool four_rm=mode!="legacy";
         const bool timer_mode=mode=="--timer";
-        const bool window_mode=mode=="--window";
+        const bool frozen_r22=mode=="--qha93608";
+        const bool window_mode=mode=="--window"||frozen_r22;
         const bool three_rm=mode=="--three-rm";
         const bool two_jobs=mode=="--two-jobs"||three_rm;
         const bool initialize_only=mode=="--initialize";
         const bool first_submit=mode=="--first-submit";
-        auto deployment=chapter4::FrozenDeployment::load((source/(four_rm?
+        auto deployment=chapter4::FrozenDeployment::load((source/(frozen_r22?
+            "references/chapter4/r22_qha93608_board_candidate_20261231":four_rm?
             "references/chapter4/calibrated_r4_four_rm_single_job_20261230":
             "references/chapter4/formal_dual_soft_20261229_v2")).string());
-        if(four_rm)check(deployment.mapping_id=="2a7ede9ec8ea6e45"&&deployment.manifest_sha256==
+        if(four_rm&&!frozen_r22)check(deployment.mapping_id=="2a7ede9ec8ea6e45"&&deployment.manifest_sha256==
             "bc67ea6e49a98587a75ade3d1d1fc095307e161816985daf4e8c89ae36e81480","actual four-RM manifest identity");
-        if(four_rm){
+        if(four_rm&&!frozen_r22){
             auto directed=deployment;
             apply_formal_pilot_phases(directed,{{0,42000},{1,0},{2,44000},{3,46000}});
             check(directed.contract.tasks.at(0).offset==42000&&directed.contract.tasks.at(1).offset==0,
@@ -97,7 +99,12 @@ int main(int argc,char** argv) {
             bool rejected=false;try{invalid.validate(deployment);}catch(const std::invalid_argument&){rejected=true;}
             check(rejected,"invalid finite range rejected");
         }
-        if(window_mode){
+        if(frozen_r22){
+            const auto releases=chapter4::experiment_release_counts(deployment,false,300001);
+            check(releases.at(0)==5&&releases.at(1)==4&&releases.at(2)==20&&releases.at(3)==5,"frozen 34 Job periodic plan");
+            check(deployment.mapping_id=="4c31c2b7d7e6b532"&&deployment.contract.frozen_wait_window_feedback,"frozen mapping and feedback policy");
+            check(deployment.contract.tasks.at(0).nodes.at(1).type==NodeType::CPU,"Hard EO ImageMake uses selected CPU mapping, not old FPGA override");
+        }else if(window_mode){
             const auto existing=chapter4::experiment_release_counts(deployment,false,300001,nullptr,true);
             check(existing.at(0)==5&&existing.at(1)==2&&existing.at(2)==5&&existing.at(3)==5,
                 "existing frozen contract has 17 releases, not an invented 34");
@@ -122,7 +129,7 @@ int main(int argc,char** argv) {
             std::set<std::pair<int,int>> configured;
             for(const auto& task:tasks)for(const auto& node:task.second->nodes)
                 if(node.node_type==NodeType::FPGA)configured.insert({node.assigned_resource_id,node.configuration_id});
-            const std::set<std::pair<int,int>> expected=three_rm?std::set<std::pair<int,int>>{{10,100},{10,101},{11,201}}:
+            const std::set<std::pair<int,int>> expected=three_rm||frozen_r22?std::set<std::pair<int,int>>{{10,100},{10,101},{11,201}}:
                 std::set<std::pair<int,int>>{{10,100},{10,101},{11,200},{11,201}};
             check(configured==expected,"mapping RM identities covered by protocol fixture");
             if(three_rm){
@@ -180,7 +187,7 @@ int main(int argc,char** argv) {
         std::set<const BufferStorage*> identities;std::map<int,unsigned> factories;
         devices.payload_factory=[&](int identity,uint64_t sequence){
             std::lock_guard<std::mutex> guard(factory_mutex);
-            check(sequence>=1&&sequence<=(window_mode?10u:two_jobs?2u:1u),"bounded periodic identities");++factories[identity];RuntimeEvent event;
+            check(sequence>=1&&sequence<=(frozen_r22?20u:window_mode?10u:two_jobs?2u:1u),"bounded periodic identities");++factories[identity];RuntimeEvent event;
             for(const auto& node:tasks.at(identity)->nodes) {
                 auto payload=std::make_shared<InvocationPayload>();payload->contract_version="fixture";
                 auto output=std::make_shared<BufferStorage>(8);
@@ -194,7 +201,7 @@ int main(int argc,char** argv) {
         };
         ExperimentOptions options;options.single_job=true;options.window_end=deployment.window_end;options.timeout_ms=20000;
         if(two_jobs){options.single_job=false;options.finite_release_plan=finite;options.timeout_ms=70000;}
-        if(window_mode){options.single_job=false;options.duration_ms=3000;options.functional_window=true;options.timeout_ms=20000;}
+        if(window_mode){options.single_job=false;options.duration_ms=3000;options.functional_window=!frozen_r22;options.timeout_ms=20000;}
         options.initialize_only=initialize_only;options.first_submission_only=first_submit;
         options.scope=ExperimentScope::HOST_PROTOCOL_VALIDATION;options.output_directory=(scratch/"run").string();
         const int result=run_formal_experiment(deployment,tasks,topology,devices,options);
@@ -202,7 +209,7 @@ int main(int argc,char** argv) {
         check(result==0,"51-node generic Runtime protocol completion; not real SAR/EO devices");
         if(window_mode){
             std::ifstream summary(scratch/"run/summary.json");const auto report=nlohmann::json::parse(summary);
-            check(report.at("released_jobs")==34&&report.at("completed_nodes")==324,"34 Jobs and independent full DAG instances complete");
+            check(report.at("released_jobs")==34&&report.at("completed_nodes")== (frozen_r22?314:324),"34 Jobs and independent full DAG instances complete");
             check(report.at("live_jobs")==0&&report.at("live_requests")==0&&report.at("live_hard_predictions")==0,"window drains and retires live state");
             std::ifstream drain(scratch/"run/drain_summary.json");const auto drained=nlohmann::json::parse(drain);
             check(drained.at("window_closed").get<bool>()&&drained.at("resources_settled").get<bool>(),"separate boundary and drain reports");
@@ -219,7 +226,7 @@ int main(int argc,char** argv) {
             check(report.at("execution_scope")=="HOST_PROTOCOL_VALIDATION"&&report.at("timed_npu_completed_nodes")==4&&
                   !report.at("npu_hardware_inference").get<bool>(),"host protocol is never relabelled real hardware execution");
         }
-        check(preparations==1&&factories.size()==4&&storage.size()==(window_mode?324u:two_jobs?102u:51u),"one initialization; independent finite contexts");
+        check(preparations==1&&factories.size()==4&&storage.size()==(frozen_r22?314u:window_mode?324u:two_jobs?102u:51u),"one initialization; independent finite contexts");
         if(two_jobs){
             std::ifstream stream(scratch/"run/summary.json");nlohmann::json report;stream>>report;
             check(report.at("completed_jobs")==8&&report.at("completed_nodes")==102&&report.at("jobs").size()==8,

@@ -1,0 +1,26 @@
+{
+  "MODEL_EXPERIMENT_READY": true,
+  "DEPLOYMENT_APPROVED": false,
+  "model": {
+    "CPU": "preemptive fixed-priority",
+    "RP": "per-RP nonpreemptive config+compute",
+    "NPU": "single nonpreemptive; no Rec",
+    "Rec": "one mutually exclusive configuration interface"
+  },
+  "actual_W3": {
+    "status": "REQUIRES_MAINLINE2_REVIEW",
+    "strict_global_serial_model_matches_trace": false,
+    "source": "deployment_evidence/r22_resource_constraints.json",
+    "no_proof_of_arbitrary_RP_RP_NPU_or_compute_DPR_parallelism": true
+  },
+  "requires": [
+    "confirm W3 protection granularity and frame-boundary leases",
+    "CPU physical affinity and service-time conditions",
+    "DMA/DDR/Buffer ownership and bounded waits",
+    "four SAR releases require cache/archive review beyond two jobs",
+    "actual event/overrun/reuse feedback integration"
+  ],
+  "no_NPU_session_DPR_ban": true,
+  "no_hardware_fallback": true,
+  "original_formal_results_unchanged": true
+}

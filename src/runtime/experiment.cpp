@@ -150,11 +150,14 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
             {"source_sha256",deployment.contract.source_sha256},{"release",deployment.release},
             {"release_commit",deployment.release_commit},{"mapping_id",deployment.mapping_id},
             {"functional_profile_sha256",deployment.functional_profile_sha256},{"parent_mapping_id",deployment.parent_mapping_id},
-            {"old_mapping_rta_inherited",deployment.functional_profile_sha256.empty()},
+            {"old_mapping_rta_inherited",deployment.functional_profile_sha256.empty()&&!deployment.contract.frozen_wait_window_feedback},
+            {"rta_source_manifest_sha256",deployment.manifest_sha256},
             {"manifest_sha256",deployment.manifest_sha256},
             {"timing_mode",options.timing_mode == RuntimeTimingMode::ACTUAL_FEEDBACK ? "ACTUAL_FEEDBACK" : "CONSERVATIVE_COMPATIBLE"},
             {"configuration_reuse",options.configuration_reuse},{"soft_queue_capacity",options.soft_queue_capacity},
-            {"feedback_certificate",scheduler->actual_feedback() ? "PRIORITY_RESOURCE_OR_SERIAL_ENVELOPE_V2" : "NONE"}});
+            {"feedback_certificate",deployment.contract.frozen_wait_window_feedback?
+                "FROZEN_WAIT_WINDOW_PRIORITY_GUARD_PHYSICAL_EXTENSION_NOT_A_NEW_RTA_CERTIFICATE":
+                scheduler->actual_feedback() ? "PRIORITY_RESOURCE_OR_SERIAL_ENVELOPE_V2" : "NONE"}});
         if(finite) {
             Json plan{{"schema","formal-finite-execution-plan-v1"},{"source_sha256",finite->source_sha256},
                 {"parent_manifest_sha256",finite->manifest_sha256},{"mapping_id",finite->mapping_id},

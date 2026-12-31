@@ -1,0 +1,83 @@
+{
+  "epoch_unit": "ms",
+  "window": [
+    0,
+    300001
+  ],
+  "tasks": [
+    {
+      "name": "hard_sar",
+      "criticality": "hard",
+      "period_ms": 75001,
+      "offset_ms": 0,
+      "deadline_ms": 75000,
+      "priority": 1,
+      "releases_ms": [
+        0,
+        75001,
+        150002,
+        225003
+      ]
+    },
+    {
+      "name": "hard_eo",
+      "criticality": "hard",
+      "period_ms": 60001,
+      "offset_ms": 0,
+      "deadline_ms": 60000,
+      "priority": 0,
+      "releases_ms": [
+        0,
+        60001,
+        120002,
+        180003,
+        240004
+      ]
+    },
+    {
+      "name": "soft_eo_1",
+      "criticality": "soft",
+      "period_ms": 15000,
+      "offset_ms": 7300,
+      "deadline_ms": null,
+      "priority": 2,
+      "releases_ms": [
+        7300,
+        22300,
+        37300,
+        52300,
+        67300,
+        82300,
+        97300,
+        112300,
+        127300,
+        142300,
+        157300,
+        172300,
+        187300,
+        202300,
+        217300,
+        232300,
+        247300,
+        262300,
+        277300,
+        292300
+      ]
+    },
+    {
+      "name": "soft_eo_2",
+      "criticality": "soft",
+      "period_ms": 60000,
+      "offset_ms": 14800,
+      "deadline_ms": null,
+      "priority": 2,
+      "releases_ms": [
+        14800,
+        74800,
+        134800,
+        194800,
+        254800
+      ]
+    }
+  ]
+}

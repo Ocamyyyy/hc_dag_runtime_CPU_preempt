@@ -32,6 +32,7 @@ struct Options {
     bool run{false},inspect{false},single{true},single_requested{false},periodic{false},verify_assets{false};
     bool timeout_requested{false};
     bool duration_requested{false},functional_window{false};
+    bool acknowledge_resource_model_gap{false};
     unsigned sar_output_slots{4};
     bool experimental_npu_dpr{false},acknowledge_unverified_dpr{false};
     std::string firmware_root{"/lib/firmware"};
@@ -57,6 +58,7 @@ Options parse(int argc,char** argv) {
         else if(option=="--single-job"){result.single=true;result.single_requested=true;}
         else if(option=="--periodic"){result.periodic=true;result.single=false;}
         else if(option=="--functional-window")result.functional_window=true;
+        else if(option=="--acknowledge-resource-model-gap")result.acknowledge_resource_model_gap=true;
         else if(option=="--verify-assets")result.verify_assets=true;
         else if(option=="--require-rp-handoff")result.require_handoff=true;
         else if(option=="--no-rm-reuse"){result.configuration_reuse=false;result.reuse_requested=true;}
@@ -327,6 +329,12 @@ int main(int argc,char** argv) {
         if(hashed)throw std::runtime_error("running executable SHA unavailable");
         report["executable_sha256"]=executable_hash;
         report["npu_mode"]=options.npu_mode;
+        report["MODEL_EXPERIMENT_READY"]=deployment.contract.frozen_wait_window_feedback;
+        report["DEPLOYMENT_APPROVED"]=false;
+        report["resource_model_gap_acknowledged"]=options.acknowledge_resource_model_gap;
+        report["scheduler_implementation"]="chapter4::FormalScheduler";
+        report["feedback_semantics"]=deployment.contract.frozen_wait_window_feedback?
+            "FROZEN_WAIT_WINDOW_PLUS_PRIORITY_RESIDUAL_GUARD_WITH_CONSERVATIVE_DEVICE_PROGRESS":"LEGACY_ACTUAL_FEEDBACK_ENVELOPE";
         report["npu_hardware_inference"]=!mapping.npu_timing;
         report["npu_sdk_sessions_created"]=mapping.npu_timing?Json(0):Json(nullptr);
         report["npu_timing_parameters"]=Json::array();
@@ -343,7 +351,8 @@ int main(int argc,char** argv) {
         report["single_job_only_contract"]=deployment.single_job_only;
         report["functional_profile_sha256"]=deployment.functional_profile_sha256;
         report["parent_mapping_id"]=deployment.parent_mapping_id;
-        report["old_rta_and_initial_slack_inherited"]=deployment.functional_profile_sha256.empty();
+        report["old_rta_and_initial_slack_inherited"]=deployment.functional_profile_sha256.empty()&&!deployment.contract.frozen_wait_window_feedback;
+        report["rta_source_manifest_sha256"]=deployment.manifest_sha256;
         report["initial_slack_policy"]=deployment.functional_profile_sha256.empty()?"FROZEN_PARENT":"ZERO_WITH_EXISTING_ACTUAL_FEEDBACK_CERTIFICATION";
         report["soft352_writer_phases_enabled"]=mapping.rp_image_phases;
         report["local_dpr_concurrent_runtime_qualified"]=false;
@@ -447,11 +456,19 @@ int main(int argc,char** argv) {
                 {"lease_present",lease},{"recovery_required",recovery},{"read_only_check",true}};
             if(lease||recovery)errors.push_back("W3 current-boot lease/recovery record retained; full cold recovery required, no retry/deletion");
         }
-        if(config.contains("calibration_parameters")){
+        if(deployment.contract.frozen_wait_window_feedback&&config.value("frozen_selected_budgets",false)){
+            report["calibration_budget_match"]=true;
+            report["calibration_budget_match_scope"]="SHA_PINNED_SELECTED_EXECUTION_BUDGET_AND_RTA_PATHS_NOT_OLD_R4_PARAMETERS";
+        }else if(config.contains("calibration_parameters")){
             try{chapter4::validate_reserved_demands(deployment.contract,local(options.root,config_path.parent_path()/config.at("calibration_parameters").get<std::string>()).string(),
                 {{0,"hard_eo"},{1,"hard_sar"},{2,"soft_eo"},{3,"soft_eo"}});report["calibration_budget_match"]=true;}
             catch(const std::exception& error){report["calibration_budget_match"]=false;errors.push_back(std::string("NEW_FREEZE_REQUIRED: ")+error.what());}
         }else{report["calibration_budget_match"]=false;errors.push_back("NEW_FREEZE_REQUIRED: calibration_parameters must be bound to a reviewed frozen deployment");}
+        if(config.value("requires_resource_model_ack",false)&&!options.acknowledge_resource_model_gap)
+            errors.push_back("DEPLOYMENT_APPROVED=false: explicit --acknowledge-resource-model-gap required for the bounded research experiment, not a Hard guarantee");
+        if(deployment.contract.frozen_wait_window_feedback&&(!options.duration_requested||options.functional_window||
+            !options.functional_profile.empty()||options.npu_mode!="real"||options.device_mode!="rp-phased"||options.timing_mode!="ACTUAL_FEEDBACK"))
+            errors.push_back("frozen QHA93608 experiment requires duration, real NPU, staged RP and ACTUAL_FEEDBACK without functional overrides");
         if(!eo_sdk_available())errors.push_back("AArch64 real EO/SDK adapter not compiled");
         if(!all_bindings)errors.push_back("one or more real function/resource/CPU safe-point bindings missing");
         if(!assets_valid)errors.push_back("missing or mismatched local model/input/reference/SDK asset package");
@@ -607,6 +624,7 @@ int main(int argc,char** argv) {
                 for(const auto& node:tasks.at(identity)->nodes){
                     auto invocation=std::make_shared<InvocationPayload>(*std::dynamic_pointer_cast<const InvocationPayload>(event.node_payloads.at(node.node_id)));
                     invocation->trace_tags["task_stream_id"]=std::to_string(identity);
+                    invocation->trace_tags["rm_id"]=std::to_string(node.configuration_id);
                     invocation->trace_tags["lease_mode"]=options.lease_mode;
                     invocation->trace_tags["sar_reference_storage"]=identity==1?options.reference_storage:"not_applicable";
                     if(node.node_type==NodeType::FPGA||(node.node_type==NodeType::NPU&&!mapping.npu_timing))

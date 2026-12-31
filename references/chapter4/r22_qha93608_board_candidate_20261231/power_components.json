@@ -1,0 +1,70 @@
+{
+  "cpu_dynamic_mw": 185.0575303440769,
+  "npu_pl_resident_and_activity_mw": 554.8147418209696,
+  "fpga_dynamic_increment_mw": 5.824261009853202,
+  "rp": [
+    {
+      "resource": 10,
+      "configuration_utilization": 0.015546459380541593,
+      "execution_utilization": 0.23399688004159944,
+      "gap_utilization": 0.750456660577859,
+      "execution_baseline_mw": 9.934337542166103,
+      "resident_baseline_lower_mw": 41.79497506699911,
+      "resident_baseline_upper_mw": 41.79497506699911,
+      "reconfiguration_lp_lower_mw": 0.6600249330008933,
+      "reconfiguration_lp_upper_mw": 0.6600249330008933,
+      "fpga_dynamic_increment_mw": 5.824261009853202
+    },
+    {
+      "resource": 11,
+      "configuration_utilization": 0.0,
+      "execution_utilization": 0.0,
+      "gap_utilization": 1.0,
+      "execution_baseline_mw": 0.0,
+      "resident_baseline_lower_mw": 0.304,
+      "resident_baseline_upper_mw": 0.304,
+      "reconfiguration_lp_lower_mw": 0.0,
+      "reconfiguration_lp_upper_mw": 0.0,
+      "fpga_dynamic_increment_mw": 0.0
+    }
+  ],
+  "total_bounds": {
+    "base": {
+      "lower_mw": 788.4555331748998,
+      "upper_mw": 788.4555331748998
+    },
+    "transition_lp": {
+      "lower_mw": 788.4555331748998,
+      "upper_mw": 788.4555331748998
+    },
+    "lp_m3": {
+      "lower_mw": 788.4555331748998,
+      "upper_mw": 788.4555331748998
+    },
+    "lp_m4": {
+      "lower_mw": 788.4555331748998,
+      "upper_mw": 788.4555331748998
+    },
+    "intersection": {
+      "lower_mw": 788.4555331748998,
+      "upper_mw": 788.4555331748998
+    },
+    "response_bounds": [
+      [
+        0,
+        503
+      ],
+      [
+        1,
+        70598
+      ]
+    ],
+    "base_seconds": 8.489994797855616e-05,
+    "lp_seconds": 0.006402899976819754,
+    "m3_seconds": 9.109999518841505e-05,
+    "m4_seconds": 5.789997521787882e-05,
+    "m3_certified_fraction": 0.058705883921547714,
+    "m4_certified_fraction": 0.058705883921547714
+  },
+  "scope": "Exact fixed-activity terms plus conservative component ranges; no trace-based tightening"
+}

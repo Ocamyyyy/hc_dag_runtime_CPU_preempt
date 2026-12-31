@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Chapter 4 RuntimeManager model handoff",
+  "type": "object",
+  "required": [
+    "schema",
+    "parameter_status",
+    "parameter_version",
+    "tick_ns",
+    "hard_tasks",
+    "soft_tasks",
+    "hard_rta",
+    "resources",
+    "initial_rp_state",
+    "power",
+    "bounds_mw",
+    "activity_model",
+    "protocol",
+    "soft_npu_admission",
+    "sources",
+    "input_sha256"
+  ],
+  "properties": {
+    "schema": {
+      "const": "chapter4-runtime-manager-v1"
+    },
+    "parameter_status": {
+      "enum": [
+        "TEST_ONLY",
+        "ENGINEERING_ASSUMPTION"
+      ]
+    },
+    "parameter_version": {
+      "type": "string"
+    },
+    "tick_ns": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "input_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "hard_tasks": {
+      "type": "array"
+    },
+    "soft_tasks": {
+      "type": "array"
+    },
+    "hard_rta": {
+      "type": "object"
+    },
+    "resources": {
+      "type": "object",
+      "required": [
+        "cpu",
+        "rp",
+        "npu",
+        "rec"
+      ]
+    },
+    "activity_model": {
+      "type": "object"
+    },
+    "protocol": {
+      "type": "object",
+      "required": [
+        "order",
+        "budget",
+        "replan"
+      ]
+    },
+    "soft_npu_admission": {
+      "const": "UNIFIED_WAIT_WINDOW_RESERVATION_V1"
+    },
+    "sources": {
+      "type": "array"
+    }
+  }
+}

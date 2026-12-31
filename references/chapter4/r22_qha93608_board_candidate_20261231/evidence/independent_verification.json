@@ -1,0 +1,42 @@
+{
+  "status": "VERIFIED",
+  "RTA_RECOMPUTED": true,
+  "ENERGY_RECOMPUTED": true,
+  "PATH_SLACK_EQUAL": true,
+  "DAG_NODES": 51,
+  "modes": {
+    "BUDGET": {
+      "node_instances": {
+        "ImageMake": 25,
+        "FFT": 8,
+        "NMS": 5
+      },
+      "batches": {
+        "ImageMake": 25,
+        "FFT": 8,
+        "NMS": 5
+      },
+      "hard_completed": 9,
+      "soft_completed": 25,
+      "dpr": 13,
+      "reuse": 25
+    },
+    "MEASURED_REFERENCE": {
+      "node_instances": {
+        "ImageMake": 25,
+        "FFT": 8,
+        "NMS": 5
+      },
+      "batches": {
+        "ImageMake": 25,
+        "FFT": 8,
+        "NMS": 5
+      },
+      "hard_completed": 9,
+      "soft_completed": 25,
+      "dpr": 13,
+      "reuse": 25
+    }
+  },
+  "DEPLOYMENT_APPROVED": false
+}

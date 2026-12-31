@@ -223,7 +223,16 @@ void cached_output_reuse(){
         invocation->outputs={{"s7_output","unit",target,0,33554432,BufferAccess::WRITE}};
         return std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>>{{"S7_0",invocation}};};
     for(unsigned job=0;job<6;++job){
-        auto current=payload();references.bind_cached_outputs(current,directory);
+        auto current=payload();bool bound=false;
+        const auto capacity_deadline=std::chrono::steady_clock::now()+std::chrono::seconds(3);
+        while(!bound&&std::chrono::steady_clock::now()<capacity_deadline){
+            try{references.bind_cached_outputs(current,directory);bound=true;}
+            catch(const std::runtime_error& error){
+                if(std::string(error.what()).find("SAR output capacity exhausted")!=0)throw;
+                std::this_thread::yield();
+            }
+        }
+        check(bound,"capacity released after actual storage destructor, not just weak_ptr expiration");
         auto buffer=std::dynamic_pointer_cast<const InvocationPayload>(current.at("S7_0"))->outputs[0].storage;
         buffer->validity=BufferValidity::VALID;std::weak_ptr<BufferStorage> retained=buffer;
         bool rejected=false;try{auto competing=payload();references.bind_cached_outputs(competing,directory);}catch(const std::runtime_error&){rejected=true;}

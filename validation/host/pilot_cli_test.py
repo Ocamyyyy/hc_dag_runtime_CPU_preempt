@@ -5,6 +5,7 @@ import sys
 import tempfile
 import shutil
 import hashlib
+import csv
 
 
 def main():
@@ -90,6 +91,55 @@ def main():
         assert [task["release_count"] for task in window["tasks"]] == [5, 2, 5, 5]
         assert window["minimum_window_timeout_ms"] == 420001 and window["duration_ms"] == 300001
         assert window["sar_output_slots"] == 4 and not window["periodic_deadline_certified"]
+        frozen = subprocess.run([executable, "--root", source, "--inspect-only", "--configuration", "config/runtime/final_periodic.json",
+                                 "--duration-ms", "300001", "--timeout-ms", "600000", "--device-mode", "rp-phased",
+                                 "--npu-mode", "real", "--sar-reference-storage", "hybrid-bounded", "--lease-mode", "ownership-checkpoint",
+                                 "--acknowledge-resource-model-gap"], capture_output=True, text=True, check=True)
+        frozen = json.loads(frozen.stdout)
+        assert frozen["deployment"]["mapping_id"] == "4c31c2b7d7e6b532"
+        assert frozen["scheduled_computation_nodes"] == 314 and [item["release_count"] for item in frozen["tasks"]] == [5, 4, 20, 5]
+        assert frozen["calibration_budget_match"] and not frozen["DEPLOYMENT_APPROVED"]
+        assert frozen["feedback_semantics"].startswith("FROZEN_WAIT_WINDOW")
+        compared = subprocess.run([sys.executable, str(Path(source) / "tools/compare_frozen_experiment.py"),
+                                  "--contract", str(Path(source) / "references/chapter4/r22_qha93608_board_candidate_20261231"),
+                                  "--output", str(Path(scratch) / "frozen-comparison")], capture_output=True, text=True, check=True)
+        comparison = json.loads(compared.stdout)
+        assert comparison["per_mode_nodes"] == {"BUDGET":314,"MEASURED_REFERENCE":314}
+        fixture = Path(scratch) / "comparison-fixture"
+        (fixture / "export").mkdir(parents=True)
+        contract = Path(source) / "references/chapter4/r22_qha93608_board_candidate_20261231"
+        interface = json.loads((contract / "runtime_interface.json").read_text())
+        names = {item["task_id"]:item["name"] for item in frozen["tasks"]}
+        (fixture / "initialization.json").write_text(json.dumps(dict(
+            manifest_sha256=frozen["deployment"]["manifest_sha256"], mapping_id=frozen["deployment"]["mapping_id"], tick_ns=interface["tick_ns"])))
+        (fixture / "events.jsonl.status.json").write_text('{"complete":true}')
+        event = dict(task_id=names[3],job_id=names[3]+"_job1",node_id="E4_NMS",resource_id=10,request_id=1)
+        (fixture / "events.jsonl").write_text("\n".join(json.dumps(dict(event,**item)) for item in (
+            dict(event="CONFIG_BEGIN",time_us=1),dict(event="CONFIG_COMPLETE",time_us=3,start_us=1,end_us=3),
+            dict(event="CONFIG_REUSE",time_us=5))))
+        for filename in ("nodes", "jobs"):
+            with (contract / "simulation_reference/BUDGET" / (filename+".csv")).open(encoding="utf-8-sig",newline="") as stream:
+                references = list(csv.DictReader(stream))
+            rows = []
+            for item in references:
+                task, sequence = int(item["task_id"]),int(item["job_id"])
+                row = dict(task_id=names[task],job_id=names[task]+"_job"+str(sequence))
+                if filename == "nodes":
+                    row.update(node_id=interface["external_node_ids"][str(task)+":"+item["node_id"]],
+                               actual_start_us=int(item["start"])*1000,actual_end_us=int(item["completion"])*1000)
+                else:
+                    row.update(response_us=int(item["response"])*1000,status="COMPLETED")
+                rows.append(row)
+            with (fixture / "export" / (filename+".csv")).open("w",newline="") as stream:
+                writer=csv.DictWriter(stream,fieldnames=list(rows[0]));writer.writeheader();writer.writerows(rows)
+        (fixture / "export/resources.csv").write_text("resource_id,start_us,end_us\n")
+        aligned = subprocess.run([sys.executable,str(Path(source)/"tools/compare_frozen_experiment.py"),
+                                  "--contract",str(contract),"--run",str(fixture),"--output",str(Path(scratch)/"fixture-aligned")],
+                                 capture_output=True,text=True,check=True)
+        assert json.loads(aligned.stdout)["missing_board_nodes"] == 0
+        with (Path(scratch)/"fixture-aligned/rp_configuration_history.csv").open(encoding="utf-8-sig",newline="") as stream:
+            history=list(csv.DictReader(stream))
+        assert [item["actual_DPR"] for item in history] == ["True","False"]
         assert [item["offset_us"] for item in directed["tasks"]] == [20000000, 0, 80000000, 85000000]
         assert finite["minimum_timeout_ms"] == 420001 and finite["timeout_ms"] == 600000
         for extra in (["--single-job"], ["--periodic"], ["--timeout-ms", "300000"], ["--device-mode", "serial"]):

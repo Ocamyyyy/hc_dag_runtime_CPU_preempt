@@ -1,0 +1,13 @@
+﻿task,node,resource,kind,rm,execution_ticks,reconfiguration_ticks
+soft_eo_1,E0_PREPARE,,cpu,,308,0
+soft_eo_1,E1_IMAGEMake,11,fpga,ImageMake,250,645
+soft_eo_1,E2_NPU,20,npu,,522,0
+soft_eo_1,E3_DECODE,,cpu,,27,0
+soft_eo_1,E4_NMS,,cpu,,2,0
+soft_eo_1,E5_RESULT,,cpu,,2,0
+soft_eo_2,E0_PREPARE,,cpu,,308,0
+soft_eo_2,E1_IMAGEMake,11,fpga,ImageMake,250,645
+soft_eo_2,E2_NPU,20,npu,,522,0
+soft_eo_2,E3_DECODE,,cpu,,27,0
+soft_eo_2,E4_NMS,10,fpga,NMS,6,771
+soft_eo_2,E5_RESULT,,cpu,,2,0

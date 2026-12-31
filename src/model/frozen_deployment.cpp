@@ -133,13 +133,14 @@ FrozenDeployment FrozenDeployment::load(const std::string& package_root,const st
     const auto manifest_path=root/"manifest.json";
     const auto identity=file_digest(manifest_path);
     const bool functional=identity=="bc67ea6e49a98587a75ade3d1d1fc095307e161816985daf4e8c89ae36e81480";
+    const bool r22=identity=="ef219a2be95a982cfd1f152f90f0925f83f82cc3888b5b26834e920792821b08";
     const bool version2=identity=="70a51eeb9816710e1a118944f31a7b1b60707c097cf0f2b5b909799d97b79004";
     const bool external=!expected_manifest_sha256.empty();
     if(external && (expected_manifest_sha256.size()!=64 || identity!=expected_manifest_sha256))throw std::invalid_argument("deployment manifest differs from explicit pin");
-    if(!external && !functional && !version2 && identity!="7fa8bbb8ea44ac410f4276dce654592763f18da7425e881da60bdab23c85eae1")
+    if(!external && !r22 && !functional && !version2 && identity!="7fa8bbb8ea44ac410f4276dce654592763f18da7425e881da60bdab23c85eae1")
         throw std::invalid_argument("manifest differs from pinned formal v1/v2 deployment");
     std::ifstream manifest_stream(manifest_path);const auto manifest=Json::parse(manifest_stream);
-    if(!external && !functional && manifest.at("release")!=(version2?"chapter4-formal-dual-soft-20261229-v2":"chapter4-formal-dual-soft-20261229"))
+    if(!external && !r22 && !functional && manifest.at("release")!=(version2?"chapter4-formal-dual-soft-20261229-v2":"chapter4-formal-dual-soft-20261229"))
         throw std::invalid_argument("wrong frozen release");
     if(!external && version2 && (manifest.at("candidate").at("mapping_id")!="72ee495fa78ee209" ||
         manifest.at("candidate").at("seed")!=91834))throw std::invalid_argument("wrong v2 QHA candidate");
@@ -168,6 +169,39 @@ FrozenDeployment FrozenDeployment::load(const std::string& package_root,const st
     for(const auto& entry:std::filesystem::recursive_directory_iterator(root))
         if(entry.is_symlink() || (entry.is_regular_file() && !expected.count(entry.path().lexically_relative(root).generic_string())))
             throw std::invalid_argument("unexpected frozen package entry");
+    if(r22){
+        const auto read=[&](const char* name){std::ifstream stream(root/name);return Json::parse(stream);};
+        const auto interface=read("runtime_interface.json"),plan=read("release_plan.json"),budgets=read("execution_budget.json");
+        if(manifest.at("candidate").at("mapping_id")!="4c31c2b7d7e6b532"||manifest.at("MODEL_EXPERIMENT_READY")!=true||
+            manifest.at("DEPLOYMENT_APPROVED")!=false||interface.at("DEPLOYMENT_APPROVED")!=false||
+            interface.at("hard_tasks")!=budgets.at("hard_tasks")||interface.at("soft_tasks")!=budgets.at("soft_tasks"))
+            throw std::invalid_argument("r22 selected execution/deployment identity differs");
+        FrozenDeployment result;std::map<int,std::string> names;size_t soft_index=0;
+        for(const auto& item:interface.at("task_contracts")){
+            const int identity=item.at("criticality")=="hard"?item.at("priority").get<int>():
+                interface.at("soft_tasks").at(soft_index++).at("task_id").get<int>();
+            if(identity<0||!names.emplace(identity,item.at("name").get<std::string>()).second)
+                throw std::invalid_argument("r22 task instance names ambiguous");
+            result.max_active_jobs[identity]=item.at("max_active_jobs").is_null()?0:item.at("max_active_jobs").get<unsigned>();
+        }
+        result.contract=Contract::load((root/"runtime_interface.json").string(),file_digest(root/"runtime_interface.json"),names);
+        result.contract.frozen_wait_window_feedback=true;
+        result.release=manifest.at("release_ref");result.release_commit="ff5ea2f4c74cce041cae3038f0de7e813ecad7aa";
+        result.mapping_id=manifest.at("candidate").at("mapping_id");result.manifest_sha256=identity;
+        result.window_start=plan.at("window").at(0);result.window_end=plan.at("window").at(1);
+        result.policy_weights={{"weight_aoi",1},{"weight_progress",1},{"weight_queue",.5},{"weight_reuse",.5},
+            {"weight_reconfiguration",.25},{"weight_occupancy",.25}};
+        for(const auto& item:plan.at("tasks")){
+            const auto found=std::find_if(result.contract.tasks.begin(),result.contract.tasks.end(),[&](const auto& entry){return entry.second.name==item.at("name");});
+            if(found==result.contract.tasks.end())throw std::invalid_argument("release task missing");
+            const auto& task=found->second;const auto times=item.at("releases_ms").get<std::vector<Tick>>();
+            if(task.period!=item.at("period_ms")||task.offset!=item.at("offset_ms")||
+                times.size()!=release_count(task,false,result.window_end))throw std::invalid_argument("r22 release plan differs from periodic contract");
+            for(size_t index=0;index<times.size();++index)if(times[index]!=task.offset+index*task.period)
+                throw std::invalid_argument("r22 release phase changed");
+        }
+        return result;
+    }
     std::ifstream scenario_stream(root/"frozen_scenario.json");const auto scenario=Json::parse(scenario_stream);
     if(scenario.at("analysis_mode")!="FIXED_DETERMINISTIC_ENGINEERING_BUDGET" ||
        (!functional && (
