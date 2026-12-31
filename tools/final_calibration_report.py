@@ -117,10 +117,12 @@ def generate(shared, output, repository):
                 nodes.append(item)
 
     archives = {version: sorted(shared.glob(version + '-*.tar.gz'))
-                for version in ['r12', 'r13', 'r14', 'r15', 'r16', 'r17', 'r18']}
+                for version in ['r12', 'r13', 'r14', 'r15', 'r16', 'r17', 'r18', 'r20', 'r21', 'r22']}
+    archives['r21'] = sorted(shared.glob('r21-three-rm-*.tar.gz'))
+    archives['r22'] = sorted(set(shared.glob('r22-three-rm-*.tar.gz')) | set(shared.glob('r22-directed-*.tar.gz')))
     for version, paths in archives.items():
         if not paths:
-            missing.append(dict(version=version, reason='PENDING_BOARD_RUN' if version in ['r17', 'r18'] else 'RAW_ARCHIVE_NOT_FOUND'))
+            missing.append(dict(version=version, reason='PENDING_BOARD_RUN' if version in ['r17', 'r18', 'r22'] else 'RAW_ARCHIVE_NOT_FOUND'))
         for path in paths:
             if version == 'r12' and 'four-rm' not in path.name:
                 continue
@@ -133,7 +135,7 @@ def generate(shared, output, repository):
                     if member.name.endswith('/events.jsonl'):
                         for line in archive.extractfile(member):
                             row = json.loads(line)
-                            if row.get('event') in ['NODE_COMPLETE', 'CONFIG_COMPLETE', 'CONFIG_REUSE', 'RESIDENCY_VERIFY_COMPLETE', 'RUNTIME_STATE', 'SCHEDULER_METRICS']:
+                            if row.get('event') in ['NODE_READY', 'SUBMIT', 'NODE_COMPLETE', 'CONFIG_COMPLETE', 'CONFIG_REUSE', 'RESIDENCY_VERIFY_COMPLETE', 'RUNTIME_STATE', 'SCHEDULER_METRICS']:
                                 events.append(row)
                     elif member.name.endswith('/events.jsonl.status.json'):
                         receipt = json.load(archive.extractfile(member))
@@ -161,8 +163,16 @@ def generate(shared, output, repository):
                                 demand_ns=number(item.get('actual_config_us')) * 1000, eligible=True, reserved_ns=-1,
                                 absolute_start_us=item.get('start_monotonic_us'), absolute_end_us=item.get('end_monotonic_us'),
                                 basis='FULL_CONFIGURATION_API', status='SUCCEEDED'))
+            ready_times, submit_times = {}, {}
             for row in events:
                 event, tags = row['event'], row.get('tags', {})
+                key = (row.get('job_id'), row.get('node_id'))
+                if event == 'NODE_READY':
+                    ready_times[key] = row.get('time_us')
+                    continue
+                if event == 'SUBMIT':
+                    submit_times[key] = row.get('time_us')
+                    continue
                 if event in ['RUNTIME_STATE', 'SCHEDULER_METRICS']:
                     overhead.append(dict(version=version, source=path.name, event=event, trace_complete=complete, **tags))
                     continue
@@ -194,6 +204,7 @@ def generate(shared, output, repository):
                             batch_begin=tags.get('buffer_batch_begin'), batch_end=tags.get('buffer_batch_end'),
                             input_ranges=tags.get('buffer_input_ranges'), output_ranges=tags.get('buffer_output_ranges'), compute_parameters=tags.get('compute_parameters'),
                             wall_us=number(row.get('actual_occupancy_us')), start_us=row.get('start_us'), end_us=row.get('end_us'),
+                            ready_us=ready_times.get(key), submit_begin_us=tags.get('submit_begin_us', submit_times.get(key)),
                             absolute_start_us=row.get('start_monotonic_us'), absolute_end_us=row.get('finish_monotonic_us'),
                             processor_service_us=row.get('processor_service_us'), worker_queue_wait_us=number(tags.get('worker_queue_wait_us')),
                             shared_wait_us=number(tags.get('shared_resource_wait_us')), components=tags)
@@ -250,11 +261,15 @@ def generate(shared, output, repository):
             valid = [row for row in samples if row.get('eligible') and row['demand_ns'] >= 0]
             by_version = {version: summarize([row for row in valid if row['version'] == version])['maximum_ns'] for version in sorted({row['version'] for row in samples})}
             overruns = [row for row in valid if row.get('reserved_ns', -1) > 0 and row['demand_ns'] > row['reserved_ns']]
+            walls = [number(row.get('wall_us')) * 1000 for row in valid if number(row.get('wall_us')) >= 0]
             result.append(dict(parameter_key=key, category=category, **summarize(valid),
+                               wall_minimum_ns=min(walls) if walls else None,
+                               wall_mean_ns=statistics.mean(walls) if walls else None,
+                               wall_maximum_ns=max(walls) if walls else None,
                                original_r4_reserved_ns=next((item['proposed_scheduling_demand_ns'] for item in parameters['parameter_classes']+parameters['DPR'] if item['parameter_key']==key), None),
                                per_version_max_ns=by_version, budget_overruns=len(overruns),
                                maximum_overrun_ratio=max((row['demand_ns']/row['reserved_ns'] for row in overruns), default=0),
-                               conditions=sorted({str(row.get('basis')) + '/' + str(row.get('sar_mode')) + '/' + str(row.get('eo_mode')) for row in valid})))
+                               conditions=sorted({str(row.get('basis')) + '/' + str(row.get('sar_mode')) + '/' + str(row.get('eo_mode')) + '/' + str(row.get('components', {}).get('lease_mode', 'legacy_unspecified')) + '/' + str(row.get('components', {}).get('sar_reference_storage', 'legacy_unspecified')) for row in valid})))
         return result
 
     node_stats, dpr_stats, reuse_stats = statistics_rows(nodes), statistics_rows(dpr), statistics_rows(reuse)
@@ -262,9 +277,11 @@ def generate(shared, output, repository):
     proposals = json.loads(json.dumps(parameters))
     observed_versions = sorted({row['version'] for row in nodes})
     review_status = 'PENDING_MAINLINE1_AND_MAINLINE2_REVIEW' if 'r18' in observed_versions else 'PENDING_R18_AND_JOINT_REVIEW'
-    proposals.update(version='r18-real-npu-comparison-observations-v1', eligible_for_formal_parameter_freeze=False,
+    proposals.update(version='r22-preboard-final-parameter-observations-v1', eligible_for_formal_parameter_freeze=False,
                      deterministic_RTA_input_ready=False, requires_adapter_and_boundary_review=True,
                      final_r17_board_results_available='r17' in observed_versions,
+                     r21_three_rm_board_results_available='r21' in observed_versions,
+                     r22_board_results_available='r22' in observed_versions,
                      r18_observations_available='r18' in observed_versions,
                      empirical_margin_policy='NOT_FIXED_' + review_status,
                      minimum_is_theoretical_lower_bound=False, measured_shared_resource_concurrency=False,
@@ -282,11 +299,13 @@ def generate(shared, output, repository):
             floor = max(entry['proposed_scheduling_demand_ns'], ((observed+999999)//1000000)*1000000)
             proposal = proposals[section][index]
             proposal.update(original_r4_reserved_ns=entry['proposed_scheduling_demand_ns'], merged_max_observed_ns=observed,
+                            energy_activity_basis='CPU_THREAD_SERVICE' if entry.get('resource', '').startswith('CPU') else 'UNAVAILABLE_PURE_ACCELERATOR_ACTIVITY_NOT_MEASURED',
+                            energy_activity_reference_ns=observed if entry.get('resource', '').startswith('CPU') and observed >= 0 else None,
                             merged_valid_samples=len(candidates), original_r4_formal_max_ns=entry.get('formal_max_ns'),
                             original_r4_formal_samples=entry.get('formal_samples_total', entry.get('formal_samples')),
                             formal_max_ns=observed, formal_samples_total=len(candidates),
                             observed_min_ns=min((row['demand_ns'] for row in candidates), default=None),
-                            statistics_scope='valid r4 formal samples plus completed historical joint-operation observations; warmups and timers excluded',
+                            statistics_scope='valid r4 formal samples plus all available completed historical joint-operation observations; warmups and timers excluded; physical and timer populations separated',
                             proposed_scheduling_demand_ns=floor, proposal_scope='OBSERVATION_COVERAGE_FLOOR_NOT_SAFE_UPPER_BOUND',
                             suggested_final_reservation_ns=None, margin_fraction=None, recommended_margin=review_status,
                             real_activity_ns=None, energy_basis='CPU measured service; device activity unavailable unless independently instrumented; API is not pure IP energy time')
@@ -303,14 +322,52 @@ def generate(shared, output, repository):
     write_csv(output / 'raw_timing_components.csv', native_timings)
     write_csv(output / 'budget_overrun_statistics.csv', [row for row in node_stats+dpr_stats if row['budget_overruns']])
     (output / 'parameters_for_reanalysis.json').write_text(json.dumps(proposals, indent=2)+'\n')
+    write_csv(output / 'execution_statistics.csv', node_stats)
+    components = []
+    predictions = []
+    for sample in nodes + dpr:
+        tags = sample.get('components', {})
+        for name, value in tags.items():
+            if name.startswith('component_') or name in ('worker_queue_wait_us', 'shared_resource_wait_us', 'reference_read_us', 'device_api_us', 'hardware_active_us'):
+                components.append(dict(version=sample['version'], source=sample['source'], job_id=sample.get('job_id'),
+                    node_id=sample.get('node_id'), resource=sample.get('resource'), component=name,
+                    value_us=number(value), additive=False, included_in_full_API=True,
+                    timing_simulated=sample.get('timing_simulated', False)))
+        if sample.get('category', 'NODE') == 'NODE' and number(tags.get('initial_planned_start_us')) >= 0:
+            predictions.append(dict(version=sample['version'], source=sample['source'], job_id=sample.get('job_id'),
+                node_id=sample.get('node_id'), resource=sample.get('resource'),
+                **{key: number(tags.get(key)) for key in ('initial_planned_start_us', 'initial_planned_end_us',
+                    'submitted_planned_start_us', 'submitted_planned_end_us', 'submit_begin_us', 'accepted_return_us')},
+                actual_start_us=sample.get('start_us'), actual_end_us=sample.get('end_us'),
+                ready_us=sample.get('ready_us'),
+                actual_demand_ns=sample['demand_ns'], prediction_is_RTA_bound=False))
+    write_csv(output / 'timing_components.csv', components)
+    write_csv(output / 'prediction_actual_comparison.csv', predictions)
+    local_probe = shared / 'r21-local-dpr-20230302-130821.logs.tar.gz'
+    local_verified = local_probe.is_file() and source(local_probe, 'r21-local-preservation') == '1c54d545dab7b2faf80ab94f469a2eb5971ee6f0ec6cb08d5788f08ceafa3d08'
+    r21_verified = any(item['version'] == 'r21' and item['sha256'] == '5c5049e58e8f421a9cd68e7dec179347158a2268a5a622912abdf5290f89138e' for item in sources)
+    resource_constraints = dict(schema='verified-resource-analysis-boundary-v1', status='R22_BOARD_REVIEW_PENDING_NOT_FINAL_FROZEN',
+        analysis_default_serial_device_domain=True, same_RP_compute_and_DPR_exclusive=True,
+        shared_Rec_exclusive=True, NPU_single_nonpreemptive=True, NPU_uses_Rec=False,
+        shared_DMA_Router_requires_generation_complete_and_RX_ownership=True,
+        range_disjoint_buffers_prove_physical_independence=False,
+        verified_evidence=[dict(scope='r21 finite three-RM 8Job/102node completion with original shared-domain protection',
+                                raw_evidence_verified=r21_verified, real_NPU=True, runtime_handoff_triggered=False, compute_overlap_proven=False),
+                           dict(scope='r21 local RP0 DPR preserves completed RP1 Soft352 output',
+                                raw_evidence_verified=local_verified, non_target_compute_active=False, compute_DPR_overlap_proven=False)],
+        excluded_analysis_assumptions=['unqualified generic dual-RP handoff', 'RP1 active Writer plus RP0 DPR',
+                                       'real NPU active plus DPR', 'API overlap equals pure core overlap'],
+        safety_guarantee='No new RTA certificate; use candidates only after matched board evidence and analysis review')
+    (output / 'resource_constraints.json').write_text(json.dumps(resource_constraints, indent=2)+'\n')
+    (output / 'three_rm_mapping.json').write_text((repository / 'config/experiments/three_rm_profile.json').read_text())
     (output / 'source_manifest.json').write_text(json.dumps(dict(schema='historical-calibration-evidence-v1', sources=sources,
         generator_sha256=digest(Path(__file__)),
         missing_evidence=missing, warmups_excluded=True, no_outlier_removal=True, original_sources_modified=False,
         observed_versions=observed_versions, samples=dict(nodes=len(nodes), dpr=len(dpr), reuse=len(reuse)),
         timer_samples_separate=True, final_freeze=False), indent=2)+'\n')
-    (output / 'README.md').write_text('# r18 real-NPU comparison: historical parameter observations\n\n'
+    (output / 'README.md').write_text('# r22前最终参数整理预版本（未冻结）\n\n'
         + 'Observed node versions: ' + ', '.join(observed_versions) + '. Missing evidence is listed in source_manifest.json.\n'
-        + 'Sources: r4 canonical 79-case evidence and available r12-r18 raw board archives. See 中文参数报告.md.\n'
+        + 'Sources: r4 canonical 79-case evidence and available r12-r22 raw board archives. r22 samples remain pending until user board return. See 中文参数报告.md.\n'
         'Raw rows preserve warmups but statistics exclude warmups and failed/unavailable observations. No tails are removed.\n'
         'Timer NPU observations use separate TIMER keys and never update real NPU parameters.\n'
         'Completed r14 operations are retained despite run trace loss; they do not prove full-run completion or deadlines.\n'
@@ -334,7 +391,7 @@ def generate(shared, output, repository):
         chinese.append('| {} | {} | {} | {} |'.format(row['parameter_key'], row['samples'],
             '-' if row['maximum_ns'] is None else f"{row['maximum_ns']/1000000:.6f}", row['budget_overruns']))
     chinese += ['', '## 当前资源约束', *['- ' + item for item in proposals['resource_constraints']], '',
-        '本轮不修改部署合同、RTA、映射或历史原始数据；r18结果回传后再增量整理并与主线①共同确认正式预留。']
+        '本轮不修改部署合同、RTA、映射或历史原始数据；r22结果回传后再增量整理并与主线①共同确认正式预留。']
     (output / '中文参数报告.md').write_text('\n'.join(chinese)+'\n', encoding='utf-8')
     (output / 'scheduler_implementation_notes.md').write_text('# r17 implementation and review boundary\n\n'
         'Range leases: shared reads; overlapping read/write or writes conflict; file aliases share inode identity; acquisition is all-or-none.\n'

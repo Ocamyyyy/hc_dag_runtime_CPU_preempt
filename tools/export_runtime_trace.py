@@ -167,7 +167,7 @@ def export_trace(source, destination, rec_resource=99):
                                 ready_us=ready, submitted_us=submitted,
                                 ready_to_submit_us=submitted-ready if submitted is not None and ready is not None else None,
                                 compute_complete_us=int(tags["compute_complete_monotonic_us"])-row["experiment_epoch_monotonic_us"] if tags.get("compute_complete_monotonic_us") else row["end_us"],
-                                physical_resource_release_us=int(tags["physical_resource_release_monotonic_us"])-row["experiment_epoch_monotonic_us"] if tags.get("physical_resource_release_monotonic_us") else None,
+                                physical_resource_release_us=int(tags["physical_resource_release_monotonic_us"])-row["experiment_epoch_monotonic_us"] if int(tags.get("physical_resource_release_monotonic_us", 0)) > 0 else None,
                                 estimated_execution_us=row["conservative_execution_us"], actual_execution_us=measured,
                                 start_error_us=row["start_us"] - planned_start if planned_start >= 0 and row["start_us"] is not None else None,
                                 end_error_us=row["end_us"] - planned_end if planned_end >= 0 and row["end_us"] is not None else None,

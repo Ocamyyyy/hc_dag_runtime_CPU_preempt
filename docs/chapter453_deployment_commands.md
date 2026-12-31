@@ -1,4 +1,11 @@
-# 当前增量：r21三RM有限双Job与局部DPR短测
+# 当前增量：r22冻结前运行时与定向交接
+
+最新包`formal_joint_try9-three-rm-r22.tar.gz`；安装、A定向51节点、B原相位102节点及回传命令
+见`r22_final_runtime_board_commands.md`。两组分别完整断电冷启动，先复核A再B，不删除lease。
+真实NPU、三RM映射不变；显式选择有界SAR缓存和durable ownership checkpoint。
+这是待板测候选，不是参数最终冻结；局部DPR通用并发仍有硬件证据阻塞，不能提前标记通过。
+
+# 历史：r21三RM有限双Job与局部DPR短测
 
 最新包为`formal_joint_try9-three-rm-r21.tar.gz`，覆盖固定目录`/home/fmsh/experiment`。
 命令见`r21_three_rm_board_commands.md`：先完整断电冷启动局部DPR短测，回传复核后再次冷启动，

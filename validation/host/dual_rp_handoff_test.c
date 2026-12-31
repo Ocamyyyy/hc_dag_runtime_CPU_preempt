@@ -16,6 +16,7 @@ static unsigned soft_case,image_only_case,fft_initializations;
 static uint64_t ticks;
 static void check(int good,const char *message){if(!good){fprintf(stderr,"FAIL: %s\n",message);exit(1);}}
 int errorf(const char *format,...){(void)format;return -1;}
+void dag_shared_record(const char *event,const char *detail){check(event&&detail,"critical phase evidence survives light trace mode");}
 int w3_valid_lease(void *owner){return owner==&context?0:-1;}
 int dag_shared_matches(unsigned partition,const char *kind){return partition>1||!kind?-1:0;}
 int dag_shared_fft_current_mode(void){return 1;}

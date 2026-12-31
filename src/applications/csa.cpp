@@ -19,9 +19,105 @@ extern "C" {
 #include <fstream>
 #include <linux/memfd.h>
 #include <sys/syscall.h>
+#include <condition_variable>
+#include <deque>
+#include <thread>
+#include "runtime/cpu_topology.h"
 #include "runtime/cpu_worker.h"
 
 extern "C" int sha256_fd(int, char[65]);
+
+class SarOutputArchive {
+public:
+    struct Work {std::shared_ptr<BufferStorage> source,target;std::string path;bool complete;};
+    explicit SarOutputArchive(int core):target_core_(core),worker_([this,core]{
+        const auto affinity=bind_current_thread(core);
+        {std::lock_guard<std::mutex> guard(mutex_);actual_core_=affinity.actual;failed_=affinity.error!=0||affinity.actual!=core;started_=true;}
+        condition_.notify_all();
+        try{for(;;){
+            Work work;
+            {std::unique_lock<std::mutex> guard(mutex_);condition_.wait(guard,[&]{return closing_||!queue_.empty();});
+                if(queue_.empty())break;work=std::move(queue_.front());queue_.pop_front();}
+            const auto begin=std::chrono::steady_clock::now();bool good=true;
+            std::vector<uint8_t> block(1048576);
+            for(uint64_t offset=0;offset<work.source->capacity();){
+                const auto bytes=std::min<uint64_t>(block.size(),work.source->capacity()-offset);
+                if(!work.source->read(offset,block.data(),bytes)||!work.target->write(offset,block.data(),bytes)){good=false;break;}
+                offset+=bytes;
+            }
+            const auto elapsed=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-begin).count();
+            const auto bytes=work.source->capacity();work.source.reset();work.target.reset();
+            std::ofstream receipt(work.path+".archive.json");
+            receipt<<nlohmann::json{{"archived",good},{"compute_output_complete",work.complete},
+                {"bytes",bytes},{"archive_us",elapsed},{"included_in_node_API",false},
+                {"target_core",target_core_},{"actual_core",actual_core_},
+                {"physical_computation_simulated",false},{"power_loss_durability_claim",false}}.dump(2)<<'\n';
+            receipt.close();
+            {std::lock_guard<std::mutex> guard(mutex_);pending_bytes_-=bytes;failed_=failed_||!good||!receipt||!work.complete;++written_;}
+        }}catch(...){std::lock_guard<std::mutex> guard(mutex_);failed_=true;queue_.clear();pending_bytes_=0;}
+    }){
+        std::unique_lock<std::mutex> guard(mutex_);condition_.wait(guard,[&]{return started_;});
+    }
+    ~SarOutputArchive(){close();}
+    void enqueue(Work work){
+        std::lock_guard<std::mutex> guard(mutex_);
+        const auto bytes=work.source->capacity();
+        if(closing_||failed_||bytes>67108864-pending_bytes_){failed_=true;return;}
+        try{queue_.push_back(std::move(work));pending_bytes_+=bytes;condition_.notify_one();}
+        catch(...){failed_=true;}
+    }
+    bool healthy()const{std::lock_guard<std::mutex> guard(mutex_);return !failed_;}
+    bool close(){
+        {std::lock_guard<std::mutex> guard(mutex_);closing_=true;}condition_.notify_all();
+        if(worker_.joinable())worker_.join();return healthy();
+    }
+private:
+    mutable std::mutex mutex_;
+    std::condition_variable condition_;
+    std::deque<Work> queue_;
+    uint64_t pending_bytes_{0},written_{0};
+    bool started_{false},closing_{false},failed_{false};
+    int target_core_{-1},actual_core_{-1};
+    std::thread worker_;
+};
+
+namespace {
+struct SarCachedOutput final:ApplicationExecutionContext {
+    std::shared_ptr<SarOutputArchive> archive;
+    std::shared_ptr<BufferStorage> source,target;
+    std::string path;
+    ~SarCachedOutput(){archive->enqueue({source,target,path,source->validity==BufferValidity::VALID});}
+};
+}
+
+bool SarReferenceData::archive_healthy()const{return !archive_||archive_->healthy();}
+bool SarReferenceData::finish_archive(){return !archive_||archive_->close();}
+void SarReferenceData::prepare_bounded_outputs(int core){
+    if(core<0||archive_)throw std::invalid_argument("bounded SAR archive requires one explicit affinity");
+    archive_=std::make_shared<SarOutputArchive>(core);
+    if(!archive_->healthy())throw std::runtime_error("SAR archive affinity failed");
+}
+void SarReferenceData::bind_cached_outputs(std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>>& payloads,
+    const std::string& directory)const{
+    if(!archive_)return;
+    const auto original=std::dynamic_pointer_cast<const InvocationPayload>(payloads.at("S7_0"))->outputs.at(0).storage;
+    if(original->capacity()!=33554432)throw std::runtime_error("S7 cache extent");
+    const int descriptor=static_cast<int>(syscall(SYS_memfd_create,"sar-S7-output",MFD_CLOEXEC|MFD_ALLOW_SEALING));
+    if(descriptor<0)throw std::runtime_error("S7 private memory allocation failed");
+    const bool sized=ftruncate(descriptor,33554432)==0;
+    auto cached=sized?BufferStorage::from_file(descriptor):nullptr;close(descriptor);
+    if(!cached)throw std::runtime_error("S7 private memory extent failed");
+    auto lifetime=std::make_shared<SarCachedOutput>();lifetime->archive=archive_;lifetime->source=cached;lifetime->target=original;
+    lifetime->path=(std::filesystem::path(directory)/"s7_output.bin").string();
+    for(auto& entry:payloads){
+        auto payload=std::make_shared<InvocationPayload>(*std::dynamic_pointer_cast<const InvocationPayload>(entry.second));
+        bool produces=false;
+        for(auto& output:payload->outputs)if(output.storage==original){output.storage=cached;produces=true;}
+        for(auto& input:payload->inputs)if(input.storage==original)input.storage=cached;
+        if(produces)payload->application_context=lifetime;
+        entry.second=std::move(payload);
+    }
+}
 
 namespace {
 constexpr const char* contract = "csa-typed-dag-v1";
@@ -369,7 +465,7 @@ TaskTemplate build_sar_task(CsaMapping mapping, int resource, int core, int fpga
 }
 
 std::shared_ptr<SarReferenceData> SarReferenceData::load(const std::string& manifest, const std::string& root,
-                                                      SarReferenceStorage storage) {
+                                                      SarReferenceStorage storage,int archive_core) {
     hc_runtime_diagnostic("SAR_REFERENCE_LOAD_BEGIN",storage==SarReferenceStorage::VERIFIED_FILE?"verified file-backed; no memfd copy":"sealed memfd copy");
     const auto start = now_us();
     std::ifstream stream(manifest);
@@ -379,6 +475,10 @@ std::shared_ptr<SarReferenceData> SarReferenceData::load(const std::string& mani
         throw std::runtime_error("SAR references do not match frozen 31/36 graph");
     auto result = std::make_shared<SarReferenceData>();
     result->storage_ = storage;
+    if(storage==SarReferenceStorage::HYBRID_BOUNDED){
+        if(archive_core<0)throw std::invalid_argument("bounded SAR IO requires explicit archive affinity");
+        result->prepare_bounded_outputs(archive_core);
+    }
     const auto directory = std::filesystem::canonical(root);
     struct Descriptor {
         int value;
@@ -407,7 +507,7 @@ std::shared_ptr<SarReferenceData> SarReferenceData::load(const std::string& mani
         if (input.value < 0 || fstat(input.value,&info) || !S_ISREG(info.st_mode) ||
             static_cast<uint64_t>(info.st_size) != asset.second || sha256_fd(input.value,hash) || expected != hash)
             throw std::runtime_error("SAR reference SHA/size verification failed: " + asset.first);
-        if (storage == SarReferenceStorage::VERIFIED_FILE) {
+        if (storage == SarReferenceStorage::VERIFIED_FILE || (storage==SarReferenceStorage::HYBRID_BOUNDED&&asset.first!="S6")) {
             auto buffer = BufferStorage::from_read_only_file(input.value);
             struct stat after{};
             if (!buffer || fstat(input.value,&after) || after.st_size!=info.st_size ||
@@ -447,9 +547,9 @@ std::shared_ptr<SarReferenceData> SarReferenceData::load(const std::string& mani
 std::shared_ptr<BufferStorage> SarReferenceData::job_view(const std::string& asset) const {
     const auto& source = inputs_.at(asset);
     if (!source->backing_unchanged()) throw std::runtime_error("verified reference was modified");
-    auto result = storage_ == SarReferenceStorage::VERIFIED_FILE
-        ? BufferStorage::from_read_only_file(source->file_descriptor())
-        : BufferStorage::from_sealed_file(source->file_descriptor());
+    const auto seals=fcntl(source->file_descriptor(),F_GET_SEALS);
+    auto result = seals>=0&&(seals&F_SEAL_WRITE)?BufferStorage::from_sealed_file(source->file_descriptor()):
+        BufferStorage::from_read_only_file(source->file_descriptor());
     if (!result) throw std::runtime_error("cannot retain immutable Job reference");
     result->validity = BufferValidity::VALID;
     return result;
@@ -475,6 +575,7 @@ std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>> bind_sar
     if (!buffer) throw std::runtime_error("S11 output allocation failed");
     terminal->outputs.push_back({"s11_output",iq,buffer,0,24576000,BufferAccess::WRITE});
     result["S11_Merge"] = terminal;
+    if(mode==SarDataMode::ReferenceReplay&&references)references->bind_cached_outputs(result,output);
     const std::map<std::string,std::string> names{{"s2_input","S2_input"},{"phase1_q15","phase1"},
         {"phase2_q15","phase2"},{"phase3_q15","phase3"},{"s10_gain_u32","gains"},
         {"s2_output","S2"},{"s3_output","S3"},{"s4_output","S4"},{"s5_output","S5"},
@@ -501,8 +602,9 @@ std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>> bind_sar
         payload->trace_tags["reference_manifest_sha256"] = references ? references->manifest_sha256 : "none";
         payload->trace_tags["binding_timing_scope"] = "whole_job_once_before_release_not_per_node";
         payload->trace_tags["output_source"] = "actual_backend_only";
+        if(payload->application_context)payload->trace_tags["output_archive_scope"]="PRIVATE_S7_MEMORY_ACTUAL_OUTPUT_ASYNC_FILE_AFTER_JOB_RELEASE_OF_CONTEXT";
         payload->trace_tags["reference_io_scope"] = references&&references->resident_copy_bytes?
-            "sealed_memfd_read_in_API; copy_before_epoch":
+            "bounded_or_sealed_memfd_for_selected_inputs; other_verified_files_remain_in_API; copy_before_epoch":
             "SHA_before_epoch; actual_reference_pread_in_backend_API; page_cache_reclaimable";
         payload->trace_tags["reference_read_measurement"] = "frame_read_API_wall_time_includes_metadata; layout_mixed_read_compute_write_unavailable=-1; subset_of_API_not_additive";
         entry.second = std::move(payload);

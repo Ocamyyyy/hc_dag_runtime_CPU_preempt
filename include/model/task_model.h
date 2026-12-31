@@ -245,6 +245,7 @@ struct JobInstance {
     std::atomic<int>                        completed_nodes;
 
     JobTrace                                trace;
+    bool initial_prediction_archived{false};
 
     // 不可拷贝
     JobInstance(const JobInstance&) = delete;

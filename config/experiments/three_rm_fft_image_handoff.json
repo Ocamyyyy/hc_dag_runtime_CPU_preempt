@@ -1,0 +1,9 @@
+{
+  "schema": "formal-directed-phases-v1",
+  "parent_manifest_sha256": "bc67ea6e49a98587a75ade3d1d1fc095307e161816985daf4e8c89ae36e81480",
+  "functional_only": true,
+  "scenario_id": "r22-three-rm-resident-image-complete-fft-frame-handoff",
+  "offset_ms": {"0":20000,"1":0,"2":80000,"3":85000},
+  "initial_rm": {"10":"FFT","11":"ImageMake"},
+  "evidence_scope": "directed real Runtime handoff coverage, not RTA or pure core overlap certification"
+}

@@ -5,6 +5,7 @@
 extern "C" {
 #endif
 int dag_shared_initialize(void);
+int dag_shared_enable_lease_checkpoint(void);
 int dag_shared_configure(const Bit *,const char *,DagDprTiming *);
 int dag_shared_local_prepare(const Bit *,DagLocalDpr *);
 int dag_shared_local_transfer(const Bit *,const char *,DagLocalDpr *);

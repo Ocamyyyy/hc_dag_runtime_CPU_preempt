@@ -638,7 +638,8 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
         completion.tags["rp_id"] = std::to_string(node.tmpl->assigned_region_id);
         completion.tags["configuration_id"] = std::to_string(node.tmpl->configuration_id);
         completion.tags["compute_complete_monotonic_us"]=std::to_string(compute_completed_us_.count(node.trace.request_id)?compute_completed_us_.at(node.trace.request_id):node.trace.t_finish_us);
-        completion.tags["physical_resource_release_monotonic_us"]=std::to_string(handler_entered);
+        completion.tags["runtime_completion_handled_monotonic_us"]=std::to_string(handler_entered);
+        completion.tags["physical_resource_release_monotonic_us"]=std::to_string(event.execution_result?event.execution_result->timing.resource_release_us:0);
         completion.tags["reference_dependencies_advanced_early"]=reference_dependencies_released_.count(node.trace.request_id)?"true":"false";
         completion.tags["initial_planned_start_us"] = std::to_string(node.trace.initial_planned_start_us);
         completion.tags["initial_planned_end_us"] = std::to_string(node.trace.initial_planned_end_us);

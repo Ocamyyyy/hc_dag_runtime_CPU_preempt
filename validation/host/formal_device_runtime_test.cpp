@@ -251,6 +251,7 @@ void compute_window_dispatch_case() {
     dispatcher->register_execution_backend(10,fpga);dispatcher->register_execution_backend(20,npu);manager.set_dispatcher(dispatcher);
     auto scheduler=std::make_shared<chapter4::FormalScheduler>(contract);scheduler->enable_actual_feedback();
     manager.set_formal_scheduler(scheduler);manager.set_fft_npu_window(true);
+    manager.set_residency_verification(true);
     manager.set_configuration_reuse({{10,0,"test-shell","FFT",std::string(64,'a'),1}});manager.start();
     const auto release=[&](int identity,const std::string& name){
         RuntimeEvent event;event.type=EventType::JOB_RELEASE;event.job_id=name;

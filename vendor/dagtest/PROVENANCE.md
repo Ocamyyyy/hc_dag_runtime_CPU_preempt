@@ -344,6 +344,19 @@ this exclusive FPGA-only pilot, not a global replacement for arena ownership.
 No NPU Session, DPR, new register, whole-DMA reset or output FIFO is introduced.
 Candidate input delivery and Guard/route ACK observations are not arithmetic-busy
 signals; actual board and numerical acceptance remain pending.
+# r22 runtime/IO candidates
+
+Local changes retain the original durable lease mode. Explicit ownership-checkpoint
+mode in hw/core.c/w3.h first persists a fail-closed receipt, checks inode/metadata
+and every physical allocation extent, and only elides duplicate progress writes
+when ownership is unchanged. Allocation changes still use fflush/fsync/rename;
+receipt loss or persistence failure isolates the context. Progress is recorded in
+the operation trace, never used as physical-release authorization. This is not a
+new hardware/power-loss safety certificate. Generic local DPR gates remain.
+dag/image_hw.c reserves fixed handoff buffers before epoch and retains critical
+phase snapshots through dag_shared_record even in light MMIO mode. Upstream
+DAGTest/RPTest, frozen hardware and imported SOURCE_SHA256SUMS remain untouched.
+
 # r21 three-RM functional integration
 
 Repository-local incremental changes only; no upstream source or hardware changes.

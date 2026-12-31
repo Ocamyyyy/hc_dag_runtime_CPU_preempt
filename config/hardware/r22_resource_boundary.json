@@ -1,0 +1,23 @@
+{
+  "schema":"verified-resource-analysis-boundary-v1",
+  "hardware":"TRY9",
+  "analysis_default_serial_device_domain":true,
+  "same_RP_compute_and_CONFIG_exclusive":true,
+  "Rec_single_configuration":true,
+  "NPU_single_nonpreemptive":true,
+  "NPU_requests_Rec":false,
+  "DMA_Router":"one generation at a time; retained S2MM context cannot be overwritten/reset",
+  "buffer_permissions":"inode/storage identity plus byte intervals; no proof of physical bus independence",
+  "verified":[
+    {"scope":"r21 three-RM finite 8Job/102node completion","compute_overlap_proven":false},
+    {"scope":"r21 RP0 local DPR preserves completed Soft352 Writer result, no NPU Session","active_Writer_DPR_proven":false}
+  ],
+  "candidates_not_analysis_assumptions":[
+    "generic Runtime NMS/ImageMake handoff, including Soft352",
+    "generic Runtime complete FFT frame/ImageMake handoff",
+    "RP0 DPR with active RP1 Writer or resident real dual NPU Sessions",
+    "actual NPU computation simultaneous with DPR"
+  ],
+  "r22_defaults":{"local_DPR_concurrent_Runtime_qualified":false,"parameter_freeze_complete":false},
+  "note":"Do not use unverified candidates as concurrency assumptions or inherit four-RM RTA slack. No Vivado change."
+}

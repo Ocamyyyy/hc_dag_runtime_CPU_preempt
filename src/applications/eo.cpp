@@ -9,6 +9,7 @@
 #include <chrono>
 #include <atomic>
 #include <condition_variable>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <fcntl.h>
@@ -227,6 +228,12 @@ public:
             if(csa_execution.open(csa_execution.context)){poisoned=true;ffttest_session_quarantine();return false;}
         }
         initial_configuration_generation=hc_fpga_configuration_generation();
+        if(rp_image_phases&&dag_dual_rp_reserve_fft_buffers()){
+            poisoned=true;ffttest_session_quarantine();return false;
+        }
+        if(lease_checkpoints&&dag_shared_enable_lease_checkpoint()){
+            poisoned=true;ffttest_session_quarantine();return false;
+        }
         if ((experimental_dpr||npu_timing) && hc_experimental_eo_session_ready()) {
             poisoned = true;
             ffttest_session_quarantine();
@@ -444,6 +451,17 @@ public:
                     if(final){const auto& gains=payload->outputs.at(1);if(!gains.storage->write(gains.offset+4*local,&gain,4))throw std::runtime_error("CSA actual gain write");}
                     timing.components_us["output_buffer_write"]+=execution_clock_us()-output_begin;
                     ++result.completed_frames;
+                    if(rp_image_phases&&!completed_phase_peers.empty()){
+                        const auto peer=completed_phase_peers.front();completed_phase_peers.pop_front();
+                        if(dag_shared_ready())throw std::runtime_error("paired frame/Writer not physically drained");
+                        transaction.reset();const auto yielding=execution_clock_us();lock.unlock();bool retired=false;
+                        {std::unique_lock<std::mutex> guard(phase_mutex);
+                            retired=phase_changed.wait_for(guard,std::chrono::seconds(60),[&]{return !phase_offers.count(peer);});}
+                        lock.lock();timing.components_us["frame_handoff_wait"]+=execution_clock_us()-yielding;
+                        if(!retired||poisoned||dag_shared_fft_resume()||hc_experimental_eo_operation_begin(HC_EO_DEVICE_PREPARATION))
+                            throw std::runtime_error("paired Writer completion delivery or frame ownership resume failed");
+                        transaction=std::shared_ptr<void>(this,[](void*){hc_experimental_eo_operation_end();});
+                    }
                     if(rp_phase_enabled&&!rp_image_phases&&!m2&&frame+1<node.end) {
                         const auto peer=phase_peer(request.priority);
                         if(peer) {
@@ -729,6 +747,7 @@ public:
         peer->result.error_code=error?static_cast<int>(ExecutionError::OPERATOR_FAILED):0;
         peer->result.error_message=error?"paired RP0/ImageMake failure; retained physical contexts":"";
         peer->timing.api_end_us=execution_clock_us();
+        if(fft&&!error)completed_phase_peers.push_back(peer->request.request_id);
         if(error){poisoned=true;ffttest_session_quarantine();}
         dag_shared_record(error?"RP_PHASE_PAIR_FAILED":"RP_PHASE_PAIR_COMPLETE",identity.c_str());
         if(sample){*sample={};sample->sequence=task.sequence;sample->input_bytes=ni;sample->output_bytes=no;
@@ -788,9 +807,11 @@ public:
     std::mutex phase_mutex;
     std::condition_variable phase_changed;
     std::map<uint64_t,std::shared_ptr<PhaseOffer>> phase_offers;
+    std::deque<uint64_t> completed_phase_peers;
     const ExecutionRequest* phase_source{nullptr};
     bool rp_phase_enabled{false};
     bool rp_image_phases{false};
+    bool lease_checkpoints{false};
     std::string output, job, soft_json, soft_raw,firmware_root;
     uint64_t epoch{0};
     mutable std::mutex mutex;
@@ -1033,6 +1054,11 @@ bool EoSession::configure_rp_image_phases(bool enabled){
     std::lock_guard<std::mutex> lock(impl_->mutex);
     if(impl_->ready||impl_->closed||(enabled&&!impl_->rp_phase_enabled))return false;
     impl_->rp_image_phases=enabled;return true;
+}
+bool EoSession::configure_lease_checkpoints(bool enabled){
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    if(impl_->ready||impl_->closed||impl_->owns_hardware)return false;
+    impl_->lease_checkpoints=enabled;return true;
 }
 bool EoSession::configure_npu_timing(bool enabled){
     std::lock_guard<std::mutex> lock(impl_->mutex);

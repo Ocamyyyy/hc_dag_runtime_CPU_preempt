@@ -45,11 +45,50 @@ int w3_l0(W3Context *c){B1 *b=&c->b;Hardware *h=&b->hw;uint64_t start=w3_ns();if
  done:for(unsigned k=0;k<2;k++)if(b->gp[k]){munmap(b->gp[k],0x100000);b->gp[k]=NULL;}if(fd>=0)close(fd);close(lock);c->stage_ns[0]=w3_ns()-start;return rc?errorf("W3 L0 initial identity/calibration/status failed"):0;
 }
 static int w3_lease_store(W3Context *c,const char *state){char tmp[PATH_MAX];if(snprintf(tmp,sizeof tmp,"%s.tmp",c->lease)>=(int)sizeof tmp)return -1;FILE *f=fopen(tmp,"w");if(!f)return -1;
- fprintf(f,"{\"contract\":\"%s\",\"boot_id\":\"%s\",\"boot_sha256\":\"%s\",\"pid\":%ld,\"state\":",contract,c->b.hw.bootid,c->b.platform.boot_sha,(long)getpid());json_quote(f,state);fprintf(f,",\"frame\":%u,\"NPU_submissions\":%" PRIu64 ",\"all_buffers_retained\":true,\"safe_physical_release\":false,\"W1\":\"UNPROVEN\",\"PL_maintenance\":[16777216,17825792],\"PS_source\":%u,\"PS_destination\":%u,\"PS_highwater\":%zu,\"PL_extents\":[",c->frame,submissions,c->b.stage_src.phys,c->b.stage_dst.phys,c->b.hw.arena.used);
+ fprintf(f,"{\"contract\":\"%s\",\"boot_id\":\"%s\",\"boot_sha256\":\"%s\",\"pid\":%ld,\"ownership_checkpoint_mode\":%s,\"progress_authoritative\":%s,\"state\":",contract,c->b.hw.bootid,c->b.platform.boot_sha,(long)getpid(),c->lease_ownership_mode?"true":"false",c->lease_ownership_mode?"false":"true");json_quote(f,state);fprintf(f,",\"frame\":%u,\"NPU_submissions\":%" PRIu64 ",\"all_buffers_retained\":true,\"safe_physical_release\":false,\"W1\":\"UNPROVEN\",\"PL_maintenance\":[16777216,17825792],\"PS_source\":%u,\"PS_destination\":%u,\"PS_highwater\":%zu,\"PL_extents\":[",c->frame,submissions,c->b.stage_src.phys,c->b.stage_dst.phys,c->b.hw.arena.used);
  for(unsigned i=0;i<c->b.pl_allocation_count;i++)fprintf(f,"%s{\"base\":%" PRIu64 ",\"capacity\":%" PRIu64 "}",i?",":"",c->b.pl_allocations[i].begin,c->b.pl_allocations[i].capacity);fputs("]}\n",f);int rc=fflush(f);
  if(!rc){uint64_t begin=w3_ns();rc=fsync(fileno(f));if(dag_shared_operation)dag_shared_operation("W3_LEASE_FSYNC",state,begin,w3_ns(),rc);}
  if(fclose(f))rc=-1;if(!rc)rc=rename(tmp,c->lease);return rc?-1:0;}
-int w3_lease(W3Context *c,const char *state){uint64_t begin=w3_ns();int rc=w3_lease_store(c,state);if(dag_shared_operation)dag_shared_operation("W3_LEASE_STORE",state,begin,w3_ns(),rc);return rc;}
+static int lease_receipt_unchanged(W3Context *c){
+ struct stat actual;
+ if(lstat(c->lease,&actual)||!S_ISREG(actual.st_mode))return -1;
+ const struct stat *saved=&c->lease_receipt;
+ return actual.st_dev==saved->st_dev&&actual.st_ino==saved->st_ino&&actual.st_size==saved->st_size&&
+  actual.st_mtim.tv_sec==saved->st_mtim.tv_sec&&actual.st_mtim.tv_nsec==saved->st_mtim.tv_nsec&&
+  actual.st_ctim.tv_sec==saved->st_ctim.tv_sec&&actual.st_ctim.tv_nsec==saved->st_ctim.tv_nsec?0:-1;
+}
+int w3_lease(W3Context *c,const char *state){
+ const uint64_t begin=w3_ns();uint64_t footprint[198]={0};
+ if(!c||!state||c->b.pl_allocation_count>64)return -1;
+ if(c->lease_ownership_mode){
+  if(c->failed||(c->lease_receipt_valid&&lease_receipt_unchanged(c))){c->failed=1;return -1;}
+  footprint[0]=c->b.stage_src.phys;footprint[1]=c->b.stage_dst.phys;
+  footprint[2]=c->b.hw.arena.used;footprint[3]=c->b.pl_allocation_count;
+  footprint[4]=c->b.hw.arena.phys;footprint[5]=c->b.hw.arena.size;
+  for(unsigned index=0;index<c->b.pl_allocation_count;++index){
+   footprint[6+3*index]=c->b.pl_allocations[index].begin;
+   footprint[7+3*index]=c->b.pl_allocations[index].valid;
+   footprint[8+3*index]=c->b.pl_allocations[index].capacity;
+  }
+  if(c->lease_receipt_valid&&!memcmp(footprint,c->lease_footprint,sizeof footprint)){
+   if(dag_shared_operation)dag_shared_operation("W3_LEASE_CONFIRMED_UNCHANGED",state,begin,w3_ns(),0);
+   return 0;
+  }
+ }
+ int rc=w3_lease_store(c,state);
+ if(!rc&&c->lease_ownership_mode){
+  rc=lstat(c->lease,&c->lease_receipt);
+  if(!rc){memcpy(c->lease_footprint,footprint,sizeof footprint);c->lease_receipt_valid=1;}
+ }
+ if(rc&&c->lease_ownership_mode)c->failed=1;
+ if(dag_shared_operation)dag_shared_operation("W3_LEASE_STORE",state,begin,w3_ns(),rc);
+ return rc;
+}
+int w3_lease_checkpoint_enable(W3Context *c){
+ if(!c||c->lease_ownership_mode||w3_valid_lease(c)||c->failed||c->b.npu_pending||c->command.active)return -1;
+ c->lease_ownership_mode=1;
+ return w3_lease(c,"DURABLE_PHYSICAL_OWNERSHIP_HELD_UNTIL_COLD_REBOOT_PROGRESS_IN_OPERATION_TRACE");
+}
 int w3_valid_lease(void *p){W3Context *c=p;char id[128];if(!c||!c->admitted||!c->opened||c->b.hw.lockfd<0||interrupted||read_text("/proc/sys/kernel/random/boot_id",id,sizeof id)||strcmp(id,c->b.hw.bootid))return -1;return 0;}
 static int authority(void *p,int in_flight){(void)in_flight;W3Context *c=p;return w3_valid_lease(c)||c->b.npu_pending;}
 int w3_open(W3Context *c){B1 *b=&c->b;Hardware *h=&b->hw;if(!c->cold||!c->experiment||!access(c->lease,F_OK))return errorf("W3 requires fresh cold exclusive experiment; existing lease retained");

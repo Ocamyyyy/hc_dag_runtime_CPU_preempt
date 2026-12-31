@@ -189,6 +189,10 @@ int dag_shared_initialize(void){
  initialized=1;
  return w3_lease(w3_current,"FORMAL_SHARED_DEVICE_BUFFERS_HELD_FLAGS_CONFIRMED_READ_ONLY");
 }
+int dag_shared_enable_lease_checkpoint(void){
+ if(!initialized||dag_shared_ready())return -1;
+ return w3_lease_checkpoint_enable(w3_current);
+}
 int dag_shared_configure(const Bit *bit,const char *firmware,DagDprTiming *timing){
  dag_shared_record("CONFIG_READY_CHECK_BEGIN",bit?bit->kind:"invalid");
  if(!initialized||!bit||!firmware||!timing||bit->rp<0||bit->rp>1||strlen(firmware)>=PATH_MAX||dag_shared_ready())return -1;

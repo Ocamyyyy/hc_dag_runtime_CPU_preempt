@@ -194,6 +194,7 @@ int main(int argc,char** argv) {
             for(const auto& entry:factories)check(entry.second==2,"two private payload factories per task stream");
             std::ifstream events(scratch/"run/events.jsonl");std::string row;
             std::set<std::pair<std::string,std::string>> completed,initial;
+            std::set<std::string> initial_jobs;
             std::set<std::string> releases;
             while(std::getline(events,row)){
                 const auto event=nlohmann::json::parse(row);
@@ -206,9 +207,11 @@ int main(int argc,char** argv) {
                     check(begin>=0&&accepted>=begin,"submit entry and Backend acceptance return are distinct monotonic boundaries");
                 }
                 if(kind=="INITIAL_PREDICTION")check(initial.emplace(event.at("job_id").get<std::string>(),event.at("node_id").get<std::string>()).second,"initial prediction is private per Job/node");
+                if(kind=="INITIAL_JOB_PREDICTION")check(initial_jobs.insert(event.at("job_id").get<std::string>()).second,"initial Job finish prediction immutable and emitted once");
                 if(kind=="JOB_RELEASE")check(releases.insert(event.at("job_id").get<std::string>()).second,"no duplicate release");
             }
             check(completed.size()==102&&initial.size()==78&&releases.size()==8,"complete actual/initial-prediction traces for both releases");
+            check(initial_jobs.size()==4,"four Hard Jobs have complete initial prediction snapshots");
         }
         if(!initialize_only&&!first_submit)check(actual_cpu_computations>0,"real CPU fixture arithmetic");
         if(initialize_only||first_submit) {

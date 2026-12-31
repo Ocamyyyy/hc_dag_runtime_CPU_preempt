@@ -17,6 +17,7 @@ typedef struct {
   image_input_done_ns,image_delivered_ns,route0_ns,guard3_ns,rp0_complete_ns,writer_complete_ns,complete_ns;
 } DagDualRpTask;
 int dag_nms_handoff_prepare(DagDualRpTask *,const unsigned char *,size_t,size_t);
+int dag_dual_rp_reserve_fft_buffers(void);
 int dag_dual_rp_prepare(DagDualRpTask *,const unsigned char *,size_t,const unsigned char *,int);
 int dag_dual_rp_prepare_runtime(DagDualRpTask *,const unsigned char *,size_t,const unsigned char *);
 int dag_dual_rp_prepare_runtime_image(DagDualRpTask *,const unsigned char *,size_t,const unsigned char *,int,int);

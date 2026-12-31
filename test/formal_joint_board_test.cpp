@@ -37,10 +37,12 @@ struct Options {
     std::string timing_mode{"ACTUAL_FEEDBACK"};
     std::string diagnostic_stage{"full"};
     std::string reference_storage{"file"};
+    std::string lease_mode{"durable"};
     std::string device_mode{"serial"};
     bool acknowledge_compute_window{false};
     bool configuration_reuse{true};
     bool reuse_requested{false};
+    bool require_handoff{false};
     unsigned soft_queue_capacity{3};
     int64_t timeout_ms{300000},window_ms{900001};
 };
@@ -53,6 +55,7 @@ Options parse(int argc,char** argv) {
         else if(option=="--single-job"){result.single=true;result.single_requested=true;}
         else if(option=="--periodic"){result.periodic=true;result.single=false;}
         else if(option=="--verify-assets")result.verify_assets=true;
+        else if(option=="--require-rp-handoff")result.require_handoff=true;
         else if(option=="--no-rm-reuse"){result.configuration_reuse=false;result.reuse_requested=true;}
         else if(option=="--rm-reuse"){result.configuration_reuse=true;result.reuse_requested=true;}
         else if(option=="--experimental-npu-dpr")result.experimental_npu_dpr=true;
@@ -77,6 +80,7 @@ Options parse(int argc,char** argv) {
             else if(option=="--timing-mode")result.timing_mode=value;
             else if(option=="--diagnostic-stage")result.diagnostic_stage=value;
             else if(option=="--sar-reference-storage")result.reference_storage=value;
+            else if(option=="--lease-mode")result.lease_mode=value;
             else if(option=="--device-mode")result.device_mode=value;
             else if(option=="--soft-queue-capacity") {
                 size_t consumed=0;const auto capacity=std::stoul(value,&consumed);
@@ -95,7 +99,7 @@ Options parse(int argc,char** argv) {
     if(result.npu_mode=="timer"&&result.device_mode!="serial")throw std::invalid_argument("timer mode is not a physical FFT/NPU compute-window experiment");
     if(result.diagnostic_stage!="initialize"&&result.diagnostic_stage!="first-submit"&&result.diagnostic_stage!="full")
         throw std::invalid_argument("diagnostic-stage must be initialize, first-submit or full");
-    if(result.reference_storage!="file"&&result.reference_storage!="sealed-memory")
+    if(result.reference_storage!="file"&&result.reference_storage!="sealed-memory"&&result.reference_storage!="hybrid-bounded")
         throw std::invalid_argument("sar-reference-storage must be file or sealed-memory");
     if(result.device_mode!="serial"&&result.device_mode!="fft-npu-window"&&result.device_mode!="rp-phased")throw std::invalid_argument("device mode must be serial, rp-phased or fft-npu-window");
     if(!result.release_plan.empty()){
@@ -205,7 +209,7 @@ int main(int argc,char** argv) {
             config_path.parent_path()/config.at("deployment_package").get<std::string>()).string(),config.value("expected_manifest_sha256",std::string{}));
         const auto parent_interface_sha256=deployment.contract.source_sha256;
         if(!options.functional_profile.empty()){
-            if(options.release_plan.empty()||options.device_mode!="rp-phased"||!options.scenario.empty())
+            if((options.release_plan.empty()&&options.scenario.empty())||options.device_mode!="rp-phased")
                 throw std::invalid_argument("derived profile requires independent finite plan and staged real devices");
             apply_formal_functional_profile(deployment,local(options.root,options.functional_profile).string(),
                 local(options.root,config_path.parent_path()/config.at("calibration_parameters").get<std::string>()).string());
@@ -215,6 +219,10 @@ int main(int argc,char** argv) {
             finite=chapter4::FiniteReleasePlan::load(local(options.root,options.release_plan).string(),deployment);
             if(options.timeout_ms<finite->minimum_timeout_ms(deployment.contract))throw std::invalid_argument("timeout does not cover last Hard absolute deadline plus shutdown allowance");
         }
+        if(options.reference_storage=="hybrid-bounded"&&!options.single&&!finite)
+            throw std::invalid_argument("bounded SAR matrix cache is qualified only for single or finite two-Job plans");
+        if(options.reference_storage=="hybrid-bounded"&&options.sar_mode!="ReferenceReplay")
+            throw std::invalid_argument("bounded reference IO requires explicit ReferenceReplay; Normal is unchanged");
         Json phase_scenario=nullptr;
         if(!options.scenario.empty()){
             if(!options.single)throw std::invalid_argument("directed phases authorize only one Job per task");
@@ -230,7 +238,13 @@ int main(int argc,char** argv) {
                 offsets.emplace(std::stoi(item.key()),value*1000000/deployment.contract.tick_ns);
             }
             apply_formal_pilot_phases(deployment,offsets);
+            if(phase_scenario.contains("initial_rm")){
+                if(options.functional_profile.empty()||options.device_mode!="rp-phased")throw std::invalid_argument("primed handoff needs derived three-RM profile");
+                if(phase_scenario.at("initial_rm")!=Json{{"10","FFT"},{"11","ImageMake"}})throw std::invalid_argument("unsupported initial RM priming");
+                deployment.contract.initial_rm={{10,"FFT"},{11,"ImageMake"}};
+            }
         }
+        if(options.require_handoff&&options.scenario.empty())throw std::invalid_argument("handoff coverage requires separate directed scenario");
         const auto topology=RuntimeCpuTopology::load(local(options.root,config_path.parent_path()/config.at("topology").get<std::string>()).string());
         PilotRmBindings bindings;
         for(const auto& binding:config.at("rm_bindings")) {
@@ -253,6 +267,8 @@ int main(int argc,char** argv) {
         if(!session->configure_fft_npu_window(mapping.fft_npu_window))throw std::runtime_error("compute-window configuration rejected");
         if(!session->configure_rp_phase_handoff(mapping.rp_phase_handoff))throw std::runtime_error("RP phase handoff configuration rejected");
         if(!session->configure_rp_image_phases(mapping.rp_image_phases))throw std::runtime_error("RP image phase configuration rejected");
+        if(options.lease_mode!="durable"&&options.lease_mode!="ownership-checkpoint")throw std::invalid_argument("invalid lease mode");
+        if(!session->configure_lease_checkpoints(options.lease_mode=="ownership-checkpoint"))throw std::runtime_error("lease checkpoint mode rejected");
         if(!mapping.npu_timing&&!session->configure_soft_model(local(options.root,config_path.parent_path()/config.at("soft_model_json").get<std::string>()).string(),
             local(options.root,config_path.parent_path()/config.at("soft_model_raw").get<std::string>()).string()))
             throw std::runtime_error("dual-model paths must be configured before initialization");
@@ -268,7 +284,10 @@ int main(int argc,char** argv) {
         Json report{{"schema","formal-joint-board-inspection-v1"},{"inspection_completed",true},{"hardware_executed",false},
             {"ready_for_run",false},{"single_job",options.single},{"sar_mode",options.sar_mode},{"timing_mode",options.timing_mode},
             {"diagnostic_stage",options.diagnostic_stage},{"sar_reference_storage",options.reference_storage},
-            {"reference_storage_timing_review_required",options.reference_storage=="file"},
+            {"lease_mode",options.lease_mode},{"sar_matrix_cache_bound_bytes",options.reference_storage=="hybrid-bounded"?100663296:0},
+            {"sar_archive_scratch_bytes",options.reference_storage=="hybrid-bounded"?1048576:0},
+            {"reference_storage_timing_review_required",true},{"parameter_freeze_complete",false},
+            {"calibration_budget_match_scope","PARAMETER_IDENTITY_ONLY_NOT_R22_WCET_OR_RTA_CERTIFICATION"},
             {"configuration_reuse",options.configuration_reuse},{"soft_queue_capacity",options.soft_queue_capacity},
             {"device_mode",options.device_mode},{"compute_window_hardware_validated",false},
             {"timeout_ms",options.timeout_ms},{"release_horizon_ms",options.window_ms},{"output_directory",options.output},
@@ -276,6 +295,11 @@ int main(int argc,char** argv) {
             {"control_core",topology.control_core},{"compute_cores",topology.compute_cores},{"housekeeping_core",topology.housekeeping_core},
             {"backend_blockers",config.at("execution_blockers")},{"sdk_linked",eo_sdk_available()}};
         report["dpr_admission_policy"]=options.experimental_npu_dpr?"EXPERIMENTAL_UNVERIFIED_NPU_DPR":"CONSERVATIVE";
+        const int executable=open("/proc/self/exe",O_RDONLY|O_CLOEXEC);char executable_hash[65]{};
+        if(executable<0)throw std::runtime_error("cannot identify running executable");
+        const int hashed=sha256_fd(executable,executable_hash);close(executable);
+        if(hashed)throw std::runtime_error("running executable SHA unavailable");
+        report["executable_sha256"]=executable_hash;
         report["npu_mode"]=options.npu_mode;
         report["npu_hardware_inference"]=!mapping.npu_timing;
         report["npu_sdk_sessions_created"]=mapping.npu_timing?Json(0):Json(nullptr);
@@ -287,6 +311,7 @@ int main(int argc,char** argv) {
         report["deployment"]={{"release",deployment.release},{"release_commit",deployment.release_commit},{"mapping_id",deployment.mapping_id},
             {"manifest_sha256",deployment.manifest_sha256},{"runtime_interface_sha256",parent_interface_sha256}};
         report["directed_phase_scenario"]=phase_scenario;
+        report["require_rp_handoff"]=options.require_handoff;
         report["frozen_offsets_changed_in_memory_only"]=!options.scenario.empty();
         report["directed_scenario_rta_certified"]=false;
         report["single_job_only_contract"]=deployment.single_job_only;
@@ -484,7 +509,7 @@ int main(int argc,char** argv) {
                 device_events->append(Json{{"domain",static_cast<int>(event.domain)},{"event",static_cast<int>(event.type)},
                     {"request_id",event.request_id},{"resource_id",event.resource_id},{"rp_id",event.rp_id},{"function_id",event.function_id},
                     {"configuration_id",event.bitstream_id},{"start_monotonic_us",event.start_time_us},{"end_monotonic_us",event.end_time_us},
-                    {"error_code",event.error_code},{"phase",event.request_id>=UINT64_MAX-1?"INITIALIZATION":"TASK"}}.dump());
+                    {"error_code",event.error_code},{"phase",event.request_id>=UINT64_MAX-3?"INITIALIZATION":"TASK"}}.dump());
             },FpgaBackendResourceMode::DYNAMIC_RECONFIGURABLE,registry);
             ExperimentResources resources;resources.backends[10]=resources.backends[11]=fpga;
             if(mapping.npu_timing)resources.backends[20]=std::make_shared<NpuTimingBackend>(registry,
@@ -496,10 +521,16 @@ int main(int argc,char** argv) {
             resources.prepare_before_epoch=[&,references,fpga]{
                 Json initial_configurations=Json::array();
                 if(eo_references)eo_references->prepare((output/"eo_reference_cpu_preparation").string(),mapping.npu_timing);
+                if(options.reference_storage=="hybrid-bounded"){
+                    std::ifstream memory("/proc/meminfo");std::string row;uint64_t available=0;
+                    while(std::getline(memory,row))if(row.rfind("MemAvailable:",0)==0)available=std::stoull(row.substr(13))*1024;
+                    if(available<234881024)throw std::runtime_error("bounded SAR cache needs 96MiB plus 128MiB available headroom; no swap fallback");
+                }
                 if(options.sar_mode=="ReferenceReplay")*references=SarReferenceData::load(
                     local(options.root,config_path.parent_path()/config.at("sar_reference_manifest").get<std::string>()).string(),
-                    local(options.root,"data").string(),options.reference_storage=="file"?
-                        SarReferenceStorage::VERIFIED_FILE:SarReferenceStorage::SEALED_MEMORY);
+                    local(options.root,"data").string(),options.reference_storage=="file"?SarReferenceStorage::VERIFIED_FILE:
+                        options.reference_storage=="hybrid-bounded"?SarReferenceStorage::HYBRID_BOUNDED:SarReferenceStorage::SEALED_MEMORY,
+                        topology.housekeeping_core);
                 for(int partition:{0,1}){
                     const auto promise=std::make_shared<std::promise<ReconfigurationResult>>();auto completed=promise->get_future();
                     const ReconfigurationRequest request{UINT64_MAX-static_cast<uint64_t>(partition),10+partition,partition,9000+partition,partition?209:109,0};
@@ -512,11 +543,24 @@ int main(int argc,char** argv) {
                         {"start_monotonic_us",result.start_time_us},{"end_monotonic_us",result.end_time_us},
                         {"actual_config_us",result.actual_config_us},{"state","READY_BYPASS"}});
                 }
+                if(phase_scenario.contains("initial_rm"))for(int partition:{0,1}){
+                    const int function=partition?310:140,configuration=partition?201:100;
+                    auto promise=std::make_shared<std::promise<ReconfigurationResult>>();auto completed=promise->get_future();
+                    const ReconfigurationRequest request{UINT64_MAX-2-static_cast<uint64_t>(partition),10+partition,partition,function,configuration,0};
+                    if(fpga->configure(request,[promise](ReconfigurationResult result){promise->set_value(std::move(result));})!=ReconfigurationSubmitStatus::ACCEPTED||
+                       completed.wait_for(std::chrono::seconds(60))!=std::future_status::ready)return false;
+                    const auto result=completed.get();const auto state=fpga->get_rp_state(10+partition,partition);
+                    if(result.status!=ReconfigurationStatus::SUCCEEDED||!state||state->state!=RpState::READY||state->current_bitstream_id!=configuration)return false;
+                    initial_configurations.push_back({{"phase","DIRECTED_SCENARIO_PRIMING_BEFORE_EPOCH"},{"rp_id",partition},
+                        {"configuration_id",configuration},{"start_monotonic_us",result.start_time_us},{"end_monotonic_us",result.end_time_us}});
+                }
                 std::ofstream initialization(output/"platform_initialization.json");
                 initialization<<Json{{"phase","BEFORE_EXPERIMENT_EPOCH"},{"included_in_job_response",false},
                     {"npu_mode",options.npu_mode},{"npu_sdk_sessions_created",mapping.npu_timing?Json(0):Json(2)},
                     {"incoming_configuration","USER_CONFIRMED_FFT_PLUS_IMAGEMake"},{"firmware_mode",options.firmware_mode},
-                    {"flags_written",false},{"session_ready",session->healthy()},{"initial_dpr",initial_configurations}}.dump(2)<<'\n';
+                    {"flags_written",false},{"session_ready",session->healthy()},{"lease_mode",options.lease_mode},
+                    {"executable_sha256",report.at("executable_sha256")},
+                    {"reference_storage",options.reference_storage},{"initial_dpr",initial_configurations}}.dump(2)<<'\n';
                 initialization.close();return bool(initialization);
             };
             resources.payload_factory=[&,references](int identity,uint64_t sequence){
@@ -536,6 +580,8 @@ int main(int argc,char** argv) {
                 for(const auto& node:tasks.at(identity)->nodes){
                     auto invocation=std::make_shared<InvocationPayload>(*std::dynamic_pointer_cast<const InvocationPayload>(event.node_payloads.at(node.node_id)));
                     invocation->trace_tags["task_stream_id"]=std::to_string(identity);
+                    invocation->trace_tags["lease_mode"]=options.lease_mode;
+                    invocation->trace_tags["sar_reference_storage"]=identity==1?options.reference_storage:"not_applicable";
                     if(node.node_type==NodeType::FPGA||(node.node_type==NodeType::NPU&&!mapping.npu_timing))
                         invocation->trace_tags["reports_device_api_start"]="true";
                     if(identity!=1){
@@ -568,7 +614,8 @@ int main(int argc,char** argv) {
                 return event;
             };
             resources.hardware_qualified=true;
-            resources.archive_health=[device_events]{const auto state=device_events->stats();return !state.failed && !state.lost;};
+            resources.archive_health=[device_events,references]{const auto state=device_events->stats();
+                return !state.failed&&!state.lost&&(!*references||(*references)->archive_healthy());};
             resources.serial_device_domain=!mapping.fft_npu_window;
             resources.fft_npu_window=mapping.fft_npu_window;
             resources.rp_phase_handoff=mapping.rp_phase_handoff;
@@ -608,7 +655,28 @@ int main(int argc,char** argv) {
             int result=1;
             hardware_process_started=true;
             try{result=run_formal_experiment(deployment,tasks,topology,std::move(resources),experiment);}
-            catch(...){if(std::filesystem::is_directory(output))save_events();throw;}
+            catch(...){if(*references)(*references)->finish_archive();if(std::filesystem::is_directory(output))save_events();throw;}
+            const bool data_archived=!*references||(*references)->finish_archive();
+            std::ofstream(output/"sar_io_status.json")<<Json{{"archive_complete",data_archived},
+                {"reference_storage",options.reference_storage},{"included_in_node_API",false},
+                {"reference_resident_copy_bytes",*references?(*references)->resident_copy_bytes:0},
+                {"archive_power_loss_durability_claim",false}}.dump(2)<<'\n';
+            if(!data_archived){
+                auto summary=read_json(output/"summary.json");summary["passed"]=false;summary["data_archive_complete"]=false;
+                std::ofstream(output/"summary.json")<<summary.dump(2)<<'\n';result=1;
+            }
+            if(options.require_handoff){
+                std::ifstream stream(output/"events.jsonl");std::string row;unsigned acquired=0,written=0;
+                while(std::getline(stream,row)){const auto event=Json::parse(row);const auto kind=event.value("event","");
+                    acquired+=kind=="TRANSFER_ACQUIRED";written+=kind=="WRITER_COMPLETE";}
+                const bool covered=acquired&&written;
+                std::ofstream(output/"phase_acceptance.json")<<Json{{"phase_handoff_covered",covered},
+                    {"transfer_acquired",acquired},{"writer_complete",written},{"compute_overlap_proven",false}}.dump(2)<<'\n';
+                auto summary=read_json(output/"summary.json");summary["phase_coverage_required"]=true;
+                summary["required_handoff_covered"]=covered;summary["passed"]=summary.at("passed").get<bool>()&&covered;
+                std::ofstream(output/"summary.json")<<summary.dump(2)<<'\n';
+                if(!covered)result=1;
+            }
             save_events();std::cout.flush();std::cerr.flush();fflush(nullptr);_exit(result);
         }
         if(options.verify_assets&&!assets_valid)return 2;

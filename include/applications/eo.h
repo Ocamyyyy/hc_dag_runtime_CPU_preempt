@@ -85,6 +85,7 @@ public:
     bool configure_fft_npu_window(bool enabled);
     bool configure_rp_phase_handoff(bool enabled);
     bool configure_rp_image_phases(bool enabled);
+    bool configure_lease_checkpoints(bool enabled);
     bool configure_npu_timing(bool enabled);
     virtual bool shared_device() const;
     virtual FpgaDriverResult configure(const ReconfigurationRequest& request,const std::string& basename,

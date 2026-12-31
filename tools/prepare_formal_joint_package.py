@@ -8,10 +8,10 @@ import sys
 from local_assets import digest, local_path, records_for, verify
 
 
-def finite_overlay(root, build, output, validation_log, three_rm=False):
-    revision = "r21" if three_rm else "r20"
+def finite_overlay(root, build, output, validation_log, three_rm=False, final_runtime=False):
+    revision = "r22" if final_runtime else "r21" if three_rm else "r20"
     plan = "config/experiments/three_rm_two_jobs.json" if three_rm else "config/experiments/four_rm_two_jobs.json"
-    guide = "docs/r21_three_rm_board_commands.md" if three_rm else "docs/r20_finite_rp_handoff.md"
+    guide = "docs/r22_final_runtime_board_commands.md" if final_runtime else "docs/r21_three_rm_board_commands.md" if three_rm else "docs/r20_finite_rp_handoff.md"
     binary = build / "formal_joint_board_test"
     header = binary.read_bytes()[:20]
     if header[:4] != b"\x7fELF" or int.from_bytes(header[18:20], "little") != 183:
@@ -27,7 +27,10 @@ def finite_overlay(root, build, output, validation_log, three_rm=False):
             raise ValueError("finite/phased real implementation missing: " + symbol)
     changed = subprocess.check_output(["git", "diff", "--name-only"], cwd=root, text=True).splitlines()
     untracked = subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard"], cwd=root, text=True).splitlines()
-    sources = {name: digest(root / name) for name in sorted(set(changed + untracked)) if (root / name).is_file()}
+    names = changed + untracked
+    if not names:
+        names = subprocess.check_output(["git", "diff", "--name-only", "HEAD^", "HEAD"], cwd=root, text=True).splitlines()
+    sources = {name: digest(root / name) for name in sorted(set(names)) if (root / name).is_file()}
     compiled = [root / name for name in sources if name.startswith(("include/", "src/", "test/", "vendor/")) and
                 Path(name).suffix in (".h", ".c", ".cpp")]
     if any(path.stat().st_mtime_ns > binary.stat().st_mtime_ns for path in compiled):
@@ -45,9 +48,17 @@ def finite_overlay(root, build, output, validation_log, three_rm=False):
         files["bin/local_dpr_board_test"] = probe
         files["config/experiments/three_rm_profile.json"] = root / "config/experiments/three_rm_profile.json"
         files["docs/r21_resource_review.md"] = root / "docs/r21_resource_review.md"
-    for name in (revision + "_repeat.log", revision + "_cross_build.log", revision + "_cross_final.log",
+        if final_runtime:
+            for name in ("config/experiments/three_rm_fft_image_handoff.json", "docs/r22_runtime_implementation.md",
+                         "config/hardware/r22_resource_boundary.json"):
+                files[name] = root / name
+    validation_names = (revision + "_repeat.log", revision + "_cross_build.log", revision + "_cross_final.log",
                  revision + "_host_build.log", revision + "_host_retry.log", revision + "_host_final_build.log",
-                 revision + "_vendor_integrity.log"):
+                 revision + "_vendor_integrity.log", revision + "_host_release.log", revision + "_cross_release.log")
+    if final_runtime:
+        validation_names = (revision + "_repeat.log", revision + "_vendor_integrity.log",
+                            revision + "_host_release.log", revision + "_cross_release.log")
+    for name in validation_names:
         if (root / "build" / name).is_file():
             files["validation_reports/" + name] = root / "build" / name
     for name in (plan, "config/runtime/formal_single_job.json",
@@ -74,6 +85,10 @@ def finite_overlay(root, build, output, validation_log, three_rm=False):
                       inherited_rta=False, local_dpr_runtime_concurrency_qualified=False,
                       local_dpr_probe_scope="RP0_FFT_TO_NMS_WITH_RP1_SOFT_WRITER_RETAINED_NO_NPU",
                       board_tests_required=True)
+    if final_runtime:
+        status.update(lease_checkpoint_mode="EXPLICIT_OPT_IN_UNCHANGED_DURABLE_OWNERSHIP_NOT_PROGRESS",
+                      matrix_cache_bound_bytes=100663296, directed_handoff_requires_positive_coverage=True,
+                      parameter_freeze_complete=False, original_three_RM_profile_changed=False)
     (output / "INCREMENTAL_STATUS.json").write_text(json.dumps(status, indent=2) + "\n")
     (output / ("validation_reports/" + revision + "_source.patch")).write_bytes(subprocess.check_output(["git", "diff"], cwd=root))
     with (output / "SHA256SUMS").open("w") as stream:
@@ -134,6 +149,7 @@ def main():
     parser.add_argument("--allow-incomplete", action="store_true", help="make an explicitly INCOMPLETE inspection package if hardware files are absent")
     parser.add_argument("--finite-overlay", action="store_true", help="only update the finite/phased entry; requires existing r18/r19 assets")
     parser.add_argument("--three-rm-overlay", action="store_true", help="r21 derived functional profile, finite plan and local DPR probe; requires existing full assets")
+    parser.add_argument("--runtime-final-overlay", action="store_true", help="r22 runtime/IO and directed handoff candidates; does not certify final parameters")
     parser.add_argument("--validation-log", type=Path, default=Path("build/r20_ctest_final.log"))
     args = parser.parse_args()
     root = args.root.resolve()
@@ -147,10 +163,10 @@ def main():
         manifest_name = str(manifest_path.relative_to(root))
         hardware = json.loads(manifest_path.read_text())
         requirements = hardware_records(hardware)
-        if args.finite_overlay or args.three_rm_overlay:
+        if args.finite_overlay or args.three_rm_overlay or args.runtime_final_overlay:
             if args.firmware_mode != "external":
                 raise ValueError("finite overlay uses user-prepared external firmware only")
-            return finite_overlay(root, build, output, args.validation_log, args.three_rm_overlay)
+            return finite_overlay(root, build, output, args.validation_log, args.three_rm_overlay or args.runtime_final_overlay,args.runtime_final_overlay)
         present, missing = ([], []) if args.firmware_mode == "external" else inspect_records(root, requirements)
         if missing and not args.allow_incomplete:
             print(json.dumps(dict(status="MISSING_MATCHING_HARDWARE_ASSETS", files=missing), indent=2))

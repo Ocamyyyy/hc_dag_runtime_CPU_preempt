@@ -73,6 +73,16 @@ def main():
         assert derived["calibration_budget_match"] and derived["scheduled_computation_nodes"] == 102
         assert [item["period_us"] for item in derived["tasks"]] == [item["period_us"] for item in finite["tasks"]]
         assert [item["offset_us"] for item in derived["tasks"]] == [item["offset_us"] for item in finite["tasks"]]
+        directed = subprocess.run([executable, "--root", source, "--inspect-only", "--single-job", "--device-mode", "rp-phased",
+                                  "--functional-profile", "config/experiments/three_rm_profile.json", "--phase-scenario",
+                                  "config/experiments/three_rm_fft_image_handoff.json", "--require-rp-handoff",
+                                  "--sar-reference-storage", "hybrid-bounded", "--lease-mode", "ownership-checkpoint"],
+                                 capture_output=True, text=True, check=True)
+        directed = json.loads(directed.stdout)
+        assert directed["scheduled_computation_nodes"] == 51 and directed["require_rp_handoff"]
+        assert directed["sar_matrix_cache_bound_bytes"] == 100663296
+        assert directed["lease_mode"] == "ownership-checkpoint"
+        assert [item["offset_us"] for item in directed["tasks"]] == [20000000, 0, 80000000, 85000000]
         assert finite["minimum_timeout_ms"] == 420001 and finite["timeout_ms"] == 600000
         for extra in (["--single-job"], ["--periodic"], ["--timeout-ms", "300000"], ["--device-mode", "serial"]):
             assert subprocess.run(finite_base + extra, capture_output=True).returncode != 0

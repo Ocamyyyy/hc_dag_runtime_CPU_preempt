@@ -3,6 +3,7 @@
 #include "b1.h"
 int manual_mig_pair(uint32_t,uint32_t);
 #include "control.h"
+#include <sys/stat.h>
 #define W3_SPANS 512
 typedef struct {char name[64],category[32];uint64_t begin,end,epoch,generation;size_t bytes;int rc;} W3Span;
 typedef struct {
@@ -15,6 +16,9 @@ typedef struct {
  int clear_requested,clear_software_zero;
  W3Span spans[W3_SPANS]; unsigned span_count; int run_span,clear_span;
  uint64_t stage_ns[1];
+ int lease_ownership_mode,lease_receipt_valid;
+ uint64_t lease_footprint[198];
+ struct stat lease_receipt;
 } W3Context;
 #ifdef __cplusplus
 extern "C" {
@@ -29,6 +33,7 @@ int w3_identity(W3Context *);
 int w3_l0(W3Context *);
 int w3_open(W3Context *);
 int w3_lease(W3Context *,const char *);
+int w3_lease_checkpoint_enable(W3Context *);
 int w3_valid_lease(void *);
 void w3_transport_bind(W3Context *);
 int w3_transport(B1 *,int,uint64_t,size_t);

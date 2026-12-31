@@ -211,6 +211,7 @@ private:
     std::string device_lease_job_;
     bool verify_reuse_{false};
     std::set<chapter4::Ref> verified_reuse_;
+    std::map<int,chapter4::ResidentIdentity> confirmed_residency_;
     void formal_verified(const RuntimeEvent& event);
     struct DeviceBatch {
         std::deque<chapter4::Ref> members;

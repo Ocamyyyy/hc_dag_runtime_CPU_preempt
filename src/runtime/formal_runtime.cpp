@@ -52,6 +52,7 @@ void RuntimeManager::refresh_residency() {
         const auto state = dispatcher_->rp_state(target.resource,target.rp);
         if (!state || state->state == RpState::ERROR || state->state == RpState::UNCONFIGURED) {
             residency_->invalidate(target.resource,target.rp);
+            confirmed_residency_.erase(target.resource);
             continue;
         }
         if (state->state == RpState::READY && state->current_bitstream_id == target.configuration_id &&
@@ -206,8 +207,25 @@ void RuntimeManager::formal_plan() {
             formal_->contract().tasks.at(job.second.task).nodes.at(prediction.first).resource,start_time_us_+now_us()};
         record.tags = {{"planned_start_us",std::to_string(trace.initial_planned_start_us)},
             {"planned_end_us",std::to_string(trace.initial_planned_end_us)},
+            {"prediction_scope","JOB_RELEASE_SNAPSHOT_NOT_RTA_BOUND"},
+            {"release_us",std::to_string(job.second.release*scale)},
+            {"planned_configuration_start_us",std::to_string(plan.device&&plan.config_end>plan.device->start?plan.device->start*scale:-1)},
+            {"planned_configuration_end_us",std::to_string(plan.device&&plan.config_end>plan.device->start?plan.config_end*scale:-1)},
+            {"reserved_service_us",std::to_string(formal_->contract().tasks.at(job.second.task).nodes.at(prediction.first).execution*scale)},
             {"schedule_revision",std::to_string(trace.initial_schedule_revision)}};
         record_trace(std::move(record));
+    }
+    for(auto& entry:active_jobs_){auto& job=*entry.second;
+        if(job.initial_prediction_archived||job.tmpl->criticality!=Criticality::HI)continue;
+        int64_t finish=-1;bool complete=true;
+        for(const auto& node:job.node_instances){const auto& trace=node.second.trace;
+            if(trace.initial_planned_start_us<0)complete=false;finish=std::max(finish,trace.initial_planned_end_us);}
+        if(!complete)continue;
+        RuntimeTraceRecord record{"INITIAL_JOB_PREDICTION",job.task_id,job.job_id,{},0,-1,start_time_us_+now_us()};
+        record.tags={{"release_us",std::to_string(job.release_time_us)},
+            {"planned_finish_us",std::to_string(finish)},{"node_count",std::to_string(job.total_nodes)},
+            {"schedule_revision",std::to_string(formal_->revision())},{"rta_response_bound","false"}};
+        record_trace(std::move(record));job.initial_prediction_archived=true;
     }
     if((changed&&control_trace_dirty_)||last_plan_trace_tick_<0||now-last_plan_trace_tick_>=std::max<chapter4::Tick>(1,1000000000/formal_->contract().tick_ns)){
         record_trace({"PREDICTION_REPLAN",{},{},{},0,-1,start_time_us_+now_us()});last_plan_trace_tick_=now;
@@ -218,17 +236,46 @@ void RuntimeManager::formal_submitted(NodeInstance& node) {
     formal_dirty_=true;
     const auto ref = formal_ref(node);
     if (!ref) return;
+    const auto role=dispatcher_->rp_handoff_role(node);
+    if(rp_phase_handoff_&&(role==RpHandoffRole::FRAME_SOURCE||role==RpHandoffRole::PARKABLE_SOURCE)){
+        unsigned ready_peers=0;
+        for(const auto& job:active_jobs_)for(const auto& entry:job.second->node_instances)
+            if(entry.second.state.load()==NodeState::READY&&rp_handoff_compatible(role,dispatcher_->rp_handoff_role(entry.second)))++ready_peers;
+        RuntimeTraceRecord window{"RP_HANDOFF_SOURCE_ACTIVE",node.tmpl->task_id,node.job_id,node.node_id,
+            node.trace.request_id,node.execution_resource(),node.trace.t_dispatch_us};
+        window.tags={{"ready_peer_count",std::to_string(ready_peers)},
+            {"window_scope",role==RpHandoffRole::FRAME_SOURCE?"COMPLETE_FRAME_BOUNDARIES_ONLY":"PRESERVED_NMS_RX_WITH_GUARD2_3"},
+            {"compute_overlap_proven","false"}};record_trace(std::move(window));
+    }
     if (formal_->contract().tasks.at(ref->task).hard && node.trace.submitted_planned_start_us < 0 &&
         formal_jobs_.at({ref->task,ref->job}).predictions.count(ref->node)) {
         const auto& prediction = formal_jobs_.at({ref->task,ref->job}).predictions.at(ref->node);
         const auto scale = formal_->contract().tick_ns/1000;
         node.trace.submitted_planned_start_us = (prediction.device ? prediction.device->start : prediction.cpu.front().start)*scale;
         node.trace.submitted_planned_end_us = (prediction.device ? prediction.device->end : prediction.cpu.back().end)*scale;
+        const auto& demand=formal_->contract().tasks.at(ref->task).nodes.at(ref->node);
+        const auto admitted=node.trace.t_dispatch_us-start_time_us_;
+        if(!prediction.device&&node.trace.submitted_planned_start_us<admitted){
+            node.trace.submitted_planned_end_us+=admitted-node.trace.submitted_planned_start_us;
+            node.trace.submitted_planned_start_us=admitted;
+        }
+        if(prediction.device){
+            node.trace.submitted_planned_start_us=node.trace.t_dispatch_us-start_time_us_;
+            node.trace.submitted_planned_end_us=node.trace.submitted_planned_start_us+demand.execution*scale;
+        }
         node.trace.submitted_schedule_revision = formal_->revision();
         RuntimeTraceRecord record{"SUBMISSION_PREDICTION",node.tmpl->task_id,node.job_id,node.node_id,
             node.trace.request_id,node.execution_resource(),start_time_us_+now_us()};
         record.tags = {{"planned_start_us",std::to_string(node.trace.submitted_planned_start_us)},
             {"planned_end_us",std::to_string(node.trace.submitted_planned_end_us)},
+            {"prediction_scope","LATEST_ELIGIBLE_SUBMISSION_NOT_INITIAL_OR_RTA_BOUND"},
+            {"ready_us",std::to_string(node.trace.t_ready_us-start_time_us_)},
+            {"received_cpu_service_us",std::to_string(std::max<int64_t>(0,node.trace.processor_service_us))},
+            {"reserved_service_us",std::to_string(demand.execution*scale)},
+            {"configuration_already_settled_or_reused",demand.type==NodeType::FPGA?"true":"not_applicable"},
+            {"actual_configuration_us",std::to_string(node.trace.actual_configuration_us)},
+            {"planned_transfer_subinterval","UNAVAILABLE_FULL_API_BUDGET_NOT_PURE_IP_TIME"},
+            {"resident_rm",formal_resident_.count(node.execution_resource())?formal_resident_.at(node.execution_resource()):"UNCONFIRMED"},
             {"schedule_revision",std::to_string(node.trace.submitted_schedule_revision)}};
         record_trace(std::move(record));
     }
@@ -250,6 +297,16 @@ void RuntimeManager::formal_wait(NodeInstance& node,const std::string& reason){
     const auto ref=*formal_ref(node);auto found=formal_wait_reasons_.find(ref);
     if(found!=formal_wait_reasons_.end()&&found->second==reason)return;
     formal_wait_reasons_[ref]=reason;
+    if(rp_phase_handoff_&&node.tmpl->node_type==NodeType::FPGA)for(const auto& active:formal_devices_){
+        const auto job=active_jobs_.find(active.second.job_id);if(job==active_jobs_.end()||active.second.configuring)continue;
+        const auto& source=job->second->node_instances.at(active.second.node_id);
+        if(!rp_handoff_compatible(dispatcher_->rp_handoff_role(node),dispatcher_->rp_handoff_role(source)))continue;
+        RuntimeTraceRecord waiting{"RP_HANDOFF_WAIT",node.tmpl->task_id,node.job_id,node.node_id,0,node.execution_resource(),start_time_us_+now_us()};
+        waiting.tags={{"reason",reason},{"source_job_id",source.job_id},{"source_node_id",source.node_id},
+            {"source_resource_id",std::to_string(source.execution_resource())},
+            {"resident_rm",formal_resident_.count(node.execution_resource())?formal_resident_.at(node.execution_resource()):"UNCONFIRMED"}};
+        record_trace(std::move(waiting));break;
+    }
     const auto now=start_time_us_+now_us();
     RuntimeTraceRecord wait{"DEVICE_ADMISSION_WAIT",{},node.job_id,node.node_id,0,node.execution_resource(),now,0,0,-1,0,reason};
     wait.tags={{"reason",reason},{"npu_mode",npu_timing_?"timer":"real"},{"ready_to_now_us",std::to_string(std::max<int64_t>(0,now-node.trace.t_ready_us))}};
@@ -314,7 +371,8 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
         state->current_bitstream_id == target->configuration_id && residency_->reusable(*target,true,true);
     if(phase_peer&&!reuse){formal_wait(*node,"PHASE_PEER_REQUIRES_CONFIRMED_RESIDENT_RM_NO_CONCURRENT_CONFIG");return false;}
     if(fft_npu_window_ && node->tmpl->node_type==NodeType::FPGA && !formal_devices_.empty() && !reuse)return false;
-    if(reuse && verify_reuse_ && !phase_peer && !verified_reuse_.count(ref) && !formal_budgeted_.count(ref)){
+    const bool confirmed=reuse&&confirmed_residency_.count(target->resource)&&confirmed_residency_.at(target->resource)==*target;
+    if(reuse && verify_reuse_ && !confirmed && !phase_peer && !verified_reuse_.count(ref) && !formal_budgeted_.count(ref)){
         const auto identity=next_configuration_id_++;
         if(!dispatcher_->verify_residency(node,identity))return false;
         if(action)formal_commit_action(*action,"residency-"+std::to_string(identity));
@@ -338,6 +396,7 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
             formal_->suspend_soft("CONFIG rejected");
             fail_job_submission(node,SubmitStatus::DRIVER_REJECTED); return false;
         }
+        confirmed_residency_.erase(node->execution_resource());
         if (residency_) {
             if (!target) throw std::logic_error("accepted CONFIG outside resident whitelist");
             residency_->begin(identity,*target,true);
@@ -380,7 +439,7 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
         reused.tags={{"rm",target->rm},{"bitstream_sha256",target->bitstream_sha256},
             {"configuration_id",std::to_string(target->configuration_id)},
             {"rp_id",std::to_string(target->rp)},{"rec_occupied","false"},{"accepted_execution","true"},
-            {"residency_confirmation",phase_peer?"LAST_SUCCESSFUL_CONFIG_AND_READY_STATE_NO_TARGET_RECONFIGURATION":"ASYNC_LOCAL_DRAIN_CHECK"},
+            {"residency_confirmation",confirmed?"CACHED_PHYSICAL_CONFIRMATION_NO_INTERVENING_CONFIG":phase_peer?"LAST_SUCCESSFUL_CONFIG_AND_READY_STATE_NO_TARGET_RECONFIGURATION":"ASYNC_LOCAL_DRAIN_CHECK"},
             {"hard",formal_->contract().tasks.at(ref.task).hard?"true":"false"}};
         record_trace(std::move(reused));
     }
@@ -413,9 +472,13 @@ void RuntimeManager::formal_verified(const RuntimeEvent& event){
     record.start_monotonic_us=result.start_time_us;record.finish_monotonic_us=result.end_time_us;
     record.tags={{"actual_dpr","false"},{"rec_occupied","false"},{"configuration_id",std::to_string(node.tmpl->configuration_id)}};
     record_trace(std::move(record));
-    if(success && job->second->state.load()==JobState::ACTIVE)verified_reuse_.insert(*formal_ref(node));
+    if(success && job->second->state.load()==JobState::ACTIVE){
+        verified_reuse_.insert(*formal_ref(node));
+        const auto target=resident_target(node);if(target)confirmed_residency_[target->resource]=*target;
+    }
     else{
         if(residency_)residency_->invalidate(node.execution_resource());
+        confirmed_residency_.erase(node.execution_resource());
         fail_job_submission(&node,SubmitStatus::RP_ERROR);
     }
 }
@@ -438,6 +501,10 @@ void RuntimeManager::formal_configured(const RuntimeEvent& event) {
     if (residency_ && residency_pending_.count(result.configuration_request_id)) {
         const auto state = dispatcher_->rp_state(result.resource_id,result.rp_id);
         residency_->complete(result.configuration_request_id,success,state && state->state == RpState::READY && state->current_bitstream_id == result.bitstream_id);
+        const auto target=resident_target(node);
+        if(success&&target&&state&&state->state==RpState::READY&&state->current_bitstream_id==target->configuration_id)
+            confirmed_residency_[target->resource]=*target;
+        else confirmed_residency_.erase(node.execution_resource());
         residency_pending_.erase(result.configuration_request_id);
     }
     const auto unit = formal_->contract().tick_ns/1000;
@@ -730,7 +797,11 @@ void RuntimeManager::formal_dispatch() {
             return std::tie(first.release,first.node) < std::tie(second.release,second.node);
         });
     auto admission_resident=formal_resident_;
-    if(verify_reuse_)admission_resident.clear();
+    if(verify_reuse_)for(auto current=admission_resident.begin();current!=admission_resident.end();){
+        const auto confirmed=confirmed_residency_.find(current->first);
+        if(confirmed==confirmed_residency_.end()||confirmed->second.rm!=current->second)current=admission_resident.erase(current);
+        else ++current;
+    }
     const auto idle_before_selection=idle;
     const auto decision = formal_->select_cpu_fpga(soft,idle,admission_resident,
         std::none_of(formal_devices_.begin(),formal_devices_.end(),[](const auto& entry) { return entry.second.configuring; }),formal_weights_,true);

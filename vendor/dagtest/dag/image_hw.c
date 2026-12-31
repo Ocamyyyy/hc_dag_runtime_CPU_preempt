@@ -21,6 +21,13 @@ static int handoff_fft_allocated;
 static int handoff_fft_mode=-1;
 static DagDualRpTask *handoff_owner;
 static uint64_t handoff_generation;
+int dag_dual_rp_reserve_fft_buffers(void){
+ if(handoff_fft_allocated)return 0;
+ if(!w3_current||w3_current->b.hw.active||w3_current->b.hw.cache_device||w3_valid_lease(w3_current)||dma_quiet(&w3_current->b.hw.p))return -1;
+ if(alloc_buffer(&w3_current->b.hw.arena,&handoff_fft_input,"handoff-FFT-in",16384)||
+    alloc_buffer(&w3_current->b.hw.arena,&handoff_fft_output,"handoff-FFT-out",16384))return -1;
+ handoff_fft_allocated=1;return 0;
+}
 static int handoff_fail(DagDualRpTask *task){
  if(task)task->phase=DAG_HANDOFF_FAILED;
  if(w3_current){w3_current->failed=1;w3_current->b.hw.tainted=1;}
@@ -39,6 +46,12 @@ static void handoff_event(DagDualRpTask *task,const char *name){
   task->rx_status_latest,task->rx_status_at_park,task->rx_status_before_restore,task->writer_snapshot_ns,
   task->writer[0],task->writer[1],task->writer[6],task->writer[8],task->writer[5],task->soft,task->is_fft,task->image_first,task->image_only);
  fflush(hardware->log);
+ char detail[768];
+ snprintf(detail,sizeof detail,"{\"phase\":\"%s\",\"generation\":%" PRIu64 ",\"ns\":%" PRIu64
+  ",\"dma_active\":%u,\"rp0_rx_address\":%u,\"rp0_rx_bytes\":%zu,\"writer_status\":%u,\"writer_outstanding\":%u,\"input_words\":%u,\"expected_groups\":%u,\"soft352\":%u,\"compute_overlap_proven\":false}",
+  name,task->generation,w3_ns(),hardware->p.active,task->rp0_output.phys,task->rp0_output.bytes,
+  task->writer[1],task->writer[5],task->writer[6],task->writer[8],task->soft);
+ dag_shared_record("RP_PHASE_HARDWARE",detail);
 }
 static int handoff_guard(unsigned value){
  Protocol *protocol=&w3_current->b.hw.p;
@@ -87,11 +100,7 @@ static int handoff_prepare(DagDualRpTask *task,const unsigned char *rp0,size_t b
   if(bytes<36||dag_nms_handoff_prepare(task,rp0,bytes,32+4*((dag_le32(rp0+8)+31)/32)))return handoff_fail(task);
  }else{
   if(fft_mode>3||bytes!=((fft_mode&2)?16384u:8192u))return handoff_fail(task);
-  if(!handoff_fft_allocated){
-   if(alloc_buffer(&hardware->arena,&handoff_fft_input,"handoff-FFT-in",16384)||
-      alloc_buffer(&hardware->arena,&handoff_fft_output,"handoff-FFT-out",16384))return handoff_fail(task);
-   handoff_fft_allocated=1;
-  }
+  if(dag_dual_rp_reserve_fft_buffers())return handoff_fail(task);
   task->is_fft=1;task->fft_mode=(unsigned)fft_mode;
   task->rp0_input=handoff_fft_input;task->rp0_input.bytes=bytes;
   task->rp0_output=handoff_fft_output;task->rp0_output.bytes=bytes;
