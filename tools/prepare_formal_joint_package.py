@@ -43,7 +43,9 @@ def finite_overlay(root, build, output, validation_log, three_rm=False, final_ru
         probe_header = probe.read_bytes()[:20]
         if probe_header[:4] != b"\x7fELF" or int.from_bytes(probe_header[18:20], "little") != 183:
             raise ValueError("local DPR probe must be AArch64")
-        if any(path.stat().st_mtime_ns > probe.stat().st_mtime_ns for path in compiled):
+        probe_sources = [path for path in compiled if not path.relative_to(root).as_posix().startswith("test/") or
+                         path.name == "local_dpr_board_test.cpp"]
+        if any(path.stat().st_mtime_ns > probe.stat().st_mtime_ns for path in probe_sources):
             raise ValueError("local DPR probe is older than modified native sources")
         files["bin/local_dpr_board_test"] = probe
         files["config/experiments/three_rm_profile.json"] = root / "config/experiments/three_rm_profile.json"
