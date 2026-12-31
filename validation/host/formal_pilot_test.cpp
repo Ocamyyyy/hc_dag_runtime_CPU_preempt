@@ -42,7 +42,8 @@ int main(int argc,char** argv) {
         const std::string mode=argc==3?argv[2]:"legacy";
         const bool four_rm=mode!="legacy";
         const bool timer_mode=mode=="--timer";
-        const bool two_jobs=mode=="--two-jobs";
+        const bool three_rm=mode=="--three-rm";
+        const bool two_jobs=mode=="--two-jobs"||three_rm;
         const bool initialize_only=mode=="--initialize";
         const bool first_submit=mode=="--first-submit";
         auto deployment=chapter4::FrozenDeployment::load((source/(four_rm?
@@ -75,9 +76,17 @@ int main(int argc,char** argv) {
             const auto periodic=formal_pilot_release_counts(deployment,false,deployment.window_end);
             check(periodic.at(0)==60&&periodic.at(1)==10&&periodic.at(2)==60&&periodic.at(3)==60,"periodic parameters preserved, not shortened for single-job mode");
         }
+        if(three_rm){
+            apply_formal_functional_profile(deployment,(source/"config/experiments/three_rm_profile.json").string(),
+                (source/"config/calibration/parameters_for_reanalysis.json").string());
+            check(!deployment.functional_profile_sha256.empty()&&!deployment.serial_deadline_certified,
+                  "derived functional profile has independent identity, not an inherited RTA certificate");
+            for(const auto& entry:deployment.contract.tasks)for(const auto& path:entry.second.initial_slack)
+                check(path.second==0,"old mapping path slack never inherited");
+        }
         std::optional<chapter4::FiniteReleasePlan> finite;
         if(two_jobs){
-            finite=chapter4::FiniteReleasePlan::load((source/"config/experiments/four_rm_two_jobs.json").string(),deployment);
+            finite=chapter4::FiniteReleasePlan::load((source/(three_rm?"config/experiments/three_rm_two_jobs.json":"config/experiments/four_rm_two_jobs.json")).string(),deployment);
             const auto repeated=formal_pilot_release_counts(deployment,false,deployment.window_end,&*finite);
             check(repeated.size()==4&&repeated.at(1)==2&&finite->last_hard_deadline(deployment.contract)==360001,
                 "two periodic releases per task; unchanged 180001/180000 SAR period/deadline");
@@ -93,7 +102,15 @@ int main(int argc,char** argv) {
             std::set<std::pair<int,int>> configured;
             for(const auto& task:tasks)for(const auto& node:task.second->nodes)
                 if(node.node_type==NodeType::FPGA)configured.insert({node.assigned_resource_id,node.configuration_id});
-            check(configured==std::set<std::pair<int,int>>{{10,100},{10,101},{11,200},{11,201}},"all four real mapping RM identities covered by protocol fixture");
+            const std::set<std::pair<int,int>> expected=three_rm?std::set<std::pair<int,int>>{{10,100},{10,101},{11,201}}:
+                std::set<std::pair<int,int>>{{10,100},{10,101},{11,200},{11,201}};
+            check(configured==expected,"mapping RM identities covered by protocol fixture");
+            if(three_rm){
+                for(const auto& node:tasks.at(1)->nodes)if(node.function_id==110||node.function_id==130||node.function_id==150)
+                    check(node.node_type==NodeType::CPU,"every SAR M2 invocation uses CPU");
+                for(int identity:{2,3})for(const auto& node:tasks.at(identity)->nodes)if(node.function_id==410)
+                    check(node.assigned_resource_id==11&&node.node_type==NodeType::FPGA,"both Soft streams use real RP1 binding");
+            }
         }
         auto registry=std::make_shared<ExecutionRegistry>();
         std::set<int> definitions;std::set<std::pair<int,NodeType>> implementations;
@@ -182,6 +199,12 @@ int main(int argc,char** argv) {
                 const auto event=nlohmann::json::parse(row);
                 const auto kind=event.value("event","");
                 if(kind=="NODE_COMPLETE")check(completed.emplace(event.at("job_id").get<std::string>(),event.at("node_id").get<std::string>()).second,"no stale or duplicate cross-Job completion");
+                if(kind=="NODE_COMPLETE"){
+                    const auto& tags=event.at("tags");
+                    const auto begin=std::stoll(tags.at("submit_begin_us").get<std::string>());
+                    const auto accepted=std::stoll(tags.at("accepted_return_us").get<std::string>());
+                    check(begin>=0&&accepted>=begin,"submit entry and Backend acceptance return are distinct monotonic boundaries");
+                }
                 if(kind=="INITIAL_PREDICTION")check(initial.emplace(event.at("job_id").get<std::string>(),event.at("node_id").get<std::string>()).second,"initial prediction is private per Job/node");
                 if(kind=="JOB_RELEASE")check(releases.insert(event.at("job_id").get<std::string>()).second,"no duplicate release");
             }

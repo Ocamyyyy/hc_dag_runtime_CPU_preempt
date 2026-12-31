@@ -1,4 +1,12 @@
-# 当前增量：r20有限双Job与RP阶段交接
+# 当前增量：r21三RM有限双Job与局部DPR短测
+
+最新包为`formal_joint_try9-three-rm-r21.tar.gz`，覆盖固定目录`/home/fmsh/experiment`。
+命令见`r21_three_rm_board_commands.md`：先完整断电冷启动局部DPR短测，回传复核后再次冷启动，
+开展三RM的8Job/102节点联合运行。M2全部CPU，Soft ImageMake使用RP1；不继承旧RTA余量。
+通用Runtime局部DPR并发尚未验收/开放；不能把短测结果或API重叠当作算核并行证明。
+下文仅保留历史命令，不作为r21入口。
+
+# 历史：r20有限双Job与RP阶段交接
 
 最新包为 `formal_joint_try9-two-jobs-r20.tar.gz`，固定安装到 `/home/fmsh/experiment`。
 完整安装、冷启动、预检查、8Job/102节点启动及回传命令见 `r20_finite_rp_handoff.md`。

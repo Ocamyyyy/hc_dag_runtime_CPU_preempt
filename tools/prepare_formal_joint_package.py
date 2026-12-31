@@ -8,7 +8,10 @@ import sys
 from local_assets import digest, local_path, records_for, verify
 
 
-def finite_overlay(root, build, output, validation_log):
+def finite_overlay(root, build, output, validation_log, three_rm=False):
+    revision = "r21" if three_rm else "r20"
+    plan = "config/experiments/three_rm_two_jobs.json" if three_rm else "config/experiments/four_rm_two_jobs.json"
+    guide = "docs/r21_three_rm_board_commands.md" if three_rm else "docs/r20_finite_rp_handoff.md"
     binary = build / "formal_joint_board_test"
     header = binary.read_bytes()[:20]
     if header[:4] != b"\x7fELF" or int.from_bytes(header[18:20], "little") != 183:
@@ -31,30 +34,48 @@ def finite_overlay(root, build, output, validation_log):
         raise ValueError("board executable is older than a modified source/header")
     output.mkdir(parents=True)
     files = {"bin/formal_joint_board_test": binary,
-             "validation_reports/r20_host_regression.log": root / validation_log}
-    for name in ("r20_repeat.log", "r20_cross_entry.log", "r20_cross_probe_retry.log", "r20_cross_ice.log", "r20_cross_ice_verbose.log"):
+             "validation_reports/" + revision + "_host_regression.log": root / validation_log}
+    if three_rm:
+        probe = build / "local_dpr_board_test"
+        probe_header = probe.read_bytes()[:20]
+        if probe_header[:4] != b"\x7fELF" or int.from_bytes(probe_header[18:20], "little") != 183:
+            raise ValueError("local DPR probe must be AArch64")
+        if any(path.stat().st_mtime_ns > probe.stat().st_mtime_ns for path in compiled):
+            raise ValueError("local DPR probe is older than modified native sources")
+        files["bin/local_dpr_board_test"] = probe
+        files["config/experiments/three_rm_profile.json"] = root / "config/experiments/three_rm_profile.json"
+        files["docs/r21_resource_review.md"] = root / "docs/r21_resource_review.md"
+    for name in (revision + "_repeat.log", revision + "_cross_build.log", revision + "_cross_final.log",
+                 revision + "_host_build.log", revision + "_host_retry.log", revision + "_host_final_build.log",
+                 revision + "_vendor_integrity.log"):
         if (root / "build" / name).is_file():
             files["validation_reports/" + name] = root / "build" / name
-    for name in ("config/experiments/four_rm_two_jobs.json", "config/runtime/formal_single_job.json",
+    for name in (plan, "config/runtime/formal_single_job.json",
                  "config/hardware/formal_joint_try9.json", "tools/check_formal_joint_results.py",
-                 "tools/export_runtime_trace.py", "docs/r20_finite_rp_handoff.md", "docs/chapter453_deployment_commands.md"):
+                 "tools/export_runtime_trace.py", guide, "docs/chapter453_deployment_commands.md"):
         files[name] = root / name
     for name, source in files.items():
         target = output / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
-    (output / "README.md").write_text((root / "docs/r20_finite_rp_handoff.md").read_text())
+    (output / "README.md").write_text((root / guide).read_text())
     status = dict(schema="formal-finite-incremental-v1", prerequisite="installed r18/r19 SDK/models/reference assets",
                   source_commit=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip(),
                   source_tree_dirty=bool(changed or untracked), source_file_sha256=sources,
-                  release_plan_sha256=digest(root / "config/experiments/four_rm_two_jobs.json"),
+                  release_plan_sha256=digest(root / plan),
                   experiment="FINITE_FUNCTIONAL_ONLY_NOT_PERIODIC_RTA_CERTIFIED", expected_jobs=8, expected_nodes=102,
                   device_mode="rp-phased", npu_mode="real", minimum_timeout_ms=420001, default_timeout_ms=600000,
                   checksum_scope="OVERLAY_FILES_ONLY_FULL_ASSETS_REQUIRE_BOARD_PREFLIGHT", contains_firmware=False,
                   contains_models=False, requires_full_power_cycle=True, runtime_board_validated=False,
                   theoretical_safety_certified=False, original_frozen_contract_changed=False)
+    if three_rm:
+        status.update(functional_profile_sha256=digest(root / "config/experiments/three_rm_profile.json"),
+                      mapping_id="r21-three-rm-cpu-m2-soft-rp1-v1", initial_slack_policy="ZERO_WITH_EXISTING_ACTUAL_FEEDBACK_CERTIFICATION",
+                      inherited_rta=False, local_dpr_runtime_concurrency_qualified=False,
+                      local_dpr_probe_scope="RP0_FFT_TO_NMS_WITH_RP1_SOFT_WRITER_RETAINED_NO_NPU",
+                      board_tests_required=True)
     (output / "INCREMENTAL_STATUS.json").write_text(json.dumps(status, indent=2) + "\n")
-    (output / "validation_reports/r20_source.patch").write_bytes(subprocess.check_output(["git", "diff"], cwd=root))
+    (output / ("validation_reports/" + revision + "_source.patch")).write_bytes(subprocess.check_output(["git", "diff"], cwd=root))
     with (output / "SHA256SUMS").open("w") as stream:
         for path in sorted(output.rglob("*")):
             if path.is_file() and path.name != "SHA256SUMS":
@@ -112,6 +133,7 @@ def main():
     parser.add_argument("--firmware-mode", choices=("external", "bundled"), default="external")
     parser.add_argument("--allow-incomplete", action="store_true", help="make an explicitly INCOMPLETE inspection package if hardware files are absent")
     parser.add_argument("--finite-overlay", action="store_true", help="only update the finite/phased entry; requires existing r18/r19 assets")
+    parser.add_argument("--three-rm-overlay", action="store_true", help="r21 derived functional profile, finite plan and local DPR probe; requires existing full assets")
     parser.add_argument("--validation-log", type=Path, default=Path("build/r20_ctest_final.log"))
     args = parser.parse_args()
     root = args.root.resolve()
@@ -125,10 +147,10 @@ def main():
         manifest_name = str(manifest_path.relative_to(root))
         hardware = json.loads(manifest_path.read_text())
         requirements = hardware_records(hardware)
-        if args.finite_overlay:
+        if args.finite_overlay or args.three_rm_overlay:
             if args.firmware_mode != "external":
                 raise ValueError("finite overlay uses user-prepared external firmware only")
-            return finite_overlay(root, build, output, args.validation_log)
+            return finite_overlay(root, build, output, args.validation_log, args.three_rm_overlay)
         present, missing = ([], []) if args.firmware_mode == "external" else inspect_records(root, requirements)
         if missing and not args.allow_incomplete:
             print(json.dumps(dict(status="MISSING_MATCHING_HARDWARE_ASSETS", files=missing), indent=2))

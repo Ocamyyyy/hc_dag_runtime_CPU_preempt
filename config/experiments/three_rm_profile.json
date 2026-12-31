@@ -1,0 +1,25 @@
+{
+  "schema": "formal-three-rm-profile-v1",
+  "parent_manifest_sha256": "bc67ea6e49a98587a75ade3d1d1fc095307e161816985daf4e8c89ae36e81480",
+  "parent_mapping_id": "2a7ede9ec8ea6e45",
+  "mapping_id": "r21-three-rm-cpu-m2-soft-rp1-v1",
+  "parameters_sha256": "0e28a38b3d06e3a81ab7b133c4404feb694686236c6df78c7e6103d88ec74db9",
+  "functional_only": true,
+  "initial_slack_policy": "ZERO_WITH_EXISTING_ACTUAL_FEEDBACK_CERTIFICATION",
+  "overrides": [
+    {"task_id":1,"node_id":"S3_0","resource_id":0},
+    {"task_id":1,"node_id":"S3_1","resource_id":0},
+    {"task_id":1,"node_id":"S3_2","resource_id":0},
+    {"task_id":1,"node_id":"S3_3","resource_id":0},
+    {"task_id":1,"node_id":"S6_0","resource_id":0},
+    {"task_id":1,"node_id":"S6_1","resource_id":0},
+    {"task_id":1,"node_id":"S6_2","resource_id":0},
+    {"task_id":1,"node_id":"S6_3","resource_id":0},
+    {"task_id":1,"node_id":"S9_0","resource_id":1},
+    {"task_id":1,"node_id":"S9_1","resource_id":1},
+    {"task_id":1,"node_id":"S9_2","resource_id":1},
+    {"task_id":1,"node_id":"S9_3","resource_id":1},
+    {"task_id":2,"node_id":"E1_IMAGEMake","resource_id":11},
+    {"task_id":3,"node_id":"E1_IMAGEMake","resource_id":11}
+  ]
+}

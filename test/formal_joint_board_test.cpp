@@ -25,7 +25,7 @@ extern "C" int sha256_fd(int,char[65]);
 namespace {
 using Json=nlohmann::json;
 struct Options {
-    std::filesystem::path root{"."},configuration{"config/runtime/formal_single_job.json"},hardware,scenario,release_plan;
+    std::filesystem::path root{"."},configuration{"config/runtime/formal_single_job.json"},hardware,scenario,release_plan,functional_profile;
     std::string sar_mode{"ReferenceReplay"},output{"runs/formal-single-job"};
     std::string eo_mode{"Normal"};
     std::string npu_mode{"real"};
@@ -66,6 +66,7 @@ Options parse(int argc,char** argv) {
             else if(option=="--configuration")result.configuration=value;
             else if(option=="--phase-scenario")result.scenario=value;
             else if(option=="--release-plan")result.release_plan=value;
+            else if(option=="--functional-profile")result.functional_profile=value;
             else if(option=="--hardware-manifest")result.hardware=value;
             else if(option=="--sar-mode")result.sar_mode=value;
             else if(option=="--eo-mode")result.eo_mode=value;
@@ -202,6 +203,13 @@ int main(int argc,char** argv) {
         if(config.at("schema")!="formal-pilot-single-job-v1")throw std::invalid_argument("wrong pilot configuration schema");
         auto deployment=chapter4::FrozenDeployment::load(local(options.root,
             config_path.parent_path()/config.at("deployment_package").get<std::string>()).string(),config.value("expected_manifest_sha256",std::string{}));
+        const auto parent_interface_sha256=deployment.contract.source_sha256;
+        if(!options.functional_profile.empty()){
+            if(options.release_plan.empty()||options.device_mode!="rp-phased"||!options.scenario.empty())
+                throw std::invalid_argument("derived profile requires independent finite plan and staged real devices");
+            apply_formal_functional_profile(deployment,local(options.root,options.functional_profile).string(),
+                local(options.root,config_path.parent_path()/config.at("calibration_parameters").get<std::string>()).string());
+        }
         std::optional<chapter4::FiniteReleasePlan> finite;
         if(!options.release_plan.empty()) {
             finite=chapter4::FiniteReleasePlan::load(local(options.root,options.release_plan).string(),deployment);
@@ -235,6 +243,7 @@ int main(int argc,char** argv) {
         EoMapping mapping;mapping.cpu_cores=topology.compute_cores;mapping.image_resource=11;mapping.nms_resource=10;mapping.npu_resource=20;mapping.fpga_nms=true;
         mapping.formal_shared_device=true;
         mapping.rp_phase_handoff=options.device_mode=="rp-phased";
+        mapping.rp_image_phases=!options.functional_profile.empty();
         mapping.npu_timing=options.npu_mode=="timer";
         mapping.fft_npu_window=options.device_mode=="fft-npu-window";
         auto registry=std::make_shared<ExecutionRegistry>();
@@ -243,6 +252,7 @@ int main(int argc,char** argv) {
         if(!session->configure_npu_timing(mapping.npu_timing))throw std::runtime_error("NPU timing configuration rejected");
         if(!session->configure_fft_npu_window(mapping.fft_npu_window))throw std::runtime_error("compute-window configuration rejected");
         if(!session->configure_rp_phase_handoff(mapping.rp_phase_handoff))throw std::runtime_error("RP phase handoff configuration rejected");
+        if(!session->configure_rp_image_phases(mapping.rp_image_phases))throw std::runtime_error("RP image phase configuration rejected");
         if(!mapping.npu_timing&&!session->configure_soft_model(local(options.root,config_path.parent_path()/config.at("soft_model_json").get<std::string>()).string(),
             local(options.root,config_path.parent_path()/config.at("soft_model_raw").get<std::string>()).string()))
             throw std::runtime_error("dual-model paths must be configured before initialization");
@@ -275,11 +285,17 @@ int main(int argc,char** argv) {
                 {"duration_us",node.second.execution*(deployment.contract.tick_ns/1000)},
                 {"source","FROZEN_NODE_RESERVED_EXECUTION_NO_EXTRA_MARGIN"},{"physical_dma",false},{"rec",false}});
         report["deployment"]={{"release",deployment.release},{"release_commit",deployment.release_commit},{"mapping_id",deployment.mapping_id},
-            {"manifest_sha256",deployment.manifest_sha256},{"runtime_interface_sha256",deployment.contract.source_sha256}};
+            {"manifest_sha256",deployment.manifest_sha256},{"runtime_interface_sha256",parent_interface_sha256}};
         report["directed_phase_scenario"]=phase_scenario;
         report["frozen_offsets_changed_in_memory_only"]=!options.scenario.empty();
         report["directed_scenario_rta_certified"]=false;
         report["single_job_only_contract"]=deployment.single_job_only;
+        report["functional_profile_sha256"]=deployment.functional_profile_sha256;
+        report["parent_mapping_id"]=deployment.parent_mapping_id;
+        report["old_rta_and_initial_slack_inherited"]=deployment.functional_profile_sha256.empty();
+        report["initial_slack_policy"]=deployment.functional_profile_sha256.empty()?"FROZEN_PARENT":"ZERO_WITH_EXISTING_ACTUAL_FEEDBACK_CERTIFICATION";
+        report["soft352_writer_phases_enabled"]=mapping.rp_image_phases;
+        report["local_dpr_concurrent_runtime_qualified"]=false;
         report["finite_functional_validation"]=finite.has_value();
         report["periodic_deadline_certified"]=false;
         report["finite_release_plan_sha256"]=finite?finite->source_sha256:"";

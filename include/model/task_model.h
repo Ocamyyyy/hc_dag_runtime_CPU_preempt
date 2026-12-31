@@ -165,6 +165,8 @@ struct NodeTrace {
 
     int64_t     t_ready_us;         // 节点就绪时刻
     int64_t     t_dispatch_us;      // 调度决策时刻
+    int64_t     accepted_return_us{0};
+    bool        rp_transfer_granted{false};
     int64_t     t_pre_start_us;     // CPU 前处理开始
     int64_t     t_pre_end_us;       // CPU 前处理结束
     int64_t     t_queue_enter_us;   // 进入加速器队列（GPU/FPGA）

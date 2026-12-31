@@ -140,6 +140,7 @@ BackendSubmission Dispatcher::submit_execution(NodeInstance* node) {
     request.expected_exec_us = std::max(0, node->tmpl->accel_exec_us);
     request.payload = node->execution_payload;
     request.priority = node->trace.task_priority;
+    request.rp_transfer_granted=node->trace.rp_transfer_granted;
     request.on_progress = [manager=mgr_](ExecutionProgress progress) {
         RuntimeEvent event;
         event.type = EventType::CPU_PROGRESS;

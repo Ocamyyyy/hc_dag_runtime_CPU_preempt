@@ -7,8 +7,14 @@
 #include <pthread.h>
 
 int dag_shared_load_partial(Hardware *,const Bit *,const Options *);
+int dag_shared_transfer_only(Hardware *,const Bit *,const char *);
 static Buffer fft_source,fft_destination;
 static unsigned fft_samples;
+static int fft_mode=-1;
+static _Thread_local DagFftPhaseHook fft_phase_hook;
+static _Thread_local void *fft_phase_owner;
+void dag_shared_fft_phase_hook(DagFftPhaseHook callback,void *owner){fft_phase_hook=callback;fft_phase_owner=owner;}
+int dag_shared_fft_current_mode(void){return fft_samples?fft_mode:-1;}
 static int initialized;
 static unsigned generations[2];
 static char resident[2][16];
@@ -124,6 +130,45 @@ int dag_shared_ready(void){
 int dag_shared_matches(unsigned partition,const char *kind){
  return initialized&&partition<2&&kind&&!strcmp(resident[partition],kind)&&!dag_shared_ready()?0:-1;
 }
+int dag_shared_local_prepare(const Bit *bit,DagLocalDpr *state){
+ if(!initialized||!bit||!state||bit->rp!=0||strcmp(bit->kind,"nms")||strlen(bit->sha)!=64||!bit->bytes||state->prepared||live()||w3_current->b.npu_pending||
+    w3_current->b.npu_core_initialized||strcmp(resident[1],"imagemake"))return -1;
+ Hardware *hardware=&w3_current->b.hw;Protocol *protocol=&hardware->p;
+ if(hardware->tainted||!hardware->active||!hardware->cache_device||protocol->active||(protocol->control&0xfbu)!=0x39u||dma_quiet(protocol)||
+    cfg_expect(protocol,0x8c,IM_ID)||cfg_expect(protocol,0xec,WR_ID)||cfg_expect(protocol,0xc8,0))return -1;
+ uint32_t rm,words,groups;
+ if(cfg(protocol,0x80,0,0,&rm)||cfg(protocol,0xc4,0,0,&state->writer_status_before)||cfg(protocol,0xe0,0,0,&words)||
+    cfg(protocol,0xe8,0,0,&groups)||(rm&0x30u)!=0x20u||!(state->writer_status_before&0x20u)||
+    !((words==409600&&groups==204800)||(words==450560&&groups==225280)))return -1;
+ state->peer_control=protocol->control;strcpy(state->peer_sha,hardware->loaded_sha[1]);
+ strcpy(state->target_sha,bit->sha);state->target_bytes=bit->bytes;
+ if(protocol->bus.write(protocol->bus.opaque,2,0,0))return -1;
+ protocol->shadow&=~4u;
+ if(protocol->bus.write(protocol->bus.opaque,1,0,protocol->shadow)||wait_gpio(protocol,1,0))return -1;
+ state->prepare_ns=w3_ns();state->prepared=1;
+ dag_shared_record("RP_PHASE_LOCAL_DPR_PREPARED_RP0_RP1_INPUT_DELIVERED",bit->filename);return 0;
+}
+int dag_shared_local_transfer(const Bit *bit,const char *firmware,DagLocalDpr *state){
+ if(!state||!state->prepared||state->loaded||!bit||bit->rp!=0||strcmp(bit->kind,"nms")||
+    strcmp(bit->sha,state->target_sha)||bit->bytes!=state->target_bytes)return -1;
+ state->load_begin_ns=w3_ns();const int result=dag_shared_transfer_only(&w3_current->b.hw,bit,firmware);
+ state->load_end_ns=w3_ns();if(result)return result;
+ state->loaded=1;return 0;
+}
+int dag_shared_local_restore(const Bit *bit,DagLocalDpr *state){
+ if(!state||!state->loaded||state->restored||!bit||bit->rp!=0||strcmp(bit->kind,"nms")||
+    strcmp(bit->sha,state->target_sha)||bit->bytes!=state->target_bytes)return -1;
+ Hardware *hardware=&w3_current->b.hw;Protocol *protocol=&hardware->p;
+ if(protocol->control!=state->peer_control||strcmp(hardware->loaded_sha[1],state->peer_sha)||
+    cfg_expect(protocol,0x8c,IM_ID)||cfg_expect(protocol,0xec,WR_ID)||cfg_expect(protocol,0xc8,0)||
+    cfg(protocol,0xc4,0,0,&state->writer_status_after)||protocol->bus.write(protocol->bus.opaque,2,0,2)||
+    wait_gpio(protocol,1,0)||dag_nms_readmit())return -1;
+ hardware->loaded[0]=1;strcpy(hardware->loaded_sha[0],bit->sha);hardware->rp0_kind=!strcmp(bit->kind,"fft");
+ strcpy(resident[0],bit->kind);++generations[0];fft_samples=0;
+ state->restore_ns=w3_ns();state->restored=1;
+ dag_shared_record("RP_PHASE_LOCAL_DPR_RESTORED_PEER_IDENTITY_PRESERVED",bit->filename);
+ return w3_lease(w3_current,"LOCAL_RP0_DPR_RP1_WRITER_CONTEXT_RETAINED");
+}
 static int route(unsigned target){
  if(target>1||dag_shared_ready())return -1;
  Protocol *protocol=&w3_current->b.hw.p;uint32_t previous=protocol->control;
@@ -182,7 +227,7 @@ int dag_shared_fft_route(unsigned mode,unsigned samples){
  if(!initialized||mode>3||samples!=((mode&2)?4096u:2048u)||strcmp(resident[0],"fft")||route(0))return -1;
  Protocol *protocol=&w3_current->b.hw.p;
  if(fft_init(protocol,mode)||protocol->bus.write(protocol->bus.opaque,2,0,3))return -1;
- fft_samples=samples;return 0;
+ fft_samples=samples;fft_mode=(int)mode;return 0;
 }
 int dag_shared_fft_resume(void){
  if(!initialized||!fft_samples||strcmp(resident[0],"fft")||route(0))return -1;
@@ -290,6 +335,7 @@ failed:
 }
 int dag_shared_fft_frame(const unsigned char *input,unsigned char *output,unsigned bytes){
  if(!input||!output||bytes!=fft_samples*4||!fft_samples||dag_shared_ready())return -1;
+ if(fft_phase_hook){const int handled=fft_phase_hook(fft_phase_owner,input,output,bytes);if(handled!=1)return handled;}
  if(fft_prepare_frame(input,bytes))return -1;
  return fft_execute_prepared(output,bytes,generic_compute?0:1);
 }

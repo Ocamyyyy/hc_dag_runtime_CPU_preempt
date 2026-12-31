@@ -8,6 +8,9 @@ struct PilotRmBinding {
 };
 using PilotRmBindings = std::map<std::pair<int,std::string>,PilotRmBinding>;
 
+void apply_formal_functional_profile(chapter4::FrozenDeployment& deployment,
+    const std::string& profile_path,const std::string& parameter_path);
+
 void apply_formal_pilot_phases(chapter4::FrozenDeployment& deployment,
     const std::map<int,chapter4::Tick>& offsets);
 

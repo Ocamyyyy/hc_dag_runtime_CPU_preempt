@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -19,6 +20,7 @@ def check(directory):
         if (identities != expected_identities or len(releases) != 8 or not plan.get("functional_only") or
                 plan.get("periodic_deadline_certified") is not False or
                 plan.get("parent_manifest_sha256") != initialization.get("manifest_sha256") or
+                plan.get("mapping_id") != initialization.get("mapping_id") or
                 plan.get("source_sha256") != summary.get("finite_release_plan_sha256") or
                 plan.get("source_sha256") != initialization.get("finite_release_plan_sha256")):
             failures.append("invalid independent finite release plan or source lineage")
@@ -115,7 +117,13 @@ def check(directory):
     required = {(0, "bypass"), (1, "bypass"), (0, "fft"), (0, "nms"), (1, "imagemake")}
     initialization_path = directory / "initialization.json"
     initialization = json.loads(initialization_path.read_text()) if initialization_path.exists() else {}
-    four_rm = initialization.get("manifest_sha256") == "bc67ea6e49a98587a75ade3d1d1fc095307e161816985daf4e8c89ae36e81480"
+    three_rm = bool(initialization.get("functional_profile_sha256"))
+    if three_rm:
+        profile = Path(__file__).resolve().parents[1] / "config/experiments/three_rm_profile.json"
+        if (not profile.is_file() or initialization.get("functional_profile_sha256") != hashlib.sha256(profile.read_bytes()).hexdigest() or
+                initialization.get("mapping_id") != "r21-three-rm-cpu-m2-soft-rp1-v1" or initialization.get("old_mapping_rta_inherited") is not False):
+            failures.append("three-RM profile identity or non-inherited-RTA policy mismatch")
+    four_rm = not three_rm and initialization.get("manifest_sha256") == "bc67ea6e49a98587a75ade3d1d1fc095307e161816985daf4e8c89ae36e81480"
     if four_rm:
         required.add((1, "m2"))
     if not required.issubset(loaded):
@@ -148,6 +156,22 @@ def check(directory):
         failures.append("FPGA event recording incomplete")
     if four_rm and any(not executed[rm] for rm in functions):
         failures.append("four-RM execution COMPLETE evidence missing; CONFIG is not computation")
+    if three_rm and (any(not executed[rm] for rm in ("FFT", "NMS", "ImageMake")) or executed["M2"]):
+        failures.append("three-RM execution evidence invalid: M2 must execute on CPU, not RP1")
+    if three_rm:
+        cpu_m2 = 0
+        with (directory / "events.jsonl").open() as stream:
+            for line in stream:
+                row = json.loads(line)
+                if row.get("event") != "NODE_COMPLETE":
+                    continue
+                tags = row.get("tags", {})
+                if int(tags.get("function_id", -1)) in (110, 130, 150):
+                    if tags.get("device_type") != "CPU" or row.get("resource_id") not in (0, 1):
+                        failures.append("M2 completion did not use its calibrated CPU implementation")
+                    cpu_m2 += 1
+        if cpu_m2 != 12 * repeats or executed["ImageMake"] != 4 * repeats:
+            failures.append("CPU M2 or Hard/Soft RP1 ImageMake coverage incomplete")
     result = dict(schema="formal-joint-results-check-v1", runtime_milestone_passed=not failures,
                   npu_mode="timer" if timed else "real", npu_hardware_inference=not timed,
                   failures=failures, completed_nodes=summary.get("completed_nodes"),
@@ -156,7 +180,7 @@ def check(directory):
                   periodic_deadline_certified=False,
                   observed_npu_model_calls=dict(hard640=len(hard), soft352=len(soft)),
                   actual_restored_configurations=len(configurations), cold_device_initializations=cold_resets,
-                  four_rm_contract=four_rm, actual_rm_execution_completions=executed,
+                  four_rm_contract=four_rm, three_rm_functional_profile=three_rm, actual_rm_execution_completions=executed,
                   numerical_acceptance="NOT_PERFORMED_REFERENCE_REPLAY_IS_NOT_SAR_NUMERICAL_ACCEPTANCE",
                   dpr_npu_overlap_proven=False, hardware_safety_certified=False)
     return result

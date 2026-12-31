@@ -344,6 +344,24 @@ this exclusive FPGA-only pilot, not a global replacement for arena ownership.
 No NPU Session, DPR, new register, whole-DMA reset or output FIFO is introduced.
 Candidate input delivery and Guard/route ACK observations are not arithmetic-busy
 signals; actual board and numerical acceptance remain pending.
+# r21 three-RM functional integration
+
+Repository-local incremental changes only; no upstream source or hardware changes.
+`dag/image_hw.c` reuses the original Soft352 parameters/Writer completion contract,
+extends private-range handoff to function410, and serves ImageMake before the next
+complete FFT frame without reinitializing its mode. No incomplete FFT frame park.
+`dag/shared_device.c` adds a thread-local raw FFT frame hook and a controlled
+RP0-only local-DPR prepare/load/restore probe while RP1 input is delivered and its
+Writer buffers remain owned. `dag/shared_dfx_transport.c` reuses the existing
+FPGA Manager loader without global reset/gate operations during transfer.
+These extensions are host protocol tested candidates, not board safety evidence;
+generic Runtime local-DPR concurrency and NPU-active DPR are not enabled by them.
+The untouched imported hashes remain in SOURCE_SHA256SUMS; current local hashes
+are retained in SHA256SUMS and each deployment source manifest.
+Seven stale current-manifest entries from pre-existing r20 local adaptations were
+also refreshed after checking their working bytes exactly match HEAD; their code
+was not modified during r21. Imported SOURCE_SHA256SUMS remains unchanged.
+
 # r20 finite Runtime integration
 
 Local incremental adaptation only; upstream DAGTest/RPTest is unchanged. The r19

@@ -85,6 +85,7 @@ struct ExecutionRequest {
     std::function<void(ExecutionProgress)> on_progress;
     int64_t logical_cpu_budget_us{0};
     bool retain_output_ownership{false};
+    bool rp_transfer_granted{false};
 };
 
 struct ExecutionOwnership {

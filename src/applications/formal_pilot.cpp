@@ -4,6 +4,82 @@
 #include <limits>
 #include <stdexcept>
 #include <algorithm>
+#include <fstream>
+#include <fcntl.h>
+#include <unistd.h>
+#include "icraft-xir/utils/json.hpp"
+
+extern "C" int sha256_fd(int,char[65]);
+
+void apply_formal_functional_profile(chapter4::FrozenDeployment& deployment,
+    const std::string& profile_path,const std::string& parameter_path) {
+    const auto hash=[](const std::string& path){
+        const int descriptor=open(path.c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW);char value[65]{};
+        if(descriptor<0)throw std::invalid_argument("missing functional profile input");
+        const int status=sha256_fd(descriptor,value);close(descriptor);
+        if(status)throw std::invalid_argument("functional profile hash failed");
+        return std::string(value);
+    };
+    std::ifstream stream(profile_path),parameters(parameter_path);
+    const auto profile=nlohmann::json::parse(stream),calibration=nlohmann::json::parse(parameters);
+    if(!deployment.single_job_only||profile.at("schema")!="formal-three-rm-profile-v1"||
+       profile.at("parent_manifest_sha256")!=deployment.manifest_sha256||profile.at("parent_mapping_id")!=deployment.mapping_id||
+       profile.at("parameters_sha256")!=hash(parameter_path)||!profile.at("functional_only").get<bool>()||
+       profile.at("initial_slack_policy")!="ZERO_WITH_EXISTING_ACTUAL_FEEDBACK_CERTIFICATION"||calibration.at("unit")!="ns")
+        throw std::invalid_argument("functional profile lineage/parameter/safety policy mismatch");
+    auto derived=deployment;std::set<std::pair<int,std::string>> changed;
+    for(const auto& item:profile.at("overrides")){
+        const int task_id=item.at("task_id");const std::string name=item.at("node_id");const int resource=item.at("resource_id");
+        if(!changed.emplace(task_id,name).second)throw std::invalid_argument("duplicate functional override");
+        auto& task=derived.contract.tasks.at(task_id);
+        auto selected=std::find_if(task.nodes.begin(),task.nodes.end(),[&](const auto& node){return node.second.external_id==name;});
+        if(selected==task.nodes.end())throw std::invalid_argument("unknown functional node override");
+        auto& node=selected->second;
+        const bool sar=task_id==1&&(name.rfind("S3_",0)==0||name.rfind("S6_",0)==0||name.rfind("S9_",0)==0);
+        if(sar&&(resource==0||resource==1)){node.type=NodeType::CPU;node.resource=resource;node.rm.clear();node.reconfiguration=0;}
+        else if((task_id==2||task_id==3)&&name=="E1_IMAGEMake"&&resource==11){node.type=NodeType::FPGA;node.resource=11;node.rm="ImageMake";}
+        else throw std::invalid_argument("override outside three-RM functional qualification");
+    }
+    if(changed.size()!=14)throw std::invalid_argument("all twelve M2 nodes and two Soft ImageMake nodes must be explicit");
+    for(auto& entry:derived.contract.tasks){auto& task=entry.second;
+        for(auto& value:task.nodes){auto& node=value.second;
+            const std::string application=entry.first==0?"hard_eo":entry.first==1?"hard_sar":"soft_eo";
+            const auto resources=node.resource<0?derived.contract.cpus:std::vector<int>{node.resource};
+            chapter4::Tick expected=0;
+            for(int selected_resource:resources){
+            const auto resource=node.type==NodeType::NPU?"NPU":node.type==NodeType::CPU?"CPU"+std::to_string(selected_resource):"RP"+std::to_string(selected_resource-10);
+            int matches=0;
+            for(const auto& demand:calibration.at("parameter_classes")){
+                const auto aliases=demand.at("node_aliases").get<std::vector<std::string>>();
+                if(demand.at("application")==application&&demand.at("resource")==resource&&
+                   std::find(aliases.begin(),aliases.end(),node.external_id)!=aliases.end()){
+                    const auto ns=demand.at("proposed_scheduling_demand_ns").get<int64_t>();
+                    if(ns<=0)throw std::invalid_argument("nonpositive calibrated demand");
+                    expected=std::max(expected,ns/derived.contract.tick_ns+(ns%derived.contract.tick_ns!=0));++matches;
+                }
+            }
+            if(matches!=1)throw std::invalid_argument("missing/ambiguous calibrated functional node: "+node.external_id+":"+resource);
+            }
+            node.execution=expected;
+            node.minimum_execution=0;node.minimum_reconfiguration=0;
+            if(node.type==NodeType::FPGA){int targets=0;
+                for(const auto& demand:calibration.at("DPR"))if(demand.at("resource")=="RP"+std::to_string(node.resource-10)&&demand.at("RM")==node.rm){
+                    const auto ns=demand.at("proposed_scheduling_demand_ns").get<int64_t>();
+                    if(ns<=0)throw std::invalid_argument("nonpositive calibrated DPR");
+                    node.reconfiguration=ns/derived.contract.tick_ns+(ns%derived.contract.tick_ns!=0);++targets;
+                }
+                if(targets!=1||node.rm=="M2")throw std::invalid_argument("illegal three-RM DPR target");
+            }
+        }
+        task.initial_slack.clear();task.analyze();
+        if(task.hard)for(const auto& path:task.paths)task.initial_slack[path.first]=0;
+    }
+    chapter4::validate_reserved_demands(derived.contract,parameter_path,{{0,"hard_eo"},{1,"hard_sar"},{2,"soft_eo"},{3,"soft_eo"}});
+    derived.parent_mapping_id=deployment.mapping_id;derived.mapping_id=profile.at("mapping_id");
+    derived.functional_profile_sha256=hash(profile_path);derived.contract.source_sha256=derived.functional_profile_sha256;
+    derived.contract.deployment_status="DERIVED_THREE_RM_FUNCTIONAL_NO_INHERITED_RTA_OR_INITIAL_SLACK";
+    derived.serial_deadline_certified=false;deployment=std::move(derived);
+}
 
 void apply_formal_pilot_phases(chapter4::FrozenDeployment& deployment,
     const std::map<int,chapter4::Tick>& offsets) {

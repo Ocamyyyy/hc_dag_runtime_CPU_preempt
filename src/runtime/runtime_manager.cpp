@@ -299,7 +299,8 @@ void RuntimeManager::submit_node(NodeInstance* node) {
     const auto submission_start = time_us();
     BufferLease::clear_rejection();
     const auto submission = dispatcher_->submit_execution(node);
-    const auto submission_us = time_us()-submission_start;
+    const auto accepted_return = time_us();
+    const auto submission_us = accepted_return-submission_start;
     if(diagnose)hc_runtime_diagnostic("NODE_SUBMIT_RETURNED",
         (node->node_id+" status="+std::to_string(static_cast<int>(submission.status))).c_str());
     if (submission.status == SubmitStatus::RESOURCE_BUSY) {
@@ -312,7 +313,8 @@ void RuntimeManager::submit_node(NodeInstance* node) {
     }
     std::lock_guard<std::mutex> lock(jobs_mutex_);
     node->state.store(NodeState::DISPATCHED);
-    node->trace.t_dispatch_us = node->trace.t_queue_enter_us = time_us();
+    node->trace.t_dispatch_us = node->trace.t_queue_enter_us = submission_start;
+    node->trace.accepted_return_us = accepted_return;
     node->trace.request_id = submission.request_id;
     node->trace.backend_name = submission.backend_name;
     node->trace.resource_id = node->execution_resource();
@@ -320,12 +322,14 @@ void RuntimeManager::submit_node(NodeInstance* node) {
                                  InFlightExecution{node->job_id, node->node_id});
     usage_.peak_inflight_requests = std::max(usage_.peak_inflight_requests,in_flight_executions_.size());
     RuntimeTraceRecord submitted{"SUBMIT", node->tmpl->task_id, node->job_id, node->node_id,
-                  submission.request_id, node->execution_resource(), time_us(),
+                  submission.request_id, node->execution_resource(), submission_start,
                   node->tmpl->wcet_us};
     if (node->execution_payload) submitted.tags = node->execution_payload->trace_tags;
     invocation_metadata(submitted.tags,node->execution_payload);
     submitted.tags["backend_name"] = submission.backend_name;
     submitted.tags["submit_call_us"] = std::to_string(submission_us);
+    submitted.tags["submit_begin_us"] = std::to_string(submission_start-start_time_us_);
+    submitted.tags["accepted_return_us"] = std::to_string(accepted_return-start_time_us_);
     record_trace(std::move(submitted));
     if (formal_) formal_submitted(*node);
 }
@@ -618,6 +622,8 @@ void RuntimeManager::handle_node_complete(const RuntimeEvent& event) {
             const auto emitted=event.execution_result->timing.callback_emit_us;
             completion.tags["callback_to_handler_us"]=std::to_string(emitted&&handler_entered>=emitted?handler_entered-emitted:-1);
             completion.tags["completion_handler_monotonic_us"]=std::to_string(handler_entered);
+            completion.tags["submit_begin_us"]=std::to_string(node.trace.t_dispatch_us-start_time_us_);
+            completion.tags["accepted_return_us"]=std::to_string(node.trace.accepted_return_us-start_time_us_);
             if(formal_){
                 const auto ref=formal_ref(node);
                 if(ref){completion.tags["formal_task_id"]=std::to_string(ref->task);completion.tags["formal_job_id"]=std::to_string(ref->job);completion.tags["formal_node_id"]=std::to_string(ref->node);}

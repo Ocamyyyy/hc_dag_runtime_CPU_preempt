@@ -283,7 +283,7 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
         if(owner==active_jobs_.end()||active.second.configuring||active.first==node->execution_resource())continue;
         const auto& source=owner->second->node_instances.at(active.second.node_id);
         if(rp_handoff_compatible(dispatcher_->rp_handoff_role(*node),dispatcher_->rp_handoff_role(source))&&
-           node->trace.task_priority<=source.trace.task_priority)phase_peer=true;
+           (node->trace.task_priority<=source.trace.task_priority||action.has_value()))phase_peer=true;
     }
     if(serial_device_domain_ && node->tmpl->node_type!=NodeType::CPU && !(npu_timing_&&node->tmpl->node_type==NodeType::NPU)){
         if(!device_lease_job_.empty() && device_lease_job_!=node->job_id){formal_wait(*node,"DEVICE_INPUT_LEASE_OWNED_BY_OTHER_JOB");return false;}
@@ -365,6 +365,7 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
         node->trace.planned_configuration_us = node->tmpl->conservative_reconfiguration_us;
         node->trace.actual_configuration_us = std::max<int64_t>(0,node->trace.actual_configuration_us);
     }
+    node->trace.rp_transfer_granted=phase_peer&&action.has_value();
     submit_node(node);
     if (node->state.load() != NodeState::DISPATCHED) {
         if (node->state.load()==NodeState::FAILED) {

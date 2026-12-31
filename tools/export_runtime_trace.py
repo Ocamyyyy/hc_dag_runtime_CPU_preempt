@@ -26,7 +26,7 @@ def export_trace(source, destination, rec_resource=99):
                   "callback_emit_monotonic_us", "completion_handler_monotonic_us", "callback_to_handler_us",
                   "eo_mode", "eo_reference_manifest_sha256", "eo_job_reference_binding_us", "compute_complete_monotonic_us",
                   "physical_resource_release_monotonic_us", "backend_resource_release_monotonic_us", "reference_dependencies_advanced_early", "eo_reference_inputs",
-                  "ready_us", "submitted_us", "ready_to_submit_us", "compute_complete_us", "physical_resource_release_us",
+                  "ready_us", "submitted_us", "submit_begin_us", "accepted_return_us", "ready_to_submit_us", "compute_complete_us", "physical_resource_release_us",
                   "npu_mode", "timing_simulated", "execution_mode", "hardware_inference", "npu_output_source",
                   "buffer_batch_begin", "buffer_batch_end", "buffer_input_ranges", "buffer_output_ranges", "compute_parameters",
                   "actual_configuration_us", "start_error_us", "end_error_us", "potential_execution_saving_us",

@@ -7,7 +7,7 @@ enum DagHandoffPhase { DAG_HANDOFF_EMPTY, DAG_HANDOFF_PREPARED, DAG_HANDOFF_RP0_
  DAG_HANDOFF_RP0_LOADED, DAG_HANDOFF_PARKED, DAG_HANDOFF_IMAGE_INPUT,
  DAG_HANDOFF_IMAGE_DELIVERED, DAG_HANDOFF_RP0_COMPLETE, DAG_HANDOFF_COMPLETE, DAG_HANDOFF_FAILED };
 typedef struct {
- unsigned phase,sequence,boxes,fft_mode,is_fft,parked,rp0_done,image_done;
+ unsigned phase,sequence,boxes,fft_mode,is_fft,parked,rp0_done,image_done,soft,image_first,image_only;
  uint64_t generation;
  Buffer rp0_input,rp0_output,image_input,image_output,image_inactive;
  uint32_t before_accepted,before_done,writer[10],writer_at_delivery[10];
@@ -19,6 +19,10 @@ typedef struct {
 int dag_nms_handoff_prepare(DagDualRpTask *,const unsigned char *,size_t,size_t);
 int dag_dual_rp_prepare(DagDualRpTask *,const unsigned char *,size_t,const unsigned char *,int);
 int dag_dual_rp_prepare_runtime(DagDualRpTask *,const unsigned char *,size_t,const unsigned char *);
+int dag_dual_rp_prepare_runtime_image(DagDualRpTask *,const unsigned char *,size_t,const unsigned char *,int,int);
+int dag_dual_rp_image_first_start(DagDualRpTask *);
+int dag_dual_rp_fft_after_image(DagDualRpTask *);
+int dag_dual_rp_prepare_image_only(DagDualRpTask *,const unsigned char *,int);
 int dag_dual_rp_pack_half(const unsigned char *,size_t,unsigned char *,size_t);
 int dag_dual_rp_start(DagDualRpTask *);
 int dag_dual_rp_wait_input(DagDualRpTask *);

@@ -266,7 +266,9 @@ public:
         const auto waiting=execution_clock_us();
         std::shared_ptr<PhaseOffer> phase_offer;
         std::shared_ptr<void> phase_registration;
-        if(rp_phase_enabled&&request.target.node_type==NodeType::FPGA&&request.target.function_id==310) {
+        if(rp_phase_enabled&&request.target.node_type==NodeType::FPGA&&
+           (request.target.function_id==310||(rp_image_phases&&request.target.function_id==410))) {
+            if(!eo_invocation_extent_valid(request,shared_mode))return failure("invalid staged ImageMake extent");
             phase_offer=std::make_shared<PhaseOffer>();phase_offer->request=request;
             {std::lock_guard<std::mutex> guard(phase_mutex);phase_offers.emplace(request.request_id,phase_offer);}
             phase_registration=std::shared_ptr<void>(this,[this,identity=request.request_id](void*){
@@ -376,6 +378,17 @@ public:
         if(request.target.function_id==330){const DagSample* samples=nullptr;checked(dag_samples(native,&samples,&native_sample_begin));}
         try {
             std::shared_ptr<void> nms_phase_hook;
+            std::shared_ptr<void> fft_phase_hook;
+            if(rp_image_phases&&request.target.node_type==NodeType::FPGA&&
+               (request.target.function_id==100||request.target.function_id==120||request.target.function_id==140||request.target.function_id==160)){
+                phase_source=&request;
+                dag_shared_fft_phase_hook([](void* owner,const unsigned char* input,unsigned char* output,unsigned bytes){
+                    auto* state=static_cast<Impl*>(owner);
+                    try{return state->paired_rp(input,bytes,output,bytes,true,nullptr);}
+                    catch(...){state->poisoned=true;ffttest_session_quarantine();return -1;}
+                },this);
+                fft_phase_hook=std::shared_ptr<void>(this,[](void* owner){dag_shared_fft_phase_hook(nullptr,nullptr);static_cast<Impl*>(owner)->phase_source=nullptr;});
+            }
             if(rp_phase_enabled&&request.target.function_id==350&&request.target.node_type==NodeType::FPGA){
                 phase_source=&request;
                 dag_nms_phase_hook([](void* owner,const unsigned char* input,size_t ni,unsigned char* output,size_t no,DagNmsTiming* sample){
@@ -431,7 +444,7 @@ public:
                     if(final){const auto& gains=payload->outputs.at(1);if(!gains.storage->write(gains.offset+4*local,&gain,4))throw std::runtime_error("CSA actual gain write");}
                     timing.components_us["output_buffer_write"]+=execution_clock_us()-output_begin;
                     ++result.completed_frames;
-                    if(rp_phase_enabled&&!m2&&frame+1<node.end) {
+                    if(rp_phase_enabled&&!rp_image_phases&&!m2&&frame+1<node.end) {
                         const auto peer=phase_peer(request.priority);
                         if(peer) {
                             phase_progress(request,ExecutionProgressKind::TRANSFER_BOUNDARY);
@@ -664,39 +677,49 @@ public:
         try{request.on_progress(std::move(progress));}catch(...){}
     }
     int paired_nms(const unsigned char* input,size_t ni,unsigned char* output,size_t no,DagNmsTiming* sample){
+        return paired_rp(input,ni,output,no,false,sample);
+    }
+    int paired_rp(const unsigned char* input,size_t ni,unsigned char* output,size_t no,bool fft,DagNmsTiming* sample){
         const auto peer=phase_peer(phase_source->priority);
         if(!peer)return 1;
         const auto payload=std::dynamic_pointer_cast<const InvocationPayload>(peer->request.payload);
         if(!payload||payload->inputs.size()!=1||payload->outputs.size()!=1)return -1;
         const auto& source=payload->inputs[0];const auto& destination=payload->outputs[0];
-        std::vector<uint8_t> rgb(source.length),wide(1638400),image(819200),response(no);
+        const bool soft=peer->request.target.function_id==410;
+        std::vector<uint8_t> rgb(source.length),wide(soft?1802240:1638400),image(soft?901120:819200),response(no);
         DagDualRpTask task{};
         const auto start=execution_clock_us();
-        peer->timing.api_start_us=start;peer->timing.shared_domain="RP1_WRITER_WITH_PRESERVED_RP0_RX";
+        peer->timing.api_start_us=start;peer->timing.shared_domain=fft?"RP1_WRITER_WITH_NEXT_COMPLETE_FFT_FRAME":"RP1_WRITER_WITH_PRESERVED_RP0_RX";
         phase_progress(peer->request,ExecutionProgressKind::DEVICE_API_START,start);
         int error=0;
-        if(!source.storage->read(source.offset,rgb.data(),rgb.size())||
-           dag_dual_rp_pack_half(rgb.data(),rgb.size(),wide.data(),wide.size())||
-           dag_dual_rp_prepare_runtime(&task,input,ni,wide.data()))error=-1;
+        if(!source.storage->read(source.offset,rgb.data(),rgb.size()))error=-1;
+        if(!error){
+            if(soft){if(rgb.size()!=wide.size())error=-1;else wide=std::move(rgb);}
+            else if(dag_dual_rp_pack_half(rgb.data(),rgb.size(),wide.data(),wide.size()))error=-1;
+        }
+        if(!error&&dag_dual_rp_prepare_runtime_image(&task,input,ni,wide.data(),soft,fft?dag_shared_fft_current_mode():-1))error=-1;
         const auto identity=phase_source->job_id+"/"+phase_source->node_id+"/request="+std::to_string(phase_source->request_id)+
             " peer="+peer->request.job_id+"/"+peer->request.node_id+"/request="+std::to_string(peer->request.request_id)+
             " generation="+std::to_string(task.generation);
         if(!error){
             dag_shared_record("RP_PHASE_PAIR_BOUND",identity.c_str());
-            if(dag_dual_rp_start(&task)||dag_dual_rp_wait_input(&task)||dag_dual_rp_park(&task))error=-1;
+            if(fft){
+                phase_progress(*phase_source,ExecutionProgressKind::TRANSFER_BOUNDARY);
+                if(dag_dual_rp_image_first_start(&task)||dag_dual_rp_image_input_done(&task))error=-1;
+            }else if(dag_dual_rp_start(&task)||dag_dual_rp_wait_input(&task)||dag_dual_rp_park(&task))error=-1;
         }
-        if(!error){
+        if(!error&&!fft){
             phase_progress(*phase_source,ExecutionProgressKind::RP_PARKED,task.guard2_ns/1000);
             phase_progress(*phase_source,ExecutionProgressKind::TRANSFER_RELEASED,task.guard2_ns/1000,"MM2S_ONLY_ORIGINAL_S2MM_RETAINED");
             if(dag_dual_rp_image_start(&task)||dag_dual_rp_image_input_done(&task))error=-1;
         }
         if(!error){
-            phase_progress(peer->request,ExecutionProgressKind::TRANSFER_ACQUIRED,task.image_submit_ns/1000,"MM2S_ROUTER_RP0_S2MM_RETAINED");
-            phase_progress(peer->request,ExecutionProgressKind::TRANSFER_RELEASED,task.image_delivered_ns/1000,"RP1_INPUT_DELIVERED_WRITER_AND_RP0_RX_RETAINED");
-            if(dag_dual_rp_rp0_finish(&task)||dag_dual_rp_finish(&task,response.data(),image.data()))error=-1;
+            phase_progress(peer->request,ExecutionProgressKind::TRANSFER_ACQUIRED,task.image_submit_ns/1000,fft?"MM2S_ROUTER_BETWEEN_COMPLETE_FFT_FRAMES":"MM2S_ROUTER_RP0_S2MM_RETAINED");
+            phase_progress(peer->request,ExecutionProgressKind::TRANSFER_RELEASED,task.image_delivered_ns/1000,fft?"RP1_INPUT_DELIVERED_WRITER_RETAINED_NEXT_FFT_FRAME":"RP1_INPUT_DELIVERED_WRITER_AND_RP0_RX_RETAINED");
+            if((fft?dag_dual_rp_fft_after_image(&task):dag_dual_rp_rp0_finish(&task))||dag_dual_rp_finish(&task,response.data(),image.data()))error=-1;
         }
         if(!error){
-            phase_progress(*phase_source,ExecutionProgressKind::RP_RESUMED,task.guard3_ns/1000);
+            if(!fft)phase_progress(*phase_source,ExecutionProgressKind::RP_RESUMED,task.guard3_ns/1000);
             phase_progress(peer->request,ExecutionProgressKind::WRITER_COMPLETE,task.writer_complete_ns/1000);
             if(destination.length!=image.size()||!destination.storage->write(destination.offset,image.data(),image.size()))error=-1;
             else std::memcpy(output,response.data(),no);
@@ -704,7 +727,7 @@ public:
         peer->completed=true;peer->result.status=error?ExecutionStatus::FAILED:ExecutionStatus::SUCCEEDED;
         peer->result.completed_frames=error?0:1;peer->result.buffers_quarantined=error!=0;
         peer->result.error_code=error?static_cast<int>(ExecutionError::OPERATOR_FAILED):0;
-        peer->result.error_message=error?"paired NMS/ImageMake failure; retained physical contexts":"";
+        peer->result.error_message=error?"paired RP0/ImageMake failure; retained physical contexts":"";
         peer->timing.api_end_us=execution_clock_us();
         if(error){poisoned=true;ffttest_session_quarantine();}
         dag_shared_record(error?"RP_PHASE_PAIR_FAILED":"RP_PHASE_PAIR_COMPLETE",identity.c_str());
@@ -758,7 +781,8 @@ public:
     struct PhaseOffer {ExecutionRequest request;bool completed{false};ExecutionResult result;ExecutionTiming timing;};
     std::shared_ptr<PhaseOffer> phase_peer(int priority){
         std::lock_guard<std::mutex> guard(phase_mutex);
-        for(const auto& offer:phase_offers)if(!offer.second->completed&&offer.second->request.priority<=priority)return offer.second;
+        for(const auto& offer:phase_offers)if(!offer.second->completed&&
+            (offer.second->request.priority<=priority||offer.second->request.rp_transfer_granted))return offer.second;
         return {};
     }
     std::mutex phase_mutex;
@@ -766,6 +790,7 @@ public:
     std::map<uint64_t,std::shared_ptr<PhaseOffer>> phase_offers;
     const ExecutionRequest* phase_source{nullptr};
     bool rp_phase_enabled{false};
+    bool rp_image_phases{false};
     std::string output, job, soft_json, soft_raw,firmware_root;
     uint64_t epoch{0};
     mutable std::mutex mutex;
@@ -784,6 +809,46 @@ public:
 EoSession::EoSession(std::string output, bool experimental_npu_dpr)
     : impl_(std::make_unique<Impl>(std::move(output),experimental_npu_dpr)) {}
 EoSession::~EoSession() { shutdown(); }
+EoLocalDprResult EoSession::image_local_dpr_probe(const std::vector<uint8_t>& input,std::vector<uint8_t>& baseline,
+    std::vector<uint8_t>& output,const std::string& basename,uint64_t bytes,const std::string& sha){
+    EoLocalDprResult result;std::unique_lock<std::mutex> lock(impl_->mutex);
+#ifdef HC_HAS_EO_SDK
+    if(!impl_->ready||impl_->closed||impl_->poisoned||!impl_->npu_timing||!impl_->shared_mode||
+       input.size()!=1802240||baseline.size()!=901120||output.size()!=901120||basename.size()>=128||
+       basename.empty()||basename.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-")!=std::string::npos||sha.size()!=64){
+        result.error="FPGA-only shared idle-session local DPR probe preconditions";return result;
+    }
+    DagDualRpTask task{};DagLocalDpr local{};Bit bit{};
+    strcpy(bit.filename,basename.c_str());strcpy(bit.sha,sha.c_str());strcpy(bit.kind,"nms");bit.rp=0;bit.bytes=bytes;
+    bool operation=false,configuration=false;
+    const auto checked=[](int status){if(status)throw std::runtime_error("local DPR phase failed; retain Writer, buffers and lease");};
+    try{
+        checked(hc_experimental_eo_operation_begin(HC_EO_DEVICE_PREPARATION));operation=true;
+        checked(dag_shared_soft_image(impl_->native,input.data(),input.size(),baseline.data(),baseline.size()));
+        checked(dag_dual_rp_prepare_image_only(&task,input.data(),1));
+        checked(dag_dual_rp_image_first_start(&task));checked(dag_dual_rp_image_input_done(&task));
+        hc_experimental_eo_operation_end();operation=false;
+        int npu_context=0;checked(hc_fpga_configuration_claim(1,&npu_context));configuration=true;
+        checked(dag_shared_local_prepare(&bit,&local));
+        lock.unlock();const int transferred=dag_shared_local_transfer(&bit,impl_->firmware_root.c_str(),&local);lock.lock();
+        checked(transferred);checked(dag_shared_local_restore(&bit,&local));checked(hc_fpga_configuration_completed());
+        hc_fpga_configuration_release();configuration=false;
+        checked(hc_experimental_eo_operation_begin(HC_EO_DEVICE_PREPARATION));operation=true;
+        uint8_t unused=0;checked(dag_dual_rp_finish(&task,&unused,output.data()));
+        result.success=true;
+    }catch(const std::exception& error){result.error=error.what();impl_->poisoned=true;ffttest_session_quarantine();}
+    if(configuration)hc_fpga_configuration_release();if(operation)hc_experimental_eo_operation_end();
+    result.timeline={{"image_submit_ns",task.image_submit_ns},{"image_input_done_ns",task.image_input_done_ns},
+        {"receiver_delivered_ns",task.image_delivered_ns},{"local_prepare_ns",local.prepare_ns},
+        {"configuration_load_api_begin_ns",local.load_begin_ns},{"configuration_load_api_end_ns",local.load_end_ns},
+        {"local_restore_ns",local.restore_ns},{"writer_complete_observed_ns",task.writer_complete_ns},{"cpu_visible_ns",task.complete_ns}};
+    result.writer_before=local.writer_status_before;result.writer_after=local.writer_status_after;
+#else
+    (void)input;(void)baseline;(void)output;(void)basename;(void)bytes;(void)sha;
+    result.error="real EO adapter not built";
+#endif
+    return result;
+}
 EoDualRpProbeResult EoSession::dual_rp_probe(const std::vector<uint8_t>& input,std::vector<uint8_t>& output,
     const std::vector<uint8_t>& image,std::vector<uint8_t>& image_output,bool handoff,int fft_mode){
     EoDualRpProbeResult result;
@@ -963,6 +1028,11 @@ bool EoSession::configure_rp_phase_handoff(bool enabled){
     std::lock_guard<std::mutex> lock(impl_->mutex);
     if(impl_->ready||impl_->closed||(enabled&&impl_->window_enabled))return false;
     impl_->rp_phase_enabled=enabled;return true;
+}
+bool EoSession::configure_rp_image_phases(bool enabled){
+    std::lock_guard<std::mutex> lock(impl_->mutex);
+    if(impl_->ready||impl_->closed||(enabled&&!impl_->rp_phase_enabled))return false;
+    impl_->rp_image_phases=enabled;return true;
 }
 bool EoSession::configure_npu_timing(bool enabled){
     std::lock_guard<std::mutex> lock(impl_->mutex);
@@ -1425,8 +1495,10 @@ bool register_soft_eo_cpu_functions(ExecutionRegistry& registry,const EoMapping&
 bool register_soft_eo_npu_function(ExecutionRegistry& registry,const EoMapping& mapping,
                                   std::shared_ptr<EoSession> session) {
     if(!eo_sdk_available() || !session || (!mapping.npu_timing&&!session->supports_soft_model()))return false;
-    if(mapping.formal_shared_device&&(!registry.add_implementation({410,NodeType::FPGA,"rptest-real-352-Writer",{}})||
-       !registry.add_capability({mapping.image_resource,ResourceKind::DFX_RP,-1,1,410,201,"eo.shared-session-dma-cdma-npu",{}})))return false;
+    if(mapping.formal_shared_device&&(!registry.add_implementation({410,NodeType::FPGA,"rptest-real-352-Writer",{},false,false,
+           mapping.rp_image_phases?RpHandoffRole::INDEPENDENT_WRITER:RpHandoffRole::NONE})||
+       !registry.add_capability({mapping.image_resource,ResourceKind::DFX_RP,-1,1,410,201,
+           mapping.rp_image_phases?"eo.rp:1":"eo.shared-session-dma-cdma-npu",{}})))return false;
     if(mapping.formal_shared_device&&(!registry.add_implementation({441,NodeType::FPGA,"rptest-class-aware-mask-q15-16384",{}})||
        !registry.add_capability({mapping.nms_resource,ResourceKind::DFX_RP,-1,0,441,101,"eo.shared-session-dma-cdma-npu",{}})))return false;
     return registry.add_implementation({420,NodeType::NPU,mapping.npu_timing?"timed-soft352-reference":"icraft-3.6.2-dual-resident-soft352",{}}) &&

@@ -1,4 +1,5 @@
 import importlib.util
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -91,5 +92,25 @@ with tempfile.TemporaryDirectory(prefix="hc-four-rm-results-") as temporary:
     (directory / "events.jsonl").write_text("".join(json.dumps(row) + "\n" for row in finite_events))
     assert module.check(directory)["runtime_milestone_passed"]
     (directory / "events.jsonl").write_text("".join(json.dumps(row) + "\n" for row in finite_events + finite_events[-1:]))
+    assert not module.check(directory)["runtime_milestone_passed"]
+    derived_mapping = "r21-three-rm-cpu-m2-soft-rp1-v1"
+    initialization = json.loads((directory / "initialization.json").read_text())
+    initialization.update(mapping_id=derived_mapping, old_mapping_rta_inherited=False,
+                          functional_profile_sha256=hashlib.sha256((root / "config/experiments/three_rm_profile.json").read_bytes()).hexdigest())
+    write(directory / "initialization.json", initialization)
+    plan = json.loads((directory / "release_plan.json").read_text())
+    plan["mapping_id"] = derived_mapping
+    write(directory / "release_plan.json", plan)
+    for row in finite_events:
+        if row.get("event") == "NODE_COMPLETE" and row["job_id"].startswith("task1_") and int(row["node_id"]) < 12:
+            row.update(resource_id=0, tags=dict(function_id="110", device_type="CPU"))
+    (directory / "events.jsonl").write_text("".join(json.dumps(row) + "\n" for row in finite_events))
+    derived_completions = [dict(domain=1, event=2, error_code=0, resource_id=resource, function_id=function)
+                           for resource, function in [(10, 100)] * 8 + [(10, 350)] * 2 + [(11, 310)] * 4 + [(11, 410)] * 4]
+    event_path.write_text("".join(json.dumps(row) + "\n" for row in derived_completions))
+    write(status_path, dict(complete=True, failed=False, lost=0, accepted=18, written=18))
+    assert module.check(directory)["runtime_milestone_passed"]
+    initialization["functional_profile_sha256"] = "b" * 64
+    write(directory / "initialization.json", initialization)
     assert not module.check(directory)["runtime_milestone_passed"]
 print("FORMAL_RESULTS_PASS synthetic records only; not a board experiment")

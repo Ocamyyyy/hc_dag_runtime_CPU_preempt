@@ -63,6 +63,16 @@ def main():
         assert finite["scheduled_computation_nodes"] == 102
         assert [task["release_count"] for task in finite["tasks"]] == [2, 2, 2, 2]
         assert finite["last_hard_absolute_deadline_ms"] == 360001
+        derived = subprocess.run([executable, "--root", source, "--inspect-only", "--device-mode", "rp-phased",
+                                  "--release-plan", "config/experiments/three_rm_two_jobs.json", "--functional-profile",
+                                  "config/experiments/three_rm_profile.json"], capture_output=True, text=True, check=True)
+        derived = json.loads(derived.stdout)
+        assert derived["deployment"]["mapping_id"] == "r21-three-rm-cpu-m2-soft-rp1-v1"
+        assert not derived["old_rta_and_initial_slack_inherited"]
+        assert derived["soft352_writer_phases_enabled"] and not derived["local_dpr_concurrent_runtime_qualified"]
+        assert derived["calibration_budget_match"] and derived["scheduled_computation_nodes"] == 102
+        assert [item["period_us"] for item in derived["tasks"]] == [item["period_us"] for item in finite["tasks"]]
+        assert [item["offset_us"] for item in derived["tasks"]] == [item["offset_us"] for item in finite["tasks"]]
         assert finite["minimum_timeout_ms"] == 420001 and finite["timeout_ms"] == 600000
         for extra in (["--single-job"], ["--periodic"], ["--timeout-ms", "300000"], ["--device-mode", "serial"]):
             assert subprocess.run(finite_base + extra, capture_output=True).returncode != 0

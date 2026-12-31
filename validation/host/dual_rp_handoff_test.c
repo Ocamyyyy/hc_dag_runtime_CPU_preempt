@@ -1,5 +1,8 @@
 #include "../../vendor/dagtest/dag/nms_hw.c"
 #include "../../vendor/dagtest/dag/image_hw.c"
+#define fft_init unused_hardware_fft_init
+#include "../../vendor/dagtest/dag/shared_rp_protocol.c"
+#undef fft_init
 #include <stdlib.h>
 
 volatile sig_atomic_t interrupted=0;
@@ -9,11 +12,13 @@ static unsigned char memory[8*1024*1024];
 static uint32_t registers[64],guard_value,rx_address,rx_bytes;
 static unsigned image_delivered,rp0_finished,prepare_rx,prepare_tx,range_device,range_cpu,arm_count;
 static int fail_dma,corrupt_rx,bad_receiver,rx_already_complete;
+static unsigned soft_case,image_only_case,fft_initializations;
 static uint64_t ticks;
 static void check(int good,const char *message){if(!good){fprintf(stderr,"FAIL: %s\n",message);exit(1);}}
 int errorf(const char *format,...){(void)format;return -1;}
 int w3_valid_lease(void *owner){return owner==&context?0:-1;}
 int dag_shared_matches(unsigned partition,const char *kind){return partition>1||!kind?-1:0;}
+int dag_shared_fft_current_mode(void){return 1;}
 int w3_lease(W3Context *owner,const char *state){(void)owner;(void)state;return 0;}
 uint64_t now_ms(void){return ++ticks;}
 uint64_t w3_ns(void){return ++ticks*1000;}
@@ -38,7 +43,7 @@ static int write_bus(void *owner,unsigned space,unsigned offset,uint32_t value){
 }
 int wait_gpio(Protocol *protocol,uint32_t mask,uint32_t value){(void)protocol;(void)mask;(void)value;return 0;}
 int dma_quiet(Protocol *protocol){return protocol->active?-1:0;}
-int fft_init(Protocol *protocol,unsigned mode){check(mode<=3&&!protocol->active,"FFT mode only before DMA, never while parked");return 0;}
+int fft_init(Protocol *protocol,unsigned mode){check(mode<=3&&!protocol->active,"FFT mode only before DMA, never while parked");++fft_initializations;return 0;}
 int control(Protocol *protocol,unsigned target,int commit,int run,int stream,int writer,int quiet,int abort){
  (void)commit;
  if(handoff_owner&&handoff_owner->phase>=DAG_HANDOFF_RP0_INPUT&&!handoff_owner->writer_complete_ns)
@@ -55,9 +60,9 @@ int cfg(Protocol *protocol,unsigned offset,int writing,uint32_t value,uint32_t *
  (void)protocol;(void)value;check(!writing,"reads use existing mailbox");
  if(offset==0x80)*result=image_delivered?(rp0_finished?0x21:0x22):0;
  else if(offset==0xc4)*result=image_delivered?(rp0_finished?0xeb:0x30):registers[offset/4];
- else if(offset==0xcc||offset==0xd0)*result=image_delivered&&rp0_finished?IM_TRANSACTIONS:0;
- else if(offset==0xe0)*result=image_delivered?IM_INPUT_BYTES/4-(bad_receiver?1:0):0;
- else if(offset==0xe4||offset==0xe8)*result=image_delivered?IM_PIXELS:0;
+ else if(offset==0xcc||offset==0xd0)*result=image_delivered&&rp0_finished?(soft_case?14080:IM_TRANSACTIONS):0;
+ else if(offset==0xe0)*result=image_delivered?640u*(soft_case?352u:320u)*2u-(bad_receiver?1:0):0;
+ else if(offset==0xe4||offset==0xe8)*result=image_delivered?640u*(soft_case?352u:320u):0;
  else *result=registers[offset/4];
  return 0;
 }
@@ -112,7 +117,7 @@ int dma_wait(Protocol *protocol,int rx,size_t bytes){
   unsigned char *destination=memory+(rx_address-context.b.hw.arena.phys);
   const unsigned header[]={0x4e4d5231,1,0,1,1,9,0x4e4d1001,0,1};
   for(unsigned index=0;index<9;index++)word(destination+4*index,header[index]);
- }else if(bytes==IM_INPUT_BYTES)image_delivered=1;
+ }else if(bytes==640u*(soft_case?352u:320u)*8u){image_delivered=1;if(image_only_case)rp0_finished=1;}
  protocol->active&=~(1u<<rx);return 0;
 }
 static void reset(void){
@@ -129,7 +134,7 @@ static void reset(void){
   !alloc_buffer(&context.b.hw.arena,&input_buffer,"nms source",24+12*DAG_NMS_MAX)&&
   !alloc_buffer(&context.b.hw.arena,&output_buffer,"nms output",32+4*((DAG_NMS_MAX+31)/32)),"private buffer allocation");
  guard_value=2;rx_address=rx_bytes=image_delivered=rp0_finished=prepare_rx=prepare_tx=range_device=range_cpu=arm_count=0;
- fail_dma=corrupt_rx=bad_receiver=rx_already_complete=0;ticks=0;interrupted=0;
+ fail_dma=corrupt_rx=bad_receiver=rx_already_complete=0;soft_case=image_only_case=fft_initializations=0;ticks=0;interrupted=0;
 }
 int main(void){
  unsigned char *image=calloc(1,IM_INPUT_BYTES),*image_output=calloc(1,IM_OUTPUT_BYTES);
@@ -170,5 +175,22 @@ int main(void){
   !dag_dual_rp_wait_input(&task)&&!dag_dual_rp_park(&task)&&!dag_dual_rp_image_start(&task),"receiver failure setup");
  bad_receiver=1;check(dag_dual_rp_image_input_done(&task)!=0&&context.failed&&context.b.hw.p.active==2&&context.b.hw.cache_device,
   "MM2S IOC alone never substitutes receiver delivery; unknown RX retained on bounded timeout");fclose(context.b.hw.log);
- free(image);free(image_output);puts("DUAL_RP_HANDOFF_PROTOCOL_PASS host-only: no reset/rearm/RX overwrite/early ownership release");return 0;
+ unsigned char *soft_input=calloc(1,1802240),*soft_output=calloc(1,901120);
+ check(soft_input&&soft_output,"Soft352 fixtures");
+ reset();soft_case=1;memset(&task,0,sizeof task);
+ check(!dag_dual_rp_prepare_runtime_image(&task,packet,sizeof packet,soft_input,1,-1)&&
+  !dag_dual_rp_start(&task)&&!dag_dual_rp_wait_input(&task)&&!dag_dual_rp_park(&task)&&
+  !dag_dual_rp_image_start(&task)&&!dag_dual_rp_image_input_done(&task)&&
+  !dag_dual_rp_rp0_finish(&task)&&!dag_dual_rp_finish(&task,result,soft_output),"Soft352 preserves NMS RX and independent Writer");
+ check(task.image_input.bytes==1802240&&task.image_output.bytes==901120&&prepare_rx==1&&arm_count==1,"Soft352 exact geometry and no rearm");fclose(context.b.hw.log);
+ reset();soft_case=1;memset(&task,0,sizeof task);
+ check(!dag_dual_rp_prepare_runtime_image(&task,fft,sizeof fft,soft_input,1,1)&&
+  !dag_dual_rp_image_first_start(&task)&&!dag_dual_rp_image_input_done(&task)&&
+  !dag_dual_rp_fft_after_image(&task)&&!dag_dual_rp_finish(&task,fft_output,soft_output),"Soft Writer ownership survives next complete FFT frame");
+ check(!fft_initializations&&!arm_count&&prepare_rx==1&&prepare_tx==2&&!task.parked,"frame handoff does not park/reinitialize an unfinished FFT");fclose(context.b.hw.log);
+ reset();soft_case=image_only_case=1;memset(&task,0,sizeof task);
+ check(!dag_dual_rp_prepare_image_only(&task,soft_input,1)&&!dag_dual_rp_image_first_start(&task)&&
+  !dag_dual_rp_image_input_done(&task)&&!dag_dual_rp_finish(&task,result,soft_output),"Image-only context retained through result sync");
+ check(range_device==3&&range_cpu==3&&!prepare_rx&&!arm_count,"Image-only never resets/prepares RP0 receive context");fclose(context.b.hw.log);
+ free(soft_input);free(soft_output);free(image);free(image_output);puts("DUAL_RP_HANDOFF_PROTOCOL_PASS host-only: no reset/rearm/RX overwrite/early ownership release");return 0;
 }

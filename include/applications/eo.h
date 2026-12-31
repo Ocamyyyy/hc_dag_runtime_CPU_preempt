@@ -34,6 +34,7 @@ struct EoMapping {
     int image_resource{40}, nms_resource{41}, npu_resource{50};
     int64_t period_us{30000000}, deadline_us{30000000}, offset_us{0};
     bool rp_phase_handoff{false};
+    bool rp_image_phases{false};
 };
 
 struct EoFftNpuProbeResult {
@@ -63,6 +64,12 @@ struct EoDualRpProbeResult {
     std::array<uint32_t,10> writer_at_delivery{};
     std::string error;
 };
+struct EoLocalDprResult {
+    bool success{false};
+    std::map<std::string,uint64_t> timeline;
+    uint32_t writer_before{0},writer_after{0};
+    std::string error;
+};
 
 class EoSession {
 public:
@@ -77,6 +84,7 @@ public:
     bool configure_shared_device(std::string firmware_root);
     bool configure_fft_npu_window(bool enabled);
     bool configure_rp_phase_handoff(bool enabled);
+    bool configure_rp_image_phases(bool enabled);
     bool configure_npu_timing(bool enabled);
     virtual bool shared_device() const;
     virtual FpgaDriverResult configure(const ReconfigurationRequest& request,const std::string& basename,
@@ -87,6 +95,8 @@ public:
     EoDualRpProbeResult dual_rp_probe(const std::vector<uint8_t>& input,std::vector<uint8_t>& output,
                                     const std::vector<uint8_t>& image,std::vector<uint8_t>& image_output,
                                     bool handoff,int fft_mode=-1);
+    EoLocalDprResult image_local_dpr_probe(const std::vector<uint8_t>& input,std::vector<uint8_t>& baseline,
+        std::vector<uint8_t>& output,const std::string& basename,uint64_t bytes,const std::string& sha);
     virtual FpgaDriverResult verify_residency(const ReconfigurationRequest&,const std::string& rm);
 private:
     class Impl;

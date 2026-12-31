@@ -139,6 +139,14 @@ static int writer_safe(Hardware *h){
     if(cfg(&h->p,0xc4,0,0,&st)||cfg(&h->p,0xc8,0,0,&e)||cfg(&h->p,0xcc,0,0,&a)||cfg(&h->p,0xd0,0,0,&b)||cfg(&h->p,0xd4,0,0,&d))return -1;
     return (st&0xbu)==0xbu&&!(st&0x114)&&!e&&!d&&a==b?0:errorf("Writer not PR-safe: C4=%08x C8=%08x CC=%u D0=%u D4=%u",st,e,a,b,d);
 }
+int dag_shared_transfer_only(Hardware *hardware,const Bit *bit,const char *root){
+    char file[PATH_MAX],request[PATH_MAX],kernel[PATH_MAX],flags[32];
+    if(!bit||bit->rp!=0||path_join(file,sizeof file,root,bit->filename)||check_file(file,bit->bytes,bit->sha)||
+       firmware_request_name("/lib/firmware",file,request,sizeof request)||path_join(kernel,sizeof kernel,"/lib/firmware",request)||
+       check_file(kernel,bit->bytes,bit->sha)||read_text("/sys/class/fpga_manager/fpga0/flags",flags,sizeof flags)||
+       (strcmp(flags,"1")&&strcmp(flags,"0x1")&&strcmp(flags,"00000001")))return -1;
+    return await_manager(hardware,request);
+}
 int dag_shared_load_partial(Hardware *h,const Bit *b,const Options *o){
     char path[PATH_MAX],firm[PATH_MAX],request[PATH_MAX],kernel_file[PATH_MAX];
     dag_shared_record("CONFIG_LOAD_PRECHECK",b->filename);
