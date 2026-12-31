@@ -8,6 +8,7 @@ struct ExperimentResources {
     std::function<bool()> prepare_before_epoch;
     std::function<RuntimeEvent(int,uint64_t)> payload_factory;
     std::function<bool()> archive_health;
+    std::function<bool()> finish_data_archive;
     bool hardware_qualified{false};
     std::string initialization_evidence;
     std::vector<chapter4::ResidentIdentity> residency_whitelist;
@@ -19,6 +20,8 @@ struct ExperimentResources {
 
 struct ExperimentOptions {
     bool single_job{true};
+    std::optional<int64_t> duration_ms;
+    bool functional_window{false};
     std::optional<chapter4::FiniteReleasePlan> finite_release_plan;
     bool initialize_only{false};
     bool first_submission_only{false};

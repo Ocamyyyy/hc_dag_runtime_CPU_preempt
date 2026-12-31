@@ -132,7 +132,24 @@ int main() {
         require(!manager.submit_soft_job(task("after-stop",Criticality::LO),{},data),"closed external submission rejected");
         std::ostringstream output; manager.write_trace(output);
         require(output.str().find("formal_scheduler_dispatch") != std::string::npos,"structured trace execution scope");
-        std::cout << "runtime releases PASS: overlapping Hard materialization, context admission, local Soft ownership, interruptible periodic stop\n";
+        {
+            RuntimeManager window(available_cpu_cores().front());
+            auto dispatch=std::make_shared<Dispatcher>(&window);auto device=std::make_shared<ManualBackend>();
+            dispatch->register_execution_backend(10,device);window.set_dispatcher(dispatch);
+            window.set_scheduler(std::make_shared<BaselineScheduler>());window.start();
+            auto prototype=task("window-hard",Criticality::HI);
+            RuntimeEvent release;release.type=EventType::JOB_RELEASE;release.task_template=prototype;
+            window.post_event(std::move(release));until([&]{return device->submissions==1;});
+            window.close_release_window(time_us());until([&]{return !window.window_snapshot().empty();});
+            require(!window.get_job_outcome("window-hard_job1"),"window end does not cancel unfinished Hard work or fabricate a miss");
+            require(window.window_snapshot().size()==2,"boundary and active Hard snapshot retained");
+            RuntimeEvent late;late.type=EventType::JOB_RELEASE;late.task_template=prototype;window.post_event(std::move(late));
+            require(window.totals().released==1,"window closure prevents late release");
+            device->finish(true);until([&]{return window.get_job_outcome("window-hard_job1").has_value();});
+            require(window.get_job_outcome("window-hard_job1")->state==JobState::COMPLETED,"in-flight operation completes during safe drain");
+            window.stop();require(window.usage_after_stop().live_jobs==0,"drained context retired");
+        }
+        std::cout << "runtime releases PASS: overlapping Hard materialization, context admission, local Soft ownership, interruptible periodic stop, window snapshot/drain\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "runtime releases FAIL: " << error.what() << '\n'; return 1;

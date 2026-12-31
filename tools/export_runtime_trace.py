@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+import re
 from pathlib import Path
 
 
@@ -31,7 +32,7 @@ def export_trace(source, destination, rec_resource=99):
                   "buffer_batch_begin", "buffer_batch_end", "buffer_input_ranges", "buffer_output_ranges", "compute_parameters",
                   "actual_configuration_us", "start_error_us", "end_error_us", "potential_execution_saving_us",
                   "potential_configuration_saving_us", "certified_saving_us", "status", "error_code"],
-        "jobs": ["task_id", "job_id", "release_us", "finish_us", "response_us", "deadline_us",
+        "jobs": ["task_id", "job_id", "release_us", "planned_release_us", "actual_release_us", "release_lateness_us", "actual_release_response_us", "finish_us", "response_us", "deadline_us",
                  "deadline_margin_us", "deadline_miss", "completed_nodes", "total_nodes", "unsettled_nodes", "status",
                  "job_completion_scope", "actual_last_backend_end_us"],
         "resources": ["task_id", "job_id", "node_id", "request_id", "resource_id", "kind", "start_us", "end_us"],
@@ -48,6 +49,7 @@ def export_trace(source, destination, rec_resource=99):
         "batches": ["batch_id", "resource_id", "time_us", "members", "detail"],
         "transfer_phases": ["event", "time_us", "job_id", "node_id", "request_id", "resource_id",
                             "phase_scope", "rp_ownership_retained", "compute_overlap_proven"],
+        "soft_admission_statistics": ["task_id", "job_id", "node_id", "resource_id", "event", "time_us", "reason", "ready_to_now_us"],
     }
     handles, writers = {}, {}
     slices, seen_cpu = {}, set()
@@ -59,6 +61,7 @@ def export_trace(source, destination, rec_resource=99):
     runtime_state, observation_end = {}, 0
     scheduling_metrics = {}
     job_outcomes, queue_totals = {}, {}
+    release_times = {}
     path_credits = {}
     with source.open() as stream:
         for line in stream:
@@ -103,6 +106,12 @@ def export_trace(source, destination, rec_resource=99):
                 if row.get("schema") != "runtime-event-v2":
                     raise ValueError("unsupported event schema")
                 tags, request = row.get("tags", {}), row.get("request_id")
+                if event == "RELEASE_TIMING":
+                    release_times[row["job_id"]] = dict(planned_release_us=int(tags["planned_release_monotonic_us"])-row["experiment_epoch_monotonic_us"],
+                        actual_release_us=int(tags["actual_release_monotonic_us"])-row["experiment_epoch_monotonic_us"],
+                        release_lateness_us=int(tags["release_lateness_us"]))
+                if event == "DEVICE_ADMISSION_WAIT":
+                    writers["soft_admission_statistics"].writerow(dict(row, reason=tags.get("reason"), ready_to_now_us=tags.get("ready_to_now_us")))
                 if event == "NODE_READY":
                     ready_times[(row["job_id"], row["node_id"])] = row["time_us"]
                 if event == "SUBMIT":
@@ -203,6 +212,12 @@ def export_trace(source, destination, rec_resource=99):
                                release_us=release if release is not None else row["time_us"], finish_us=finish,
                                response_us=finish-release if finish is not None and release is not None else None,
                                deadline_margin_us=deadline-finish if deadline >= 0 and finish is not None else None, status=event)
+                    release = release_times.pop(row["job_id"], {})
+                    job.update(release)
+                    if release:
+                        job["release_us"] = release["planned_release_us"]
+                    if release and job["finish_us"] is not None:
+                        job["actual_release_response_us"] = job["finish_us"]-release["actual_release_us"]
                     writers["jobs"].writerow(job)
                     job_outcomes[(job["task_id"],job["job_id"])] = job
         if rows != receipt["written"] or slices or seen_cpu or logical_slices:
@@ -243,6 +258,25 @@ def export_trace(source, destination, rec_resource=99):
             "cpu_slice_scope": "wall interval; actual processor service is separately reported",
             "saving_scope": "certified_saving_us is maximum node credit on one affected path, NOT sum or global budget; ledger.csv is authoritative per-path accounting",
             "hardware_qualification": "NOT_INFERRED_FROM_TRACE", "numerical_validation": "NOT_PERFORMED"}, indent=2) + "\n")
+        for name in ("window_summary.json", "drain_summary.json"):
+            path = source.parent / name
+            if path.is_file():
+                (destination / name).write_bytes(path.read_bytes())
+        diagnostic = Path(str(source.parent) + ".diagnostics.jsonl")
+        with (destination / "memory_statistics.csv").open("w", newline="") as output:
+            fields = ["monotonic_us", "stage", "VmRSS_kib", "VmHWM_kib", "VmSwap_kib", "Threads", "MemAvailable_kib"]
+            writer = csv.DictWriter(output, fieldnames=fields)
+            writer.writeheader()
+            if diagnostic.is_file():
+                with diagnostic.open() as samples:
+                    for line in samples:
+                        sample = json.loads(line)
+                        values = dict(monotonic_us=sample.get("monotonic_us"), stage=sample.get("stage"))
+                        for key, label in (("VmRSS", "VmRSS_kib"), ("VmHWM", "VmHWM_kib"), ("VmSwap", "VmSwap_kib"), ("Threads", "Threads"), ("MemAvailable", "MemAvailable_kib")):
+                            text = sample.get("meminfo" if key == "MemAvailable" else "process_status", "")
+                            found = re.search(r"^" + key + r":\s*(\d+)", text, re.M)
+                            values[label] = int(found[1]) if found else None
+                        writer.writerow(values)
     except Exception:
         (destination / "INCOMPLETE").write_text("export failed; do not use partial CSV as a complete experiment\n")
         raise

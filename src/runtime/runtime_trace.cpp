@@ -97,12 +97,10 @@ std::optional<std::string> RuntimeManager::submit_soft_job(
     {
         std::lock_guard<std::mutex> lock(eq_mutex_);
         if (!running_) return std::nullopt;
-        while (!seen_release_ids_.insert(event.job_id).second)
-            event.job_id = event.task_template->task_id + ":external:" + std::to_string(next_external_job_.fetch_add(1));
         identity = event.job_id;
-        eq_.push(std::move(event));
     }
-    eq_cv_.notify_one();
+    if(release_window_end_us_&&event.timestamp_us>=release_window_end_us_)return std::nullopt;
+    post_event(std::move(event));
     return identity;
 }
 

@@ -31,6 +31,8 @@ struct Options {
     std::string npu_mode{"real"};
     bool run{false},inspect{false},single{true},single_requested{false},periodic{false},verify_assets{false};
     bool timeout_requested{false};
+    bool duration_requested{false},functional_window{false};
+    unsigned sar_output_slots{4};
     bool experimental_npu_dpr{false},acknowledge_unverified_dpr{false};
     std::string firmware_root{"/lib/firmware"};
     std::string firmware_mode{"external"};
@@ -54,6 +56,7 @@ Options parse(int argc,char** argv) {
         else if(option=="--inspect-only")result.inspect=true;
         else if(option=="--single-job"){result.single=true;result.single_requested=true;}
         else if(option=="--periodic"){result.periodic=true;result.single=false;}
+        else if(option=="--functional-window")result.functional_window=true;
         else if(option=="--verify-assets")result.verify_assets=true;
         else if(option=="--require-rp-handoff")result.require_handoff=true;
         else if(option=="--no-rm-reuse"){result.configuration_reuse=false;result.reuse_requested=true;}
@@ -87,10 +90,16 @@ Options parse(int argc,char** argv) {
                 if(consumed!=value.size() || !capacity || capacity>3)throw std::invalid_argument("Soft capacity must be 1..3 within frozen capacity");
                 result.soft_queue_capacity=static_cast<unsigned>(capacity);
             }
-            else if(option=="--timeout-ms"||option=="--window-ms") {
+            else if(option=="--sar-output-slots"){
+                size_t consumed=0;const auto number=std::stoul(value,&consumed);
+                if(consumed!=value.size()||number<3||number>16)throw std::invalid_argument("SAR output slots must be 3..16");
+                result.sar_output_slots=static_cast<unsigned>(number);
+            }
+            else if(option=="--timeout-ms"||option=="--window-ms"||option=="--duration-ms") {
                 size_t consumed=0;const auto number=std::stoll(value,&consumed);
                 if(consumed!=value.size()||number<=0)throw std::invalid_argument("positive integer milliseconds required");
                 if(option=="--timeout-ms"){result.timeout_ms=number;result.timeout_requested=true;}else result.window_ms=number;
+                if(option=="--duration-ms"){result.duration_requested=true;result.periodic=true;result.single=false;}
             }else throw std::invalid_argument("unknown argument "+option);
         }
     }
@@ -114,6 +123,8 @@ Options parse(int argc,char** argv) {
     if(result.experimental_npu_dpr!=result.acknowledge_unverified_dpr)
         throw std::invalid_argument("experimental NPU/DPR requires both --experimental-npu-dpr and --acknowledge-unverified-dpr");
     if(result.single_requested&&result.periodic)throw std::invalid_argument("--single-job and --periodic are exclusive");
+    if(result.functional_window&&!result.duration_requested)throw std::invalid_argument("functional-window requires explicit duration");
+    if(result.duration_requested&&!result.scenario.empty())throw std::invalid_argument("duration and directed phase scenario are exclusive");
     if(result.sar_mode!="Normal"&&result.sar_mode!="ReferenceReplay")throw std::invalid_argument("unknown SAR input mode");
     if(result.eo_mode!="Normal"&&result.eo_mode!="ReferenceReplay")throw std::invalid_argument("unknown EO input mode");
     if(result.eo_mode=="ReferenceReplay"&&result.timing_mode!="ACTUAL_FEEDBACK")throw std::invalid_argument("EO reference dependencies require ACTUAL_FEEDBACK physical-tail accounting");
@@ -209,7 +220,7 @@ int main(int argc,char** argv) {
             config_path.parent_path()/config.at("deployment_package").get<std::string>()).string(),config.value("expected_manifest_sha256",std::string{}));
         const auto parent_interface_sha256=deployment.contract.source_sha256;
         if(!options.functional_profile.empty()){
-            if((options.release_plan.empty()&&options.scenario.empty())||options.device_mode!="rp-phased")
+            if((options.release_plan.empty()&&options.scenario.empty()&&!options.functional_window)||options.device_mode!="rp-phased")
                 throw std::invalid_argument("derived profile requires independent finite plan and staged real devices");
             apply_formal_functional_profile(deployment,local(options.root,options.functional_profile).string(),
                 local(options.root,config_path.parent_path()/config.at("calibration_parameters").get<std::string>()).string());
@@ -219,7 +230,7 @@ int main(int argc,char** argv) {
             finite=chapter4::FiniteReleasePlan::load(local(options.root,options.release_plan).string(),deployment);
             if(options.timeout_ms<finite->minimum_timeout_ms(deployment.contract))throw std::invalid_argument("timeout does not cover last Hard absolute deadline plus shutdown allowance");
         }
-        if(options.reference_storage=="hybrid-bounded"&&!options.single&&!finite)
+        if(options.reference_storage=="hybrid-bounded"&&!options.single&&!finite&&!options.duration_requested)
             throw std::invalid_argument("bounded SAR matrix cache is qualified only for single or finite two-Job plans");
         if(options.reference_storage=="hybrid-bounded"&&options.sar_mode!="ReferenceReplay")
             throw std::invalid_argument("bounded reference IO requires explicit ReferenceReplay; Normal is unchanged");
@@ -253,11 +264,22 @@ int main(int argc,char** argv) {
                 throw std::invalid_argument("duplicate RP/RM binding");
         }
         const auto tasks=build_formal_pilot_tasks(deployment,topology,bindings);
-        const auto counts=formal_pilot_release_counts(deployment,options.single,options.window_ms,finite?&*finite:nullptr);
+        if(options.window_ms>INT64_MAX/1000000||options.window_ms*1000000%deployment.contract.tick_ns)
+            throw std::invalid_argument("window must fit integral contract ticks");
+        const auto window_tick=options.window_ms*1000000/deployment.contract.tick_ns;
+        const auto counts=chapter4::experiment_release_counts(deployment,options.single,window_tick,finite?&*finite:nullptr,options.functional_window);
+        const auto window_timeout=options.duration_requested?chapter4::window_drain_timeout_ms(deployment,window_tick,counts):0;
+        if(options.duration_requested&&options.timeout_ms<window_timeout)
+            throw std::invalid_argument("timeout must cover the final Hard absolute deadline and 60s shutdown allowance");
+        if(options.duration_requested&&options.reference_storage=="hybrid-bounded"){
+            const auto& sar=deployment.contract.tasks.at(1);
+            if(!sar.deadline||*sar.deadline<=0||options.sar_output_slots<2+(*sar.deadline-1)/sar.period+1)
+                throw std::invalid_argument("SAR slots must cover deadline/period concurrency plus two archive slots; no Hard dropping fallback");
+        }
         EoMapping mapping;mapping.cpu_cores=topology.compute_cores;mapping.image_resource=11;mapping.nms_resource=10;mapping.npu_resource=20;mapping.fpga_nms=true;
         mapping.formal_shared_device=true;
         mapping.rp_phase_handoff=options.device_mode=="rp-phased";
-        mapping.rp_image_phases=!options.functional_profile.empty();
+        mapping.rp_image_phases=mapping.rp_phase_handoff&&config.value("rp_image_phases",!options.functional_profile.empty());
         mapping.npu_timing=options.npu_mode=="timer";
         mapping.fft_npu_window=options.device_mode=="fft-npu-window";
         auto registry=std::make_shared<ExecutionRegistry>();
@@ -284,10 +306,14 @@ int main(int argc,char** argv) {
         Json report{{"schema","formal-joint-board-inspection-v1"},{"inspection_completed",true},{"hardware_executed",false},
             {"ready_for_run",false},{"single_job",options.single},{"sar_mode",options.sar_mode},{"timing_mode",options.timing_mode},
             {"diagnostic_stage",options.diagnostic_stage},{"sar_reference_storage",options.reference_storage},
-            {"lease_mode",options.lease_mode},{"sar_matrix_cache_bound_bytes",options.reference_storage=="hybrid-bounded"?100663296:0},
+            {"lease_mode",options.lease_mode},{"sar_matrix_cache_bound_bytes",options.reference_storage=="hybrid-bounded"?(uint64_t(options.duration_requested?options.sar_output_slots:2)+1)*33554432:0},
+            {"sar_output_slots",options.duration_requested?options.sar_output_slots:2},
+            {"duration_ms",options.duration_requested?Json(options.window_ms):Json(nullptr)},
+            {"functional_window",options.functional_window},{"window_scope","HALF_OPEN_RELEASE_THEN_SAFE_DRAIN_NOT_PERIODIC_RTA_CERTIFICATION"},
+            {"minimum_window_timeout_ms",window_timeout},
             {"sar_archive_scratch_bytes",options.reference_storage=="hybrid-bounded"?1048576:0},
             {"reference_storage_timing_review_required",true},{"parameter_freeze_complete",false},
-            {"calibration_budget_match_scope","PARAMETER_IDENTITY_ONLY_NOT_R22_WCET_OR_RTA_CERTIFICATION"},
+            {"calibration_budget_match_scope","PARAMETER_IDENTITY_ONLY_NOT_RUNTIME_WCET_OR_RTA_CERTIFICATION"},
             {"configuration_reuse",options.configuration_reuse},{"soft_queue_capacity",options.soft_queue_capacity},
             {"device_mode",options.device_mode},{"compute_window_hardware_validated",false},
             {"timeout_ms",options.timeout_ms},{"release_horizon_ms",options.window_ms},{"output_directory",options.output},
@@ -524,13 +550,14 @@ int main(int argc,char** argv) {
                 if(options.reference_storage=="hybrid-bounded"){
                     std::ifstream memory("/proc/meminfo");std::string row;uint64_t available=0;
                     while(std::getline(memory,row))if(row.rfind("MemAvailable:",0)==0)available=std::stoull(row.substr(13))*1024;
-                    if(available<234881024)throw std::runtime_error("bounded SAR cache needs 96MiB plus 128MiB available headroom; no swap fallback");
+                    const auto required=(uint64_t(options.duration_requested?options.sar_output_slots:2)+1)*33554432+134217728+1048576;
+                    if(available<required)throw std::runtime_error("bounded SAR slots plus 128MiB headroom and archive scratch unavailable; no swap fallback");
                 }
                 if(options.sar_mode=="ReferenceReplay")*references=SarReferenceData::load(
                     local(options.root,config_path.parent_path()/config.at("sar_reference_manifest").get<std::string>()).string(),
                     local(options.root,"data").string(),options.reference_storage=="file"?SarReferenceStorage::VERIFIED_FILE:
                         options.reference_storage=="hybrid-bounded"?SarReferenceStorage::HYBRID_BOUNDED:SarReferenceStorage::SEALED_MEMORY,
-                        topology.housekeeping_core);
+                        topology.housekeeping_core,options.duration_requested?options.sar_output_slots:2);
                 for(int partition:{0,1}){
                     const auto promise=std::make_shared<std::promise<ReconfigurationResult>>();auto completed=promise->get_future();
                     const ReconfigurationRequest request{UINT64_MAX-static_cast<uint64_t>(partition),10+partition,partition,9000+partition,partition?209:109,0};
@@ -616,6 +643,7 @@ int main(int argc,char** argv) {
             resources.hardware_qualified=true;
             resources.archive_health=[device_events,references]{const auto state=device_events->stats();
                 return !state.failed&&!state.lost&&(!*references||(*references)->archive_healthy());};
+            resources.finish_data_archive=[references]{return !*references||(*references)->finish_archive();};
             resources.serial_device_domain=!mapping.fft_npu_window;
             resources.fft_npu_window=mapping.fft_npu_window;
             resources.rp_phase_handoff=mapping.rp_phase_handoff;
@@ -624,6 +652,8 @@ int main(int argc,char** argv) {
                 entry.at("resource_id"),entry.at("rp_id"),inventory.at("hardware_profile"),entry.at("rm"),entry.at("sha256"),entry.at("configuration_id")});
             resources.initialization_evidence="EXPLICIT_EXPERIMENTAL_AUTHORIZATION; VERIFIED_ASSET_SHA; ACTUAL_INITIAL_BYPASS_CHECK_BEFORE_EPOCH; NOT_A_HARDWARE_SAFETY_CERTIFICATE";
             ExperimentOptions experiment;experiment.single_job=options.single;experiment.timeout_ms=options.timeout_ms;experiment.window_end=options.window_ms;
+            if(options.duration_requested)experiment.duration_ms=options.window_ms;
+            experiment.functional_window=options.functional_window;
             experiment.finite_release_plan=finite;
             if(mapping.npu_timing)experiment.scope=ExperimentScope::MIXED_TIMED_NPU;
             experiment.initialize_only=options.diagnostic_stage=="initialize";

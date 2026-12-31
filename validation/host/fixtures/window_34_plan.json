@@ -1,0 +1,9 @@
+{
+  "schema": "host-window-plan-fixture-v1",
+  "scope": "SOFTWARE_PROTOCOL_ONLY_NOT_A_DEPLOYMENT_OR_RTA_CERTIFICATE",
+  "duration_ms": 300001,
+  "period_ticks": {"0": 30001, "1": 90001, "2": 30000, "3": 30000},
+  "expected_release_counts": {"0": 10, "1": 4, "2": 10, "3": 10},
+  "expected_jobs": 34,
+  "frozen_mapping_and_node_budgets_changed": false
+}

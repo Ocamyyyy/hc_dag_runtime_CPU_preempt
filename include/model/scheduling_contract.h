@@ -85,7 +85,10 @@ struct FiniteReleasePlan {
 };
 
 std::map<int,unsigned> experiment_release_counts(const FrozenDeployment& deployment,
-    bool single_job, Tick window_end, const FiniteReleasePlan* finite = nullptr);
+    bool single_job, Tick window_end, const FiniteReleasePlan* finite = nullptr,
+    bool functional_window = false);
+Tick window_drain_timeout_ms(const FrozenDeployment& deployment, Tick window_end,
+    const std::map<int,unsigned>& counts, Tick grace_ms = 60000);
 
 struct ExecutionBinding {
     int function_id{-1};

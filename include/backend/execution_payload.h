@@ -23,6 +23,7 @@ struct BufferStorage {
     bool read(uint64_t offset, void* output, std::size_t size) const;
     bool write(uint64_t offset, const void* input, std::size_t size);
     std::vector<uint8_t> bytes;
+    std::shared_ptr<void> allocation_owner;
     mutable std::mutex mutex;
     BufferValidity validity{BufferValidity::EMPTY};
     std::vector<std::pair<uint64_t, uint64_t>> valid_ranges;

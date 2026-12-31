@@ -5,8 +5,70 @@ from pathlib import Path
 import sys
 
 
+def check_window(directory):
+    summary = json.loads((directory / "summary.json").read_text())
+    window = json.loads((directory / "window_summary.json").read_text())
+    drain = json.loads((directory / "drain_summary.json").read_text())
+    receipt = json.loads((directory / "events.jsonl.status.json").read_text())
+    failures = []
+    plan = {}
+    with (directory / "release_plan.jsonl").open() as stream:
+        for line in stream:
+            row = json.loads(line)
+            identity = row["job_id"]
+            if identity in plan or not 0 <= row["planned_release_us"] < window["duration_ms"] * 1000:
+                failures.append("duplicate or out-of-window planned release")
+            plan[identity] = row
+    releases, terminal, nodes, requests = set(), {}, set(), set()
+    with (directory / "events.jsonl").open() as stream:
+        for line in stream:
+            row = json.loads(line)
+            event, identity = row.get("event"), row.get("job_id")
+            if event == "JOB_RELEASE":
+                if identity in releases:
+                    failures.append("duplicate Job release")
+                releases.add(identity)
+            if event == "NODE_COMPLETE":
+                key = (identity, row["node_id"])
+                if key in nodes or not row.get("request_id") or row["request_id"] in requests:
+                    failures.append("duplicate or invalid node completion")
+                nodes.add(key)
+                requests.add(row["request_id"])
+            if event in ("JOB_COMPLETE", "JOB_FAIL", "JOB_DROPPED"):
+                if identity in terminal:
+                    failures.append("duplicate terminal Job")
+                terminal[identity] = event
+                if event == "JOB_DROPPED":
+                    if plan.get(identity, {}).get("hard", True):
+                        failures.append("Hard or unknown Job dropped")
+                    releases.add(identity)
+    if releases != set(plan) or set(terminal) != set(plan):
+        failures.append("release or drain coverage differs from periodic plan")
+    if any(identity not in plan for identity, node in nodes) or len(nodes) != summary.get("completed_nodes"):
+        failures.append("orphan completion or summary/node count mismatch")
+    for identity, item in plan.items():
+        actual = sum(job == identity for job, node in nodes)
+        expected = item["nodes"] if terminal.get(identity) == "JOB_COMPLETE" else 0
+        if actual != expected:
+            failures.append("incomplete or unexpectedly executed Job: " + identity)
+    if not summary.get("passed") or summary.get("hard_deadline_miss") or summary.get("timed_out") or summary.get("cancelled"):
+        failures.append("experiment failed, missed deadline, timed out or cancelled")
+    if not drain.get("window_closed") or not drain.get("resources_settled") or drain.get("unreleased"):
+        failures.append("window or safe drain incomplete")
+    if not receipt.get("complete") or receipt.get("lost") or receipt.get("failed"):
+        failures.append("Trace incomplete")
+    if any(summary.get(key) for key in ("live_jobs", "live_requests", "live_hard_predictions")):
+        failures.append("live runtime state not retired")
+    return dict(schema="formal-window-results-check-v1", runtime_milestone_passed=not failures,
+                failures=failures, expected_jobs=len(plan), completed_nodes=len(nodes),
+                scope="WINDOW_RELEASE_DRAIN_AND_TRACE_PROTOCOL_NOT_NUMERICAL_OR_HARDWARE_CERTIFICATION",
+                npu_mode=summary.get("npu_mode"), periodic_deadline_certified=False)
+
+
 def check(directory):
     directory = Path(directory)
+    if (directory / "window_summary.json").is_file():
+        return check_window(directory)
     summary = json.loads((directory / "summary.json").read_text())
     receipt = json.loads((directory / "events.jsonl.status.json").read_text())
     failures = []

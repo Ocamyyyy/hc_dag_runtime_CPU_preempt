@@ -12,7 +12,7 @@ public:
     static std::shared_ptr<SarReferenceData> load(const std::string& manifest,
                                                  const std::string& data_root,
                                                  SarReferenceStorage storage = SarReferenceStorage::VERIFIED_FILE,
-                                                 int archive_core = -1);
+                                                 int archive_core = -1, unsigned output_slots = 2);
     std::shared_ptr<BufferStorage> job_view(const std::string& asset) const;
     int64_t preload_us{0};
     uint64_t loaded_bytes{0};
@@ -20,7 +20,7 @@ public:
     std::string manifest_sha256;
     bool archive_healthy() const;
     bool finish_archive();
-    void prepare_bounded_outputs(int archive_core);
+    void prepare_bounded_outputs(int archive_core, unsigned output_slots = 2);
     void bind_cached_outputs(std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>>& payloads,
                              const std::string& directory) const;
 private:

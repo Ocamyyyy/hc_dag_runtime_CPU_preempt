@@ -62,20 +62,57 @@ void RuntimeManager::post_event(RuntimeEvent event) {
     std::string diagnostic_identity;
     if(event.type==EventType::JOB_RELEASE)hc_runtime_diagnostic("RELEASE_ENQUEUE_BEGIN",event.job_id.c_str());
     if (event.type == EventType::JOB_RELEASE && event.timestamp_us == 0) event.timestamp_us = time_us();
+    if(event.type==EventType::JOB_RELEASE){
+        event.actual_release_us=time_us();
+        const auto end=release_window_end_us_.load();
+        if(end&&(event.timestamp_us>=end||event.actual_release_us>=end)){
+            record_trace({"RELEASE_WINDOW_MISSED",{},event.job_id,{},0,-1,event.actual_release_us,0,0,-1,0,
+                "release not enqueued after window closure; expected-vs-released mismatch fails experiment"});return;
+        }
+    }
     if (event.type == EventType::JOB_RELEASE && event.task_tmpl && !event.task_template) {
         event.task_template = std::make_shared<TaskTemplate>(*event.task_tmpl);
         event.task_tmpl = event.task_template.get();
     }
     {
         std::lock_guard<std::mutex> lock(eq_mutex_);
+        if(event.type==EventType::JOB_RELEASE){
+            event.actual_release_us=time_us();const auto end=release_window_end_us_.load();
+            if(end&&event.actual_release_us>=end){
+                record_trace({"RELEASE_WINDOW_MISSED",{},event.job_id,{},0,-1,event.actual_release_us,0,0,-1,0,
+                    "release queue admission crossed the window boundary"});return;
+            }
+        }
         if (event.type == EventType::JOB_RELEASE && event.job_id.empty()) {
             if (!event.task_template || event.task_template->task_id.empty()) return;
             auto& sequence = periodic_sequences_[event.task_template->task_id];
             do { event.job_id = event.task_template->task_id + "_job" + std::to_string(++sequence); }
             while (seen_release_ids_.count(event.job_id));
         }
-        if (event.type == EventType::JOB_RELEASE &&
-            (event.job_id.empty() || !seen_release_ids_.insert(event.job_id).second)) return;
+        if(event.type==EventType::JOB_RELEASE){
+            if(event.job_id.empty())return;
+            auto prefix=event.task_template?event.task_template->task_id+"_job":std::string();
+            if(event.task_template&&event.job_id.find(event.task_template->task_id+":external:")==0)
+                prefix=event.task_template->task_id+":external:";
+            bool sequential=false;
+            if(!prefix.empty()&&event.job_id.compare(0,prefix.size(),prefix)==0){
+                const auto number=event.job_id.substr(prefix.size());
+                if(!number.empty()&&number.find_first_not_of("0123456789")==std::string::npos){
+                    uint64_t sequence=0;try{sequence=std::stoull(number);}catch(...){return;}
+                    auto& accepted=accepted_periodic_sequences_[prefix];
+                    if(sequence<=accepted)return;accepted=sequence;sequential=true;
+                    if(prefix==event.task_template->task_id+"_job")periodic_sequences_[event.task_template->task_id]=std::max(periodic_sequences_[event.task_template->task_id],sequence);
+                }
+            }
+            if(!sequential){
+                if(seen_release_ids_.size()>=8192||!seen_release_ids_.insert(event.job_id).second)return;
+            }
+            RuntimeTraceRecord release{"RELEASE_TIMING",event.task_template?event.task_template->task_id:"",event.job_id,{},0,-1,event.actual_release_us};
+            release.tags={{"planned_release_monotonic_us",std::to_string(event.timestamp_us)},
+                {"actual_release_monotonic_us",std::to_string(event.actual_release_us)},
+                {"release_lateness_us",std::to_string(event.actual_release_us-event.timestamp_us)}};
+            record_trace(std::move(release));
+        }
         if(diagnostic_release)diagnostic_identity=event.job_id;
         eq_.push(std::move(event));
     }
@@ -160,6 +197,16 @@ RuntimeUsage RuntimeManager::usage_after_stop() const {
 RuntimeTotals RuntimeManager::totals() const {
     return {static_cast<uint64_t>(jobs_released_.load()),static_cast<uint64_t>(jobs_completed_.load()),
         static_cast<uint64_t>(jobs_failed_.load()),jobs_dropped_.load(),successful_nodes_.load(),hard_deadline_misses_.load()};
+}
+
+void RuntimeManager::close_release_window(int64_t end){
+    if(end<=start_time_us_)throw std::invalid_argument("invalid release window boundary");
+    release_window_end_us_=end;
+    RuntimeEvent event;event.type=EventType::WINDOW_END;event.timestamp_us=end;post_event(std::move(event));
+}
+
+std::vector<RuntimeTraceRecord> RuntimeManager::window_snapshot()const{
+    std::lock_guard<std::mutex> guard(jobs_mutex_);return window_snapshot_;
 }
 
 void RuntimeManager::event_loop() {
@@ -271,6 +318,27 @@ void RuntimeManager::event_loop() {
             if (event->type == EventType::CPU_PROGRESS) formal_progress(*event);
             if (event->type == EventType::CONFIG_COMPLETE) formal_configured(*event);
             if (event->type == EventType::RESIDENCY_COMPLETE) formal_verified(*event);
+            if(event->type==EventType::WINDOW_END){
+                std::lock_guard<std::mutex> guard(jobs_mutex_);
+                RuntimeTraceRecord boundary{"WINDOW_END",{},{},{},0,-1,time_us()};
+                boundary.tags={{"planned_end_monotonic_us",std::to_string(event->timestamp_us)},
+                    {"snapshot_delay_us",std::to_string(time_us()-event->timestamp_us)},
+                    {"active_jobs",std::to_string(active_jobs_.size())},
+                    {"inflight_requests",std::to_string(in_flight_executions_.size())}};
+                window_snapshot_.push_back(boundary);record_trace(std::move(boundary));
+                for(const auto& entry:active_jobs_){const auto& job=*entry.second;
+                    RuntimeTraceRecord row{"WINDOW_JOB_STATE",job.task_id,job.job_id,{},0,-1,time_us()};
+                    unsigned queued=0,executing=0;
+                    for(const auto& node:job.node_instances){const auto state=node.second.state.load();
+                        queued+=state==NodeState::PENDING||state==NodeState::READY;
+                        executing+=state==NodeState::DISPATCHED;}
+                    row.tags={{"queued_nodes",std::to_string(queued)},{"inflight_nodes",std::to_string(executing)},
+                        {"absolute_deadline_us",std::to_string(job.absolute_deadline_us)},
+                        {"hard",job.tmpl->criticality==Criticality::HI?"true":"false"},
+                        {"deadline_result","NOT_INFERRED_FROM_WINDOW_END"}};
+                    window_snapshot_.push_back(row);record_trace(std::move(row));
+                }
+            }
         }
         bool backlog;
         { std::lock_guard<std::mutex> lock(eq_mutex_); backlog = !eq_.empty(); }
@@ -454,7 +522,7 @@ void RuntimeManager::handle_job_release(const RuntimeEvent& event) {
                     ++jobs_dropped_;
                     auto& statistics = soft_statistics_[prototype->task_id];
                     ++statistics.rejected_full;
-                    record_trace({"JOB_DROPPED",prototype->task_id,event.job_id,{},0,-1,event.timestamp_us,
+                    record_trace({"JOB_DROPPED",prototype->task_id,event.job_id,{},0,-1,event.actual_release_us?event.actual_release_us:time_us(),
                                   0,0,-1,0,"incoming Soft job dropped at per-stream active limit; no node submitted"});
                     RuntimeTraceRecord queue{"SOFT_QUEUE",prototype->task_id,event.job_id,{},0,-1,time_us()};
                     queue.tags = {{"active",std::to_string(statistics.active)},{"capacity",std::to_string(prototype->max_active_jobs)},
@@ -724,6 +792,7 @@ void RuntimeManager::retire_terminal_jobs() {
                 if (owner->second.first == job.job_id) {
                     formal_budgeted_.erase(owner->first);
                     formal_wait_reasons_.erase(owner->first);
+                    verified_reuse_.erase(owner->first);
                     formal_service_.erase(owner->first);
                     owner = formal_owners_.erase(owner);
                 } else ++owner;
@@ -852,10 +921,13 @@ void RuntimeManager::try_dispatch() {
 }
 
 ReleaseTimer::ReleaseTimer(RuntimeManager* manager, const TaskTemplate* task, int periods,
-                           PayloadFactory factory)
-    : mgr_(manager), tmpl_(nullptr), payload_factory_(std::move(factory)), num_periods_(periods) {
+                           PayloadFactory factory,int64_t window_end_us)
+    : mgr_(manager), tmpl_(nullptr), payload_factory_(std::move(factory)), num_periods_(periods),window_end_us_(window_end_us) {
     if (!manager || !task || task->period_us <= 0 || task->offset_us < 0 || periods < 0)
         throw std::invalid_argument("invalid periodic release configuration");
+    if(task->offset_us>INT64_MAX-manager->release_epoch_us()||
+        (periods>0&&uint64_t(periods-1)>uint64_t(INT64_MAX-task->offset_us-manager->release_epoch_us())/task->period_us))
+        throw std::invalid_argument("absolute periodic release time overflow");
     owned_template_ = std::make_shared<TaskTemplate>(*task);
     tmpl_ = owned_template_.get();
 }
@@ -900,6 +972,7 @@ void ReleaseTimer::run() {
         std::chrono::microseconds(mgr_->release_epoch_us() + tmpl_->offset_us));
     for (int index = 0; running_ && index < num_periods_; ++index) {
         const auto release = origin + std::chrono::microseconds(index * tmpl_->period_us);
+        if(window_end_us_&&std::chrono::duration_cast<std::chrono::microseconds>(release.time_since_epoch()).count()>=window_end_us_)break;
         {
             std::unique_lock<std::mutex> lock(wait_mutex_);
             if (wait_condition_.wait_until(lock, release, [this] { return !running_; })) break;

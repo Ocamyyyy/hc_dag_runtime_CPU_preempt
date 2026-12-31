@@ -42,6 +42,7 @@ int main(int argc,char** argv) {
         const std::string mode=argc==3?argv[2]:"legacy";
         const bool four_rm=mode!="legacy";
         const bool timer_mode=mode=="--timer";
+        const bool window_mode=mode=="--window";
         const bool three_rm=mode=="--three-rm";
         const bool two_jobs=mode=="--two-jobs"||three_rm;
         const bool initialize_only=mode=="--initialize";
@@ -96,7 +97,26 @@ int main(int argc,char** argv) {
             bool rejected=false;try{invalid.validate(deployment);}catch(const std::invalid_argument&){rejected=true;}
             check(rejected,"invalid finite range rejected");
         }
-        deployment.contract.tick_ns=two_jobs?10000:100000;
+        if(window_mode){
+            const auto existing=chapter4::experiment_release_counts(deployment,false,300001,nullptr,true);
+            check(existing.at(0)==5&&existing.at(1)==2&&existing.at(2)==5&&existing.at(3)==5,
+                "existing frozen contract has 17 releases, not an invented 34");
+            check(chapter4::window_drain_timeout_ms(deployment,300001,existing)==420001,"window timeout covers last Hard deadline plus drain grace");
+            auto final_contract=deployment;final_contract.single_job_only=false;final_contract.release_limits.clear();
+            check(chapter4::experiment_release_counts(final_contract,false,300001)==existing,"periodic final-contract path needs no functional override");
+            std::ifstream fixture(source/"validation/host/fixtures/window_34_plan.json");
+            const auto plan=nlohmann::json::parse(fixture);
+            for(auto& entry:deployment.contract.tasks)entry.second.period=plan.at("period_ticks").at(std::to_string(entry.first));
+            const auto development=chapter4::experiment_release_counts(deployment,false,300001,nullptr,true);
+            std::set<std::pair<int,unsigned>> identities;
+            for(const auto& entry:development)for(unsigned sequence=1;sequence<=entry.second;++sequence){
+                const auto& task=deployment.contract.tasks.at(entry.first);
+                check(task.offset+(sequence-1)*task.period<300001,"half-open window");identities.insert({entry.first,sequence});}
+            check(identities.size()==34,"explicit host-only development periods produce 34 distinct releases");
+            auto boundary=deployment;boundary.contract.tasks.at(2).offset=300001;
+            check(chapter4::experiment_release_counts(boundary,false,300001,nullptr,true).at(2)==0,"release at L is excluded");
+        }
+        deployment.contract.tick_ns=(two_jobs||window_mode)?10000:100000;
         const auto tasks=build_formal_pilot_tasks(deployment,topology,rm);
         if(four_rm) {
             std::set<std::pair<int,int>> configured;
@@ -143,7 +163,7 @@ int main(int argc,char** argv) {
         ExperimentResources devices;
         for(unsigned index=0;index<2;++index)devices.backends[index]=std::make_shared<CpuBackend>(std::make_shared<CpuWorker>(topology.compute_cores[index]),registry,true);
         devices.backends[10]=devices.backends[11]=fpga;devices.backends[20]=npu;
-        if(two_jobs){devices.serial_device_domain=true;devices.rp_phase_handoff=true;}
+        if(two_jobs||window_mode){devices.serial_device_domain=true;devices.rp_phase_handoff=true;}
         std::atomic<unsigned> timed_completions{0};
         if(timer_mode){
             devices.npu_timing=true;devices.serial_device_domain=true;
@@ -160,7 +180,7 @@ int main(int argc,char** argv) {
         std::set<const BufferStorage*> identities;std::map<int,unsigned> factories;
         devices.payload_factory=[&](int identity,uint64_t sequence){
             std::lock_guard<std::mutex> guard(factory_mutex);
-            check(sequence>=1&&sequence<=(two_jobs?2u:1u),"bounded periodic identities");++factories[identity];RuntimeEvent event;
+            check(sequence>=1&&sequence<=(window_mode?10u:two_jobs?2u:1u),"bounded periodic identities");++factories[identity];RuntimeEvent event;
             for(const auto& node:tasks.at(identity)->nodes) {
                 auto payload=std::make_shared<InvocationPayload>();payload->contract_version="fixture";
                 auto output=std::make_shared<BufferStorage>(8);
@@ -174,18 +194,32 @@ int main(int argc,char** argv) {
         };
         ExperimentOptions options;options.single_job=true;options.window_end=deployment.window_end;options.timeout_ms=20000;
         if(two_jobs){options.single_job=false;options.finite_release_plan=finite;options.timeout_ms=70000;}
+        if(window_mode){options.single_job=false;options.duration_ms=3000;options.functional_window=true;options.timeout_ms=20000;}
         options.initialize_only=initialize_only;options.first_submission_only=first_submit;
         options.scope=ExperimentScope::HOST_PROTOCOL_VALIDATION;options.output_directory=(scratch/"run").string();
         const int result=run_formal_experiment(deployment,tasks,topology,devices,options);
         if(result)std::cerr<<"fixture trace retained at "<<scratch<<'\n';
         check(result==0,"51-node generic Runtime protocol completion; not real SAR/EO devices");
+        if(window_mode){
+            std::ifstream summary(scratch/"run/summary.json");const auto report=nlohmann::json::parse(summary);
+            check(report.at("released_jobs")==34&&report.at("completed_nodes")==324,"34 Jobs and independent full DAG instances complete");
+            check(report.at("live_jobs")==0&&report.at("live_requests")==0&&report.at("live_hard_predictions")==0,"window drains and retires live state");
+            std::ifstream drain(scratch/"run/drain_summary.json");const auto drained=nlohmann::json::parse(drain);
+            check(drained.at("window_closed").get<bool>()&&drained.at("resources_settled").get<bool>(),"separate boundary and drain reports");
+            const auto check_command="python3 \""+(source/"tools/check_formal_joint_results.py").string()+"\" \""+(scratch/"run").string()+"\" > \""+(scratch/"window-check.json").string()+"\"";
+            check(std::system(check_command.c_str())==0,"periodic result checker covers all 34 identities");
+            const auto export_command="python3 \""+(source/"tools/export_runtime_trace.py").string()+"\" \""+(scratch/"run/events.jsonl").string()+"\" \""+(scratch/"export").string()+"\"";
+            check(std::system(export_command.c_str())==0,"periodic Trace and memory exports");
+            for(const auto* name:{"jobs.csv","nodes.csv","resources.csv","ledger.csv","soft_admission_statistics.csv","memory_statistics.csv","window_summary.json","drain_summary.json"})
+                check(std::filesystem::is_regular_file(scratch/"export"/name),"complete periodic export file set");
+        }
         if(timer_mode){
             check(timed_completions==4,"Hard upload and inference plus two independent Soft timers");
             std::ifstream stream(scratch/"run/summary.json");nlohmann::json report;stream>>report;
             check(report.at("execution_scope")=="HOST_PROTOCOL_VALIDATION"&&report.at("timed_npu_completed_nodes")==4&&
                   !report.at("npu_hardware_inference").get<bool>(),"host protocol is never relabelled real hardware execution");
         }
-        check(preparations==1&&factories.size()==4&&storage.size()==(two_jobs?102u:51u),"one initialization; independent finite contexts");
+        check(preparations==1&&factories.size()==4&&storage.size()==(window_mode?324u:two_jobs?102u:51u),"one initialization; independent finite contexts");
         if(two_jobs){
             std::ifstream stream(scratch/"run/summary.json");nlohmann::json report;stream>>report;
             check(report.at("completed_jobs")==8&&report.at("completed_nodes")==102&&report.at("jobs").size()==8,

@@ -212,6 +212,30 @@ void cached_output_archive(){
     std::filesystem::remove_all(directory);
 }
 
+void cached_output_reuse(){
+    char directory[]="/tmp/hc-sar-slots-XXXXXX";check(mkdtemp(directory)!=nullptr,"slot fixture");
+    const auto path=std::filesystem::path(directory)/"s7_output.bin";
+    const int descriptor=open(path.c_str(),O_RDWR|O_CREAT|O_EXCL|O_CLOEXEC,0600);
+    check(descriptor>=0&&ftruncate(descriptor,33554432)==0,"slot target");
+    auto target=BufferStorage::from_file(descriptor);close(descriptor);
+    SarReferenceData references;references.prepare_bounded_outputs(available_cpu_cores().back(),1);
+    const auto payload=[&]{auto invocation=std::make_shared<InvocationPayload>();
+        invocation->outputs={{"s7_output","unit",target,0,33554432,BufferAccess::WRITE}};
+        return std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>>{{"S7_0",invocation}};};
+    for(unsigned job=0;job<6;++job){
+        auto current=payload();references.bind_cached_outputs(current,directory);
+        auto buffer=std::dynamic_pointer_cast<const InvocationPayload>(current.at("S7_0"))->outputs[0].storage;
+        buffer->validity=BufferValidity::VALID;std::weak_ptr<BufferStorage> retained=buffer;
+        bool rejected=false;try{auto competing=payload();references.bind_cached_outputs(competing,directory);}catch(const std::runtime_error&){rejected=true;}
+        check(rejected,"a live or archived output keeps its bounded capacity token");
+        buffer.reset();current.clear();
+        const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(3);
+        while(!retained.expired()&&std::chrono::steady_clock::now()<deadline)std::this_thread::yield();
+        check(retained.expired(),"completed archive releases buffer and capacity for the next Job");
+    }
+    check(references.finish_archive(),"six Jobs safely reuse one bounded output slot");std::filesystem::remove_all(directory);
+}
+
 int main(int argc,char** argv) {
     try {
         file_reference();
@@ -233,7 +257,7 @@ int main(int argc,char** argv) {
             for (const auto& edge : graph.at("edges")) expected.emplace(edge.at("source").get<std::string>(),edge.at("target").get<std::string>());
             check(expected==std::set<std::pair<std::string,std::string>>(task.edges.begin(),task.edges.end()),"same frozen 36 dependency edges in both data modes");
         }
-        cached_output_archive();flow(false,true); flow(true,true); flow(true,false);
+        cached_output_archive();cached_output_reuse();flow(false,true); flow(true,true); flow(true,false);
         if (argc==3 && std::string(argv[2])=="--verify-assets") assets(argv[1]);
         std::cout<<"SAR reference input/control tests PASS; not FPGA/numerical-image acceptance\n"; return 0;
     } catch (const std::exception& error) { std::cerr<<"REPLAY FAIL: "<<error.what()<<'\n'; return 1; }

@@ -113,4 +113,21 @@ with tempfile.TemporaryDirectory(prefix="hc-four-rm-results-") as temporary:
     initialization["functional_profile_sha256"] = "b" * 64
     write(directory / "initialization.json", initialization)
     assert not module.check(directory)["runtime_milestone_passed"]
+with tempfile.TemporaryDirectory(prefix="hc-window-results-") as temporary:
+    directory=Path(temporary)
+    write(directory/"summary.json",dict(passed=True,completed_nodes=1,npu_mode="real"))
+    write(directory/"window_summary.json",dict(duration_ms=1000))
+    write(directory/"drain_summary.json",dict(window_closed=True,resources_settled=True,unreleased=0))
+    write(directory/"events.jsonl.status.json",dict(complete=True,lost=0,failed=False))
+    plan=dict(job_id="task_job1",task_id=0,sequence=1,hard=True,nodes=1,planned_release_us=0)
+    (directory/"release_plan.jsonl").write_text(json.dumps(plan)+"\n")
+    rows=[dict(event="JOB_RELEASE",job_id="task_job1"),dict(event="NODE_COMPLETE",job_id="task_job1",node_id="node",request_id=1),
+          dict(event="JOB_COMPLETE",job_id="task_job1")]
+    (directory/"events.jsonl").write_text("".join(json.dumps(row)+"\n" for row in rows))
+    assert module.check(directory)["runtime_milestone_passed"]
+    rows.append(rows[1]);(directory/"events.jsonl").write_text("".join(json.dumps(row)+"\n" for row in rows))
+    assert not module.check(directory)["runtime_milestone_passed"]
+    rows.pop();rows[-1]["event"]="JOB_DROPPED"
+    (directory/"events.jsonl").write_text("".join(json.dumps(row)+"\n" for row in rows))
+    assert not module.check(directory)["runtime_milestone_passed"]
 print("FORMAL_RESULTS_PASS synthetic records only; not a board experiment")

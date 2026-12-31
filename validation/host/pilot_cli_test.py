@@ -82,6 +82,14 @@ def main():
         assert directed["scheduled_computation_nodes"] == 51 and directed["require_rp_handoff"]
         assert directed["sar_matrix_cache_bound_bytes"] == 100663296
         assert directed["lease_mode"] == "ownership-checkpoint"
+        window = subprocess.run([executable, "--root", source, "--inspect-only", "--duration-ms", "300001",
+                                 "--timeout-ms", "600000", "--functional-window", "--device-mode", "rp-phased",
+                                 "--functional-profile", "config/experiments/three_rm_profile.json",
+                                 "--sar-reference-storage", "hybrid-bounded"], capture_output=True, text=True, check=True)
+        window = json.loads(window.stdout)
+        assert [task["release_count"] for task in window["tasks"]] == [5, 2, 5, 5]
+        assert window["minimum_window_timeout_ms"] == 420001 and window["duration_ms"] == 300001
+        assert window["sar_output_slots"] == 4 and not window["periodic_deadline_certified"]
         assert [item["offset_us"] for item in directed["tasks"]] == [20000000, 0, 80000000, 85000000]
         assert finite["minimum_timeout_ms"] == 420001 and finite["timeout_ms"] == 600000
         for extra in (["--single-job"], ["--periodic"], ["--timeout-ms", "300000"], ["--device-mode", "serial"]):

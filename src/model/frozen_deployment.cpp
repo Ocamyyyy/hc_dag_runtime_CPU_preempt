@@ -49,23 +49,40 @@ Tick FiniteReleasePlan::minimum_timeout_ms(const Contract& contract) const {
 }
 
 std::map<int,unsigned> experiment_release_counts(const FrozenDeployment& deployment,
-    bool single_job,Tick window_end,const FiniteReleasePlan* finite) {
+    bool single_job,Tick window_end,const FiniteReleasePlan* finite,bool functional_window) {
+    if(functional_window&&(single_job||finite))throw std::invalid_argument("functional window is exclusive with fixed release plans");
     if(finite) {
         if(single_job)throw std::invalid_argument("finite plan and single-Job gating are exclusive");
         finite->validate(deployment);
         return finite->counts;
     }
     if(window_end<=deployment.window_start)throw std::invalid_argument("empty experiment release window");
-    if(deployment.single_job_only&&!single_job)
+    if(deployment.single_job_only&&!single_job&&!functional_window)
         throw std::invalid_argument("functional contract does not authorize periodic deployment");
     std::map<int,unsigned> counts;
     for(const auto& entry:deployment.contract.tasks) {
         auto count=release_count(entry.second,single_job,window_end);
         const auto limit=deployment.release_limits.find(entry.first);
-        if(limit!=deployment.release_limits.end())count=std::min(count,limit->second);
+        if(limit!=deployment.release_limits.end()&&!functional_window)count=std::min(count,limit->second);
         counts.emplace(entry.first,count);
     }
     return counts;
+}
+
+Tick window_drain_timeout_ms(const FrozenDeployment& deployment,Tick window_end,
+    const std::map<int,unsigned>& counts,Tick grace_ms){
+    Tick end=window_end;
+    for(const auto& entry:counts)if(entry.second){const auto& task=deployment.contract.tasks.at(entry.first);
+        if(task.hard){
+            if(!task.deadline||!task.period||entry.second-1>static_cast<uint64_t>(INT64_MAX/task.period))
+                throw std::invalid_argument("Hard deadline or release range unavailable");
+            end=std::max(end,checked_add(checked_add(task.offset,(entry.second-1)*task.period),*task.deadline));
+        }
+    }
+    if(deployment.contract.tick_ns<=0||end>INT64_MAX/deployment.contract.tick_ns)
+        throw std::overflow_error("drain deadline overflows nanoseconds");
+    const auto ns=end*deployment.contract.tick_ns;
+    return checked_add(ns/1000000+(ns%1000000!=0),grace_ms);
 }
 
 namespace {

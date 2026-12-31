@@ -28,9 +28,22 @@ extern "C" {
 extern "C" int sha256_fd(int, char[65]);
 
 class SarOutputArchive {
+    struct Capacity {std::mutex mutex;unsigned live{0},limit;explicit Capacity(unsigned slots):limit(slots){}};
+    struct Slot {
+        std::shared_ptr<Capacity> state;
+        explicit Slot(std::shared_ptr<Capacity> value):state(std::move(value)){
+            std::lock_guard<std::mutex> guard(state->mutex);
+            if(state->live>=state->limit)throw std::runtime_error("SAR output capacity exhausted; stop experiment without silently dropping Hard release");
+            ++state->live;
+        }
+        ~Slot(){std::lock_guard<std::mutex> guard(state->mutex);--state->live;}
+    };
 public:
     struct Work {std::shared_ptr<BufferStorage> source,target;std::string path;bool complete;};
-    explicit SarOutputArchive(int core):target_core_(core),worker_([this,core]{
+    std::shared_ptr<void> reserve(){
+        return std::make_shared<Slot>(capacity_);
+    }
+    explicit SarOutputArchive(int core,unsigned slots):capacity_(std::make_shared<Capacity>(slots)),target_core_(core),worker_([this,core]{
         const auto affinity=bind_current_thread(core);
         {std::lock_guard<std::mutex> guard(mutex_);actual_core_=affinity.actual;failed_=affinity.error!=0||affinity.actual!=core;started_=true;}
         condition_.notify_all();
@@ -46,7 +59,7 @@ public:
                 offset+=bytes;
             }
             const auto elapsed=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-begin).count();
-            const auto bytes=work.source->capacity();work.source.reset();work.target.reset();
+            const auto bytes=work.source->capacity();
             std::ofstream receipt(work.path+".archive.json");
             receipt<<nlohmann::json{{"archived",good},{"compute_output_complete",work.complete},
                 {"bytes",bytes},{"archive_us",elapsed},{"included_in_node_API",false},
@@ -54,6 +67,7 @@ public:
                 {"physical_computation_simulated",false},{"power_loss_durability_claim",false}}.dump(2)<<'\n';
             receipt.close();
             {std::lock_guard<std::mutex> guard(mutex_);pending_bytes_-=bytes;failed_=failed_||!good||!receipt||!work.complete;++written_;}
+            work.source.reset();work.target.reset();
         }}catch(...){std::lock_guard<std::mutex> guard(mutex_);failed_=true;queue_.clear();pending_bytes_=0;}
     }){
         std::unique_lock<std::mutex> guard(mutex_);condition_.wait(guard,[&]{return started_;});
@@ -62,7 +76,7 @@ public:
     void enqueue(Work work){
         std::lock_guard<std::mutex> guard(mutex_);
         const auto bytes=work.source->capacity();
-        if(closing_||failed_||bytes>67108864-pending_bytes_){failed_=true;return;}
+        if(closing_||failed_||bytes>uint64_t(capacity_->limit)*33554432-pending_bytes_){failed_=true;return;}
         try{queue_.push_back(std::move(work));pending_bytes_+=bytes;condition_.notify_one();}
         catch(...){failed_=true;}
     }
@@ -72,6 +86,7 @@ public:
         if(worker_.joinable())worker_.join();return healthy();
     }
 private:
+    std::shared_ptr<Capacity> capacity_;
     mutable std::mutex mutex_;
     std::condition_variable condition_;
     std::deque<Work> queue_;
@@ -92,9 +107,9 @@ struct SarCachedOutput final:ApplicationExecutionContext {
 
 bool SarReferenceData::archive_healthy()const{return !archive_||archive_->healthy();}
 bool SarReferenceData::finish_archive(){return !archive_||archive_->close();}
-void SarReferenceData::prepare_bounded_outputs(int core){
-    if(core<0||archive_)throw std::invalid_argument("bounded SAR archive requires one explicit affinity");
-    archive_=std::make_shared<SarOutputArchive>(core);
+void SarReferenceData::prepare_bounded_outputs(int core,unsigned slots){
+    if(core<0||archive_||!slots||slots>16)throw std::invalid_argument("bounded SAR archive requires explicit affinity and 1..16 slots");
+    archive_=std::make_shared<SarOutputArchive>(core,slots);
     if(!archive_->healthy())throw std::runtime_error("SAR archive affinity failed");
 }
 void SarReferenceData::bind_cached_outputs(std::unordered_map<std::string,std::shared_ptr<const ExecutionPayload>>& payloads,
@@ -107,6 +122,7 @@ void SarReferenceData::bind_cached_outputs(std::unordered_map<std::string,std::s
     const bool sized=ftruncate(descriptor,33554432)==0;
     auto cached=sized?BufferStorage::from_file(descriptor):nullptr;close(descriptor);
     if(!cached)throw std::runtime_error("S7 private memory extent failed");
+    cached->allocation_owner=archive_->reserve();
     auto lifetime=std::make_shared<SarCachedOutput>();lifetime->archive=archive_;lifetime->source=cached;lifetime->target=original;
     lifetime->path=(std::filesystem::path(directory)/"s7_output.bin").string();
     for(auto& entry:payloads){
@@ -465,7 +481,7 @@ TaskTemplate build_sar_task(CsaMapping mapping, int resource, int core, int fpga
 }
 
 std::shared_ptr<SarReferenceData> SarReferenceData::load(const std::string& manifest, const std::string& root,
-                                                      SarReferenceStorage storage,int archive_core) {
+                                                      SarReferenceStorage storage,int archive_core,unsigned output_slots) {
     hc_runtime_diagnostic("SAR_REFERENCE_LOAD_BEGIN",storage==SarReferenceStorage::VERIFIED_FILE?"verified file-backed; no memfd copy":"sealed memfd copy");
     const auto start = now_us();
     std::ifstream stream(manifest);
@@ -477,7 +493,7 @@ std::shared_ptr<SarReferenceData> SarReferenceData::load(const std::string& mani
     result->storage_ = storage;
     if(storage==SarReferenceStorage::HYBRID_BOUNDED){
         if(archive_core<0)throw std::invalid_argument("bounded SAR IO requires explicit archive affinity");
-        result->prepare_bounded_outputs(archive_core);
+        result->prepare_bounded_outputs(archive_core,output_slots);
     }
     const auto directory = std::filesystem::canonical(root);
     struct Descriptor {

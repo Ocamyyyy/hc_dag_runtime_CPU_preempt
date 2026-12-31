@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <climits>
 #include <stdexcept>
 #include <pthread.h>
 #include <cstdio>
@@ -52,7 +53,14 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
             throw std::runtime_error("mixed execution requires timer only on NPU resources; real mode forbids timer substitution");
     }
     const auto* finite=options.finite_release_plan?&*options.finite_release_plan:nullptr;
-    const auto counts=chapter4::experiment_release_counts(deployment,options.single_job,options.window_end,finite);
+    const bool timed_window=options.duration_ms.has_value();
+    if(timed_window&&(options.single_job||finite||*options.duration_ms<=0||*options.duration_ms>INT64_MAX/1000000||
+        *options.duration_ms*1000000%deployment.contract.tick_ns||options.timeout_ms<=*options.duration_ms))
+        throw std::invalid_argument("duration window requires periodic mode, integral ticks and a separate drain timeout");
+    const auto window_end=timed_window?*options.duration_ms*1000000/deployment.contract.tick_ns:options.window_end;
+    const auto counts=chapter4::experiment_release_counts(deployment,options.single_job,window_end,finite,options.functional_window);
+    if(physical&&timed_window&&options.timeout_ms<chapter4::window_drain_timeout_ms(deployment,window_end,counts))
+        throw std::invalid_argument("physical window timeout omits final Hard deadline or shutdown allowance");
     if(finite && (options.timeout_ms<finite->minimum_timeout_ms(deployment.contract) ||
                   !resources.serial_device_domain || resources.fft_npu_window))
         throw std::invalid_argument("finite functional mode requires shared-device protection and timeout covering the last Hard deadline plus shutdown");
@@ -65,6 +73,7 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
         if(prototype.task_id!=task.name || prototype.period_us!=task.period*unit || prototype.offset_us!=task.offset*unit ||
            prototype.nodes.size()!=task.nodes.size())throw std::invalid_argument("release prototype differs from formal contract");
         const auto count=counts.at(entry.first);
+        if(count>static_cast<unsigned>(INT_MAX))throw std::invalid_argument("release count exceeds timer identity range");
         expected_jobs+=count;expected_nodes+=count*prototype.nodes.size();
     }
     if(!expected_jobs)throw std::invalid_argument("experiment contains no releases");
@@ -166,6 +175,18 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
             }
             write_json(output/"release_plan.json",plan);
         }
+        if(timed_window){
+            std::ofstream plan(output/"release_plan.jsonl");
+            for(const auto& entry:counts)for(unsigned sequence=1;sequence<=entry.second;++sequence){
+                const auto& task=deployment.contract.tasks.at(entry.first);const auto release=task.offset+(sequence-1)*task.period;
+                plan<<Json{{"task_id",entry.first},{"sequence",sequence},{"job_id",task.name+"_job"+std::to_string(sequence)},
+                    {"nodes",task.nodes.size()},{"hard",task.hard},
+                    {"planned_release_us",release*(deployment.contract.tick_ns/1000)},
+                    {"deadline_us",task.deadline?Json((release+*task.deadline)*(deployment.contract.tick_ns/1000)):Json(nullptr)},
+                    {"scope",options.functional_window?"EXPLICIT_FUNCTIONAL_WINDOW_NOT_FROZEN_PERIODIC_AUTHORIZATION":"DEPLOYMENT_WINDOW"}}.dump()<<'\n';
+            }
+            plan.close();if(!plan)throw std::runtime_error("periodic release plan archive failed");
+        }
         if(options.initialize_only) {
             hc_runtime_diagnostic("INITIALIZATION_ONLY_COMPLETE","no Job released or computation submitted");
             dispatcher->shutdown();archive->close();
@@ -179,18 +200,36 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
         write_json(output/"epoch.json",{{"experiment_epoch_monotonic_us",manager.release_epoch_us()},
             {"fpga_archive_timestamps","absolute steady clock microseconds; subtract experiment_epoch_monotonic_us"},
             {"runtime_archive_timestamps","relative microseconds"}});
+        const auto window_boundary=timed_window?manager.release_epoch_us()+*options.duration_ms*1000:0;
+        if(timed_window)manager.limit_release_window(window_boundary);
         for(const auto& entry:counts)if(entry.second) {
             const int task_id=entry.first;const auto prototype=tasks.at(task_id);
             releases.push_back(std::make_unique<ReleaseTimer>(&manager,prototype.get(),static_cast<int>(entry.second),
                 [&,task_id,prototype](uint64_t sequence) {
                     auto event=sequence==1?std::move(first_payloads.at(task_id)):resources.payload_factory(task_id,sequence);
                     event.job_id=prototype->task_id+"_job"+std::to_string(sequence);return event;
-                }));
+                },window_boundary));
             releases.back()->start();
         }
-        bool failed=false,timed_out=false,cancelled=false,trace_failed=false,first_submission_seen=false;
+        bool failed=false,timed_out=false,cancelled=false,trace_failed=false,first_submission_seen=false,window_closed=false,snapshot_written=false;
         while(true) {
+            if(timed_window&&!window_closed&&stamp_us()>=window_boundary){
+                manager.close_release_window(window_boundary);
+                for(auto& release:releases)release->stop();
+                window_closed=true;
+            }
             const auto totals=manager.totals();
+            if(window_closed&&!snapshot_written){
+                const auto snapshot=manager.window_snapshot();
+                if(!snapshot.empty()){
+                    Json states=Json::array();for(const auto& row:snapshot)states.push_back({{"event",row.event},
+                        {"task_id",row.task_id},{"job_id",row.job_id},{"observed_us",row.monotonic_us-manager.release_epoch_us()},{"state",row.tags}});
+                    write_json(output/"window_summary.json",{{"schema","formal-window-summary-v1"},{"status","DRAINING"},
+                        {"duration_ms",*options.duration_ms},{"window","[0,L)"},{"closure_snapshot",states},
+                        {"unfinished_hard_is_deadline_miss",false},{"timestamped_final_counts_pending",true}});
+                    snapshot_written=true;
+                }
+            }
             const auto terminal=totals.completed+totals.failed+totals.dropped;
             failed=totals.failed>0;
             cancelled=options.cancelled && options.cancelled();
@@ -201,12 +240,14 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
                 const auto rows=manager.trace_snapshot();
                 first_submission_seen=std::any_of(rows.begin(),rows.end(),[](const auto& row){return row.event=="SUBMIT";});
             }
-            if(terminal==expected_jobs || failed || cancelled || timed_out || trace_failed || first_submission_seen)break;
+            const bool finished=timed_window?window_closed&&terminal==totals.released:terminal==expected_jobs;
+            if(finished || failed || cancelled || timed_out || trace_failed || first_submission_seen)break;
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
         for(auto& release:releases)release->stop();
         manager.stop();
         hc_runtime_diagnostic("RUNTIME_STOP_END","");
+        if(resources.finish_data_archive&&!resources.finish_data_archive())trace_failed=true;
         if(options.first_submission_only) {
             const bool valid=first_submission_seen&&!failed&&!timed_out&&!cancelled&&!trace_failed&&archive->stats().complete();
             write_json(output/"summary.json",{{"stage","first-submit"},{"stage_passed",valid},{"passed",false},
@@ -247,6 +288,48 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
         const bool execution_completed=target_met&&!failed&&!timed_out&&!cancelled&&!trace_failed&&resources_settled&&archive->stats().complete();
         const bool passed=execution_completed && !hard_miss &&
             !timed_out && !cancelled && !trace_failed && archive->stats().complete();
+        if(timed_window){
+            Json states=Json::array();
+            for(const auto& row:manager.window_snapshot())states.push_back({{"event",row.event},{"job_id",row.job_id},
+                {"task_id",row.task_id},{"observed_us",row.monotonic_us-manager.release_epoch_us()},{"state",row.tags}});
+            uint64_t released_inside=0,completed_inside=0,dropped_inside=0,failed_inside=0;
+            Json streams_in_window=Json::object();
+            std::ifstream trace(output/"events.jsonl");std::string line;
+            while(std::getline(trace,line)){
+                const auto row=Json::parse(line);const auto kind=row.value("event","");
+                const auto kind_time=kind=="JOB_COMPLETE"?row.value("finish_monotonic_us",int64_t(0)):row.value("monotonic_us",int64_t(0));
+                if(row.value("schema","")!="runtime-event-v2"||kind_time>=window_boundary)continue;
+                const auto task=row.value("task_id","");
+                if(!streams_in_window.contains(task))streams_in_window[task]=Json::object();
+                if(kind=="RELEASE_TIMING"){++released_inside;streams_in_window[task]["requested"]=streams_in_window[task].value("requested",0)+1;}
+                if(kind=="JOB_COMPLETE"){
+                    ++completed_inside;auto& stream=streams_in_window[task];stream["completed"]=stream.value("completed",0)+1;
+                    const auto response=kind_time-row.value("start_monotonic_us",kind_time);
+                    stream["response_total_us"]=stream.value("response_total_us",int64_t(0))+response;
+                    stream["response_max_us"]=std::max(stream.value("response_max_us",int64_t(0)),response);
+                }
+                dropped_inside+=kind=="JOB_DROPPED";failed_inside+=kind=="JOB_FAIL";
+            }
+            for(auto& entry:streams_in_window.items()){
+                auto& stream=entry.value();const auto done=stream.value("completed",0),requested=stream.value("requested",0);
+                stream["throughput_jobs_per_second"]=double(done)*1000/ *options.duration_ms;
+                stream["completion_rate"]=requested?Json(double(done)/requested):Json(nullptr);
+                stream["response_mean_us"]=done?Json(double(stream.value("response_total_us",int64_t(0)))/done):Json(nullptr);
+            }
+            write_json(output/"window_summary.json",{{"schema","formal-window-summary-v1"},{"duration_ms",*options.duration_ms},
+                {"window","[0,L)"},{"expected_releases",expected_jobs},{"actual_enqueued_inside",released_inside},
+                {"completed_inside",completed_inside},{"dropped_inside",dropped_inside},{"failed_inside",failed_inside},
+                {"unfinished_inside",released_inside-completed_inside-dropped_inside-failed_inside},
+                {"task_streams",streams_in_window},{"closure_snapshot",states},
+                {"snapshot_scope","state observed on control thread; timestamped counts reconstructed from archived events"},
+                {"unfinished_hard_is_deadline_miss",false},{"periodic_deadline_certified",false}});
+            write_json(output/"drain_summary.json",{{"schema","formal-drain-summary-v1"},
+                {"window_closed",window_closed},{"start_us",window_closed?Json(*options.duration_ms*1000):Json(nullptr)},
+                {"end_us",manager.now_us()},{"completed_after_window",totals.completed-completed_inside},
+                {"expected_releases",expected_jobs},{"actual_released",totals.released},
+                {"unreleased",expected_jobs-totals.released},{"resources_settled",resources_settled},
+                {"timed_out",timed_out},{"cancelled",cancelled},{"trace_complete",archive->stats().complete()}});
+        }
         write_json(output/"summary.json",{{"schema","formal-experiment-summary-v1"},{"execution_scope",execution_scope},
             {"npu_mode",resources.npu_timing?"timer":"real"},{"npu_hardware_inference",!resources.npu_timing&&physical},
             {"timed_npu_completed_nodes",(options.single_job||finite)?Json(timed_nodes):Json(nullptr)},

@@ -28,6 +28,7 @@ enum class EventType {
     CPU_PROGRESS,
     CONFIG_COMPLETE,
     RESIDENCY_COMPLETE,
+    WINDOW_END,
     SHUTDOWN
 };
 
@@ -38,6 +39,7 @@ struct RuntimeEvent {
     std::string         job_id;
     std::string         node_id;
     int64_t             timestamp_us  = 0;
+    int64_t actual_release_us{0};
     const TaskTemplate* task_tmpl     = nullptr;
     std::shared_ptr<const TaskTemplate> task_template;
     std::optional<ExecutionResult> execution_result;
@@ -141,6 +143,9 @@ public:
     uint64_t trace_history_evictions() const;
     RuntimeUsage usage_after_stop() const;
     RuntimeTotals totals() const;
+    void close_release_window(int64_t end_monotonic_us);
+    void limit_release_window(int64_t end_monotonic_us) { release_window_end_us_=end_monotonic_us; }
+    std::vector<RuntimeTraceRecord> window_snapshot() const;
     void set_configuration_reuse(std::vector<chapter4::ResidentIdentity> whitelist);
     void set_soft_queue_capacity(unsigned capacity);
     void set_serial_device_domain(bool enabled) { serial_device_domain_=enabled; }
@@ -259,6 +264,9 @@ private:
     std::queue<RuntimeEvent>   eq_;
     std::multimap<int64_t,RuntimeEvent> quantized_completions_;
     std::unordered_set<std::string> seen_release_ids_;
+    std::unordered_map<std::string,uint64_t> accepted_periodic_sequences_;
+    std::atomic<int64_t> release_window_end_us_{0};
+    std::vector<RuntimeTraceRecord> window_snapshot_;
     std::unordered_map<std::string,uint64_t> periodic_sequences_;
     std::mutex                 eq_mutex_;
     std::condition_variable    eq_cv_;
@@ -301,7 +309,7 @@ class ReleaseTimer {
 public:
     using PayloadFactory = std::function<RuntimeEvent(uint64_t)>;
     ReleaseTimer(RuntimeManager* mgr, const TaskTemplate* tmpl, int num_periods = 3,
-                 PayloadFactory factory = {});
+                 PayloadFactory factory = {}, int64_t window_end_us = 0);
     ~ReleaseTimer();
     void start();
     void stop();
@@ -312,6 +320,7 @@ private:
     std::shared_ptr<const TaskTemplate> owned_template_;
     PayloadFactory payload_factory_;
     int                  num_periods_;
+    int64_t window_end_us_{0};
     std::thread          thread_;
     std::atomic<bool>    running_{false};
     std::mutex wait_mutex_;
