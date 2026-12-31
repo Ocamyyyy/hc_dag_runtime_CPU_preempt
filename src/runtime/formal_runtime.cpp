@@ -276,11 +276,26 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
             }
         }
     }
+    bool phase_peer=false;
+    if(rp_phase_handoff_ && node->tmpl->node_type==NodeType::FPGA)for(const auto& active:formal_devices_) {
+        if(active.second.ref==ref)continue;
+        const auto owner=active_jobs_.find(active.second.job_id);
+        if(owner==active_jobs_.end()||active.second.configuring||active.first==node->execution_resource())continue;
+        const auto& source=owner->second->node_instances.at(active.second.node_id);
+        if(rp_handoff_compatible(dispatcher_->rp_handoff_role(*node),dispatcher_->rp_handoff_role(source))&&
+           node->trace.task_priority<=source.trace.task_priority)phase_peer=true;
+    }
     if(serial_device_domain_ && node->tmpl->node_type!=NodeType::CPU && !(npu_timing_&&node->tmpl->node_type==NodeType::NPU)){
         if(!device_lease_job_.empty() && device_lease_job_!=node->job_id){formal_wait(*node,"DEVICE_INPUT_LEASE_OWNED_BY_OTHER_JOB");return false;}
         for(const auto& active:formal_devices_){
             if(npu_timing_&&formal_->contract().tasks.at(active.second.ref.task).nodes.at(active.second.ref.node).type==NodeType::NPU)continue;
-            if(!(active.second.ref==ref)){formal_wait(*node,"PHYSICAL_SHARED_DEVICE_DOMAIN_BUSY");return false;}
+            if(!(active.second.ref==ref)){
+                const auto owner=active_jobs_.find(active.second.job_id);
+                const bool compatible=phase_peer&&!active.second.configuring&&owner!=active_jobs_.end()&&
+                    active.first!=node->execution_resource()&&rp_handoff_compatible(dispatcher_->rp_handoff_role(*node),
+                        dispatcher_->rp_handoff_role(owner->second->node_instances.at(active.second.node_id)));
+                if(!compatible){formal_wait(*node,"PHYSICAL_SHARED_DEVICE_DOMAIN_BUSY");return false;}
+            }
         }
     }
     const auto batch = formal_batches_.find(node->execution_resource());
@@ -297,8 +312,9 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
     const auto state = node->tmpl->node_type == NodeType::FPGA ? dispatcher_->rp_state(node->execution_resource(),node->tmpl->assigned_region_id) : std::nullopt;
     const bool reuse = residency_ && target && state && state->state == RpState::READY &&
         state->current_bitstream_id == target->configuration_id && residency_->reusable(*target,true,true);
+    if(phase_peer&&!reuse){formal_wait(*node,"PHASE_PEER_REQUIRES_CONFIRMED_RESIDENT_RM_NO_CONCURRENT_CONFIG");return false;}
     if(fft_npu_window_ && node->tmpl->node_type==NodeType::FPGA && !formal_devices_.empty() && !reuse)return false;
-    if(reuse && verify_reuse_ && !verified_reuse_.count(ref) && !formal_budgeted_.count(ref)){
+    if(reuse && verify_reuse_ && !phase_peer && !verified_reuse_.count(ref) && !formal_budgeted_.count(ref)){
         const auto identity=next_configuration_id_++;
         if(!dispatcher_->verify_residency(node,identity))return false;
         if(action)formal_commit_action(*action,"residency-"+std::to_string(identity));
@@ -363,6 +379,7 @@ bool RuntimeManager::formal_launch(NodeInstance* node, const std::optional<chapt
         reused.tags={{"rm",target->rm},{"bitstream_sha256",target->bitstream_sha256},
             {"configuration_id",std::to_string(target->configuration_id)},
             {"rp_id",std::to_string(target->rp)},{"rec_occupied","false"},{"accepted_execution","true"},
+            {"residency_confirmation",phase_peer?"LAST_SUCCESSFUL_CONFIG_AND_READY_STATE_NO_TARGET_RECONFIGURATION":"ASYNC_LOCAL_DRAIN_CHECK"},
             {"hard",formal_->contract().tasks.at(ref.task).hard?"true":"false"}};
         record_trace(std::move(reused));
     }
@@ -471,6 +488,17 @@ void RuntimeManager::formal_progress(const RuntimeEvent& event) {
     if (event.job_id != progress.job_id || event.node_id != progress.node_id || progress.processor_service_us<0) return;
     const auto flight = in_flight_executions_.find(progress.request_id);
     if (flight == in_flight_executions_.end() || flight->second.job_id != progress.job_id || flight->second.node_id != progress.node_id) return;
+    if(progress.kind>=ExecutionProgressKind::TRANSFER_BOUNDARY) {
+        const auto owner=active_jobs_.find(event.job_id);
+        if(owner==active_jobs_.end()||progress.resource_id!=owner->second->node_instances.at(event.node_id).execution_resource()||
+           progress.monotonic_us<start_time_us_||progress.monotonic_us>start_time_us_+now_us())return;
+        static const char* names[]={"DMA_FRAME_BOUNDARY","TRANSFER_ACQUIRED","TRANSFER_RELEASED","NMS_PARKED","NMS_RESUMED","WRITER_COMPLETE"};
+        const auto index=static_cast<unsigned>(progress.kind)-static_cast<unsigned>(ExecutionProgressKind::TRANSFER_BOUNDARY);
+        if(index<6){RuntimeTraceRecord record{names[index],{},progress.job_id,progress.node_id,progress.request_id,progress.resource_id,progress.monotonic_us};
+            record.tags={{"phase_scope",progress.phase_detail},{"rp_ownership_retained","true"},{"compute_overlap_proven","false"}};
+            record_trace(std::move(record));}
+        return;
+    }
     auto& node = active_jobs_.at(event.job_id)->node_instances.at(event.node_id);
     if(progress.resource_id!=node.execution_resource())return;
     if(progress.kind==ExecutionProgressKind::DEVICE_API_START){

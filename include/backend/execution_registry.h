@@ -43,6 +43,7 @@ struct FunctionImplementation {
     FunctionExecutor execute;
     bool cooperative_cpu{false};
     bool independent_npu_compute{false};
+    RpHandoffRole rp_handoff_role{RpHandoffRole::NONE};
 };
 
 class ExecutionRegistry {

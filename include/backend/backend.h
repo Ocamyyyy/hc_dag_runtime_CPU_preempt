@@ -14,6 +14,14 @@ enum class ExecutionStatus {
     CANCELLED
 };
 
+enum class RpHandoffRole { NONE, FRAME_SOURCE, PARKABLE_SOURCE, INDEPENDENT_WRITER };
+
+inline bool rp_handoff_compatible(RpHandoffRole first,RpHandoffRole second) {
+    const auto source=[](RpHandoffRole role){return role==RpHandoffRole::FRAME_SOURCE||role==RpHandoffRole::PARKABLE_SOURCE;};
+    return (source(first)&&second==RpHandoffRole::INDEPENDENT_WRITER)||
+           (source(second)&&first==RpHandoffRole::INDEPENDENT_WRITER);
+}
+
 enum class ExecutionError {
     NONE = 0, INVALID_PAYLOAD = 2000, AFFINITY_FAILED,
     DEADLINE_EXPIRED, OPERATOR_FAILED, BUFFER_QUARANTINED,
@@ -50,7 +58,8 @@ struct ExecutionPayload {
 
 enum class ExecutionProgressKind {
     START, PREEMPT, RESUME, SERVICE, LOGICAL_BEGIN, LOGICAL_SERVICE,
-    LOGICAL_PREEMPT, LOGICAL_RESUME, LOGICAL_COMPLETE, LOGICAL_CANCELLED, COMPUTE_COMPLETE, DEVICE_API_START
+    LOGICAL_PREEMPT, LOGICAL_RESUME, LOGICAL_COMPLETE, LOGICAL_CANCELLED, COMPUTE_COMPLETE, DEVICE_API_START,
+    TRANSFER_BOUNDARY, TRANSFER_ACQUIRED, TRANSFER_RELEASED, RP_PARKED, RP_RESUMED, WRITER_COMPLETE
 };
 struct ExecutionProgress {
     ExecutionProgressKind kind{ExecutionProgressKind::START};
@@ -61,6 +70,7 @@ struct ExecutionProgress {
     int64_t monotonic_us{0};
     int64_t processor_service_us{0};
     int64_t logical_service_us{-1};
+    std::string phase_detail;
 };
 
 struct ExecutionRequest {
@@ -146,6 +156,7 @@ public:
     virtual bool is_preemptable() const = 0;
     virtual bool supports_preemption(int) const { return false; }
     virtual bool supports_npu_compute_window(const ExecutionTarget&) const { return false; }
+    virtual RpHandoffRole rp_handoff_role(const ExecutionTarget&) const { return RpHandoffRole::NONE; }
 };
 
 using Backend = ExecutionBackend;

@@ -54,6 +54,20 @@ def main():
         assert report["deployment"]["mapping_id"] == "2a7ede9ec8ea6e45"
         assert report["single_job_only_contract"] and not report["serial_deadline_certified"]
         assert report["calibration_budget_match"]
+        finite_base = [executable, "--root", source, "--inspect-only", "--release-plan",
+                       "config/experiments/four_rm_two_jobs.json", "--device-mode", "rp-phased"]
+        finite = subprocess.run(finite_base, capture_output=True, text=True, check=True)
+        finite = json.loads(finite.stdout)
+        assert finite["finite_functional_validation"] and not finite["periodic_deadline_certified"]
+        assert finite["single_job_only_contract"] and finite["deployment"] == report["deployment"]
+        assert finite["scheduled_computation_nodes"] == 102
+        assert [task["release_count"] for task in finite["tasks"]] == [2, 2, 2, 2]
+        assert finite["last_hard_absolute_deadline_ms"] == 360001
+        assert finite["minimum_timeout_ms"] == 420001 and finite["timeout_ms"] == 600000
+        for extra in (["--single-job"], ["--periodic"], ["--timeout-ms", "300000"], ["--device-mode", "serial"]):
+            assert subprocess.run(finite_base + extra, capture_output=True).returncode != 0
+        assert [(task["period_us"], task["offset_us"]) for task in finite["tasks"]] == [
+            (task["period_us"], task["offset_us"]) for task in report["tasks"]]
         assert report["sar_reference_storage"] == "file" and report["diagnostic_stage"] == "full"
         assert report["device_mode"] == "serial" and not report["compute_window_hardware_validated"]
         experimental = subprocess.run(base + ["--inspect-only", "--device-mode", "fft-npu-window",

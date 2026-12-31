@@ -78,6 +78,13 @@ public:
         if (!npu && (request.target.node_type!=NodeType::FPGA || partition<0 || partition>1)) return false;
         std::lock_guard<std::mutex> lock(mutex);
         const auto implementation=registry?registry->implementation(request.target.function_id,request.target.node_type):std::nullopt;
+        if(mapping.rp_phase_handoff){
+            if(npu&&(rp_owned[0]||rp_owned[1]))return false;
+            if(!npu&&npu_owned)return false;
+            const auto role=implementation?implementation->rp_handoff_role:RpHandoffRole::NONE;
+            for(unsigned rp=0;rp<2;++rp)if(rp_owned[rp]&&(rp==static_cast<unsigned>(partition)||
+                !rp_handoff_compatible(role,rp_roles[rp])))return false;
+        }
         if(mapping.fft_npu_window&&npu&&((rp_owned[0]&&!rp_compute_eligible[0])||(rp_owned[1]&&!rp_compute_eligible[1])))return false;
         if(mapping.fft_npu_window&&npu_owned&&!npu&&(!implementation||!implementation->independent_npu_compute))return false;
         auto& lane=lanes[npu?3:static_cast<size_t>(partition+1)];
@@ -89,7 +96,8 @@ public:
         if (!npu && !mapping.formal_shared_device && !resident(request.target)) return false;
         Work work;work.request=std::move(request);work.callback=std::move(callback);work.partition=npu?-1:partition;
         work.enqueued=clock_us();identities.insert(work.request.request_id);
-        if (npu) npu_owned=true;else {rp_owned[partition]=true;rp_compute_eligible[partition]=implementation&&implementation->independent_npu_compute;}
+        if (npu) npu_owned=true;else {rp_owned[partition]=true;rp_compute_eligible[partition]=implementation&&implementation->independent_npu_compute;
+            rp_roles[partition]=implementation?implementation->rp_handoff_role:RpHandoffRole::NONE;}
         lane.pending.push_back(std::move(work));++lane.statistics.accepted;
         lane.statistics.peak_pending=std::max<uint64_t>(lane.statistics.peak_pending,lane.pending.size());
         condition.notify_all();return true;
@@ -97,6 +105,7 @@ public:
     bool configure_async(ReconfigurationRequest request,CompletionCallback callback,bool inspection=false) {
         std::lock_guard<std::mutex> lock(mutex);
         const auto implementation=registry?registry->implementation(request.function_id,NodeType::FPGA):std::nullopt;
+        if(mapping.rp_phase_handoff&&(rp_owned[0]||rp_owned[1]||npu_owned))return false;
         if(mapping.fft_npu_window&&(rp_owned[0]||rp_owned[1]||(npu_owned&&(!inspection||
             !implementation||!implementation->independent_npu_compute))))return false;
         if (!mapping.formal_shared_device || !initialized || closing || !callback || !request.configuration_request_id ||
@@ -110,7 +119,7 @@ public:
         Work work;work.callback=std::move(callback);work.configuration=request;work.firmware=*binding;
         work.partition=request.rp_id;work.enqueued=clock_us();
         work.inspection=inspection;
-        configuration_identities.insert(request.configuration_request_id);rp_owned[request.rp_id]=true;
+        configuration_identities.insert(request.configuration_request_id);rp_owned[request.rp_id]=true;rp_roles[request.rp_id]=RpHandoffRole::NONE;
         auto& lane=lanes[0];lane.pending.push_back(std::move(work));++lane.statistics.accepted;
         lane.statistics.peak_pending=std::max<uint64_t>(lane.statistics.peak_pending,lane.pending.size());
         condition.notify_all();return true;
@@ -214,6 +223,7 @@ public:
     std::mutex join_mutex;std::condition_variable condition;
     std::array<Lane,4> lanes;
     std::array<bool,2> rp_owned{{false,false}};
+    std::array<RpHandoffRole,2> rp_roles{{RpHandoffRole::NONE,RpHandoffRole::NONE}};
     std::array<bool,2> rp_compute_eligible{{false,false}};
     std::set<uint64_t> identities,configuration_identities;
     bool initialized{false},session_ready{false},closing{false},npu_owned{false},soft_supported{false},shutdown_complete{false};

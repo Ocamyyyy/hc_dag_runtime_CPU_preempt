@@ -1,4 +1,12 @@
-# 4.5.3：四RM单Job与独立FFT/NPU验证
+# 当前增量：r20有限双Job与RP阶段交接
+
+最新包为 `formal_joint_try9-two-jobs-r20.tar.gz`，固定安装到 `/home/fmsh/experiment`。
+完整安装、冷启动、预检查、8Job/102节点启动及回传命令见 `r20_finite_rp_handoff.md`。
+本轮必须显式使用独立 `--release-plan config/experiments/four_rm_two_jobs.json` 和
+`--device-mode rp-phased --npu-mode real`，不是修改原冻结合同来启用无限周期实验。
+下文保留历史版本命令，不能误作本轮入口。实际运行必须完整断电后上电，不删除lease。
+
+# 历史：四RM单Job与独立FFT/NPU验证
 
 当前双RP定向候选增量包：`dual_rp_try9-phase-r19.tar.gz`，在r18安装上只新增分阶段探针，
 不替换正式运行二进制。先NMS＋ImageMake，再经审核开展FFT/IFFT＋ImageMake，

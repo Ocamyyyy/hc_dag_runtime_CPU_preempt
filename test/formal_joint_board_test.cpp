@@ -25,11 +25,12 @@ extern "C" int sha256_fd(int,char[65]);
 namespace {
 using Json=nlohmann::json;
 struct Options {
-    std::filesystem::path root{"."},configuration{"config/runtime/formal_single_job.json"},hardware,scenario;
+    std::filesystem::path root{"."},configuration{"config/runtime/formal_single_job.json"},hardware,scenario,release_plan;
     std::string sar_mode{"ReferenceReplay"},output{"runs/formal-single-job"};
     std::string eo_mode{"Normal"};
     std::string npu_mode{"real"};
     bool run{false},inspect{false},single{true},single_requested{false},periodic{false},verify_assets{false};
+    bool timeout_requested{false};
     bool experimental_npu_dpr{false},acknowledge_unverified_dpr{false};
     std::string firmware_root{"/lib/firmware"};
     std::string firmware_mode{"external"};
@@ -64,6 +65,7 @@ Options parse(int argc,char** argv) {
             if(option=="--root")result.root=value;
             else if(option=="--configuration")result.configuration=value;
             else if(option=="--phase-scenario")result.scenario=value;
+            else if(option=="--release-plan")result.release_plan=value;
             else if(option=="--hardware-manifest")result.hardware=value;
             else if(option=="--sar-mode")result.sar_mode=value;
             else if(option=="--eo-mode")result.eo_mode=value;
@@ -83,7 +85,7 @@ Options parse(int argc,char** argv) {
             else if(option=="--timeout-ms"||option=="--window-ms") {
                 size_t consumed=0;const auto number=std::stoll(value,&consumed);
                 if(consumed!=value.size()||number<=0)throw std::invalid_argument("positive integer milliseconds required");
-                if(option=="--timeout-ms")result.timeout_ms=number;else result.window_ms=number;
+                if(option=="--timeout-ms"){result.timeout_ms=number;result.timeout_requested=true;}else result.window_ms=number;
             }else throw std::invalid_argument("unknown argument "+option);
         }
     }
@@ -94,7 +96,14 @@ Options parse(int argc,char** argv) {
         throw std::invalid_argument("diagnostic-stage must be initialize, first-submit or full");
     if(result.reference_storage!="file"&&result.reference_storage!="sealed-memory")
         throw std::invalid_argument("sar-reference-storage must be file or sealed-memory");
-    if(result.device_mode!="serial"&&result.device_mode!="fft-npu-window")throw std::invalid_argument("device mode must be serial or fft-npu-window");
+    if(result.device_mode!="serial"&&result.device_mode!="fft-npu-window"&&result.device_mode!="rp-phased")throw std::invalid_argument("device mode must be serial, rp-phased or fft-npu-window");
+    if(!result.release_plan.empty()){
+        if(result.single_requested||result.periodic||!result.scenario.empty())throw std::invalid_argument("finite release plan cannot be combined with single-job, periodic or directed phases");
+        result.single=false;
+        if(!result.timeout_requested)result.timeout_ms=600000;
+        if(result.device_mode!="rp-phased"||result.npu_mode!="real"||result.timing_mode!="ACTUAL_FEEDBACK")
+            throw std::invalid_argument("finite multi-Job validation requires rp-phased, real NPU and ACTUAL_FEEDBACK");
+    }
     if(result.run&&result.device_mode=="fft-npu-window"&&!result.acknowledge_compute_window)throw std::invalid_argument("compute window requires --acknowledge-unverified-compute-window");
     if(result.device_mode=="fft-npu-window"&&(!result.experimental_npu_dpr||!result.acknowledge_unverified_dpr))throw std::invalid_argument("FFT/NPU window requires explicit experimental authorization");
     if(result.experimental_npu_dpr!=result.acknowledge_unverified_dpr)
@@ -193,6 +202,11 @@ int main(int argc,char** argv) {
         if(config.at("schema")!="formal-pilot-single-job-v1")throw std::invalid_argument("wrong pilot configuration schema");
         auto deployment=chapter4::FrozenDeployment::load(local(options.root,
             config_path.parent_path()/config.at("deployment_package").get<std::string>()).string(),config.value("expected_manifest_sha256",std::string{}));
+        std::optional<chapter4::FiniteReleasePlan> finite;
+        if(!options.release_plan.empty()) {
+            finite=chapter4::FiniteReleasePlan::load(local(options.root,options.release_plan).string(),deployment);
+            if(options.timeout_ms<finite->minimum_timeout_ms(deployment.contract))throw std::invalid_argument("timeout does not cover last Hard absolute deadline plus shutdown allowance");
+        }
         Json phase_scenario=nullptr;
         if(!options.scenario.empty()){
             if(!options.single)throw std::invalid_argument("directed phases authorize only one Job per task");
@@ -217,9 +231,10 @@ int main(int argc,char** argv) {
                 throw std::invalid_argument("duplicate RP/RM binding");
         }
         const auto tasks=build_formal_pilot_tasks(deployment,topology,bindings);
-        const auto counts=formal_pilot_release_counts(deployment,options.single,options.window_ms);
+        const auto counts=formal_pilot_release_counts(deployment,options.single,options.window_ms,finite?&*finite:nullptr);
         EoMapping mapping;mapping.cpu_cores=topology.compute_cores;mapping.image_resource=11;mapping.nms_resource=10;mapping.npu_resource=20;mapping.fpga_nms=true;
         mapping.formal_shared_device=true;
+        mapping.rp_phase_handoff=options.device_mode=="rp-phased";
         mapping.npu_timing=options.npu_mode=="timer";
         mapping.fft_npu_window=options.device_mode=="fft-npu-window";
         auto registry=std::make_shared<ExecutionRegistry>();
@@ -227,12 +242,13 @@ int main(int argc,char** argv) {
         auto session=std::make_shared<EoSession>((output/"device").string(),options.experimental_npu_dpr);
         if(!session->configure_npu_timing(mapping.npu_timing))throw std::runtime_error("NPU timing configuration rejected");
         if(!session->configure_fft_npu_window(mapping.fft_npu_window))throw std::runtime_error("compute-window configuration rejected");
+        if(!session->configure_rp_phase_handoff(mapping.rp_phase_handoff))throw std::runtime_error("RP phase handoff configuration rejected");
         if(!mapping.npu_timing&&!session->configure_soft_model(local(options.root,config_path.parent_path()/config.at("soft_model_json").get<std::string>()).string(),
             local(options.root,config_path.parent_path()/config.at("soft_model_raw").get<std::string>()).string()))
             throw std::runtime_error("dual-model paths must be configured before initialization");
         if(!register_csa_cpu_functions(*registry,0,topology.compute_cores[0]) ||
-           !register_csa_cpu_resource(*registry,1,topology.compute_cores[1]) || !register_csa_fpga_functions(*registry,10,"eo.shared-session-dma-cdma-npu",0,100) ||
-           !register_csa_fpga_functions(*registry,11,"eo.shared-session-dma-cdma-npu",1,200) ||
+           !register_csa_cpu_resource(*registry,1,topology.compute_cores[1]) || !register_csa_fpga_functions(*registry,10,mapping.rp_phase_handoff?"eo.rp:0":"eo.shared-session-dma-cdma-npu",0,100,mapping.rp_phase_handoff) ||
+           !register_csa_fpga_functions(*registry,11,mapping.rp_phase_handoff?"eo.rp:1":"eo.shared-session-dma-cdma-npu",1,200,mapping.rp_phase_handoff) ||
            !register_eo_functions(*registry,mapping,session) || !register_soft_eo_cpu_functions(*registry,mapping))
             throw std::runtime_error("existing application registry construction failed");
         if(eo_sdk_available()&&!register_soft_eo_npu_function(*registry,mapping,session))
@@ -264,13 +280,23 @@ int main(int argc,char** argv) {
         report["frozen_offsets_changed_in_memory_only"]=!options.scenario.empty();
         report["directed_scenario_rta_certified"]=false;
         report["single_job_only_contract"]=deployment.single_job_only;
+        report["finite_functional_validation"]=finite.has_value();
+        report["periodic_deadline_certified"]=false;
+        report["finite_release_plan_sha256"]=finite?finite->source_sha256:"";
+        if(finite){report["last_planned_release_ms"]=finite->last_release(deployment.contract)*deployment.contract.tick_ns/1000000;
+            report["last_hard_absolute_deadline_ms"]=finite->last_hard_deadline(deployment.contract)*deployment.contract.tick_ns/1000000;
+            report["release_horizon_ms"]=(finite->last_release(deployment.contract)+1)*deployment.contract.tick_ns/1000000;
+            report["minimum_timeout_ms"]=finite->minimum_timeout_ms(deployment.contract);}
         report["serial_deadline_certified"]=deployment.serial_deadline_certified;
         report["parallel_model_rta_is_not_serial_deadline_proof"]=true;
         report["dpr_safety_certified"]=false;
         report["dpr_experimental_authorization"]=options.acknowledge_unverified_dpr;
         report["real_entrypoint_wired"]=true;
         report["planned_physical_device_sessions"]=1;
-        report["device_serialization"]=mapping.fft_npu_window?"EXPERIMENTAL_FFT_ONLY_NPU_COMPUTE_PHASE_SHARED_ARENA_LEASE":"ENGINEERING_SHARED_DMA_CDMA_ROUTER_WORKER_NOT_A_HARDWARE_PARALLELISM_CLAIM";
+        report["device_serialization"]=mapping.rp_phase_handoff?"RP_OWNERSHIP_RETAINED_NMS_IMAGE_PARK_OR_COMPLETED_FFT_FRAME_HANDOFF_NPU_M2_CONFIG_EXCLUSIVE":
+            mapping.fft_npu_window?"EXPERIMENTAL_FFT_ONLY_NPU_COMPUTE_PHASE_SHARED_ARENA_LEASE":"ENGINEERING_SHARED_DMA_CDMA_ROUTER_WORKER_NOT_A_HARDWARE_PARALLELISM_CLAIM";
+        report["rp_phase_handoff_integrated"]=mapping.rp_phase_handoff;
+        report["rp_phase_runtime_board_validated"]=false;
         report["cpu_preemption_scope"]="ACTUAL_SAFEPOINTS_OPAQUE_CODEC_RESIZE_SORT_SPANS_NOT_WCET_CERTIFIED";
         bool all_bindings=true;
         unsigned total=0;
@@ -529,11 +555,13 @@ int main(int argc,char** argv) {
             resources.archive_health=[device_events]{const auto state=device_events->stats();return !state.failed && !state.lost;};
             resources.serial_device_domain=!mapping.fft_npu_window;
             resources.fft_npu_window=mapping.fft_npu_window;
+            resources.rp_phase_handoff=mapping.rp_phase_handoff;
             resources.npu_timing=mapping.npu_timing;
             for(const auto& entry:inventory.at("firmware"))resources.residency_whitelist.push_back({
                 entry.at("resource_id"),entry.at("rp_id"),inventory.at("hardware_profile"),entry.at("rm"),entry.at("sha256"),entry.at("configuration_id")});
             resources.initialization_evidence="EXPLICIT_EXPERIMENTAL_AUTHORIZATION; VERIFIED_ASSET_SHA; ACTUAL_INITIAL_BYPASS_CHECK_BEFORE_EPOCH; NOT_A_HARDWARE_SAFETY_CERTIFICATE";
             ExperimentOptions experiment;experiment.single_job=options.single;experiment.timeout_ms=options.timeout_ms;experiment.window_end=options.window_ms;
+            experiment.finite_release_plan=finite;
             if(mapping.npu_timing)experiment.scope=ExperimentScope::MIXED_TIMED_NPU;
             experiment.initialize_only=options.diagnostic_stage=="initialize";
             experiment.first_submission_only=options.diagnostic_stage=="first-submit";
@@ -547,8 +575,20 @@ int main(int argc,char** argv) {
                     {"actual_core",worker.actual_core},{"affinity_error",worker.affinity_error},
                     {"accepted",worker.accepted},{"completed",worker.completed},{"peak_pending",worker.peak_pending}});
                 std::ofstream worker_report(output/"device_workers.json");
-                worker_report<<Json{{"workers",workers},{"shared_W3_engineering_lock_retained",true},{"physical_parallelism_verified",false}}.dump(2)<<'\n';
-                worker_report.close();if(!worker_report)throw std::runtime_error("device worker statistics incomplete");};
+                Json states=Json::array();bool settled=true;
+                for(const auto& worker:driver->statistics())if(worker.accepted!=worker.completed)settled=false;
+                for(int partition:{0,1}){
+                    const auto state=fpga->get_rp_state(10+partition,partition);
+                    if(!state||state->state!=RpState::READY)settled=false;
+                    states.push_back({{"resource_id",10+partition},{"rp_id",partition},
+                        {"state",state?static_cast<int>(state->state):-1},
+                        {"configuration_id",state?state->current_bitstream_id:-1}});
+                }
+                worker_report<<Json{{"workers",workers},{"shared_W3_engineering_lock_retained",true},
+                    {"rp_phase_handoff_enabled",mapping.rp_phase_handoff},{"all_workers_and_rps_settled",settled},
+                    {"rp_states",states},{"physical_parallelism_verified",false}}.dump(2)<<'\n';
+                worker_report.close();if(!worker_report)throw std::runtime_error("device worker statistics incomplete");
+                if(!settled)throw std::runtime_error("accepted device operations or RP states not fully settled");};
             int result=1;
             hardware_process_started=true;
             try{result=run_formal_experiment(deployment,tasks,topology,std::move(resources),experiment);}

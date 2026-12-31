@@ -16,9 +16,12 @@ typedef struct {
  uint64_t arm_route_ns,stage_sync_ns,dma_compute_ns,output_sync_ns;
  unsigned sequence,submitted;
  size_t input_bytes,output_bytes;
+ unsigned paired_handoff;
 } DagNmsTiming;
 int dag_nms_init(void);
 int dag_nms_run(const unsigned char *,size_t,unsigned char *,size_t,DagNmsTiming *);
+typedef int (*DagNmsPhaseHook)(void *,const unsigned char *,size_t,unsigned char *,size_t,DagNmsTiming *);
+void dag_nms_phase_hook(DagNmsPhaseHook,void *);
 uint32_t dag_nms_next_sequence(void);
 int dag_log_mode(int light);
 #ifdef __cplusplus

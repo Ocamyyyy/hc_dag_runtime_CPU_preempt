@@ -20,6 +20,7 @@ public:
     bool has_backend(int resource) const;
     bool supports_preemption(int resource, int function_id) const;
     bool supports_npu_compute_window(const NodeInstance& node) const;
+    RpHandoffRole rp_handoff_role(const NodeInstance& node) const;
     int cpu_core(int resource) const;
     ReconfigurationSubmitStatus configure(NodeInstance* node, uint64_t identity);
     bool verify_residency(NodeInstance* node,uint64_t identity);

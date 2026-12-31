@@ -344,3 +344,12 @@ this exclusive FPGA-only pilot, not a global replacement for arena ownership.
 No NPU Session, DPR, new register, whole-DMA reset or output FIFO is introduced.
 Candidate input delivery and Guard/route ACK observations are not arithmetic-busy
 signals; actual board and numerical acceptance remain pending.
+# r20 finite Runtime integration
+
+Local incremental adaptation only; upstream DAGTest/RPTest is unchanged. The r19
+five-buffer NMS/ImageMake protocol is reused through a thread-local NMS execution
+hook and an idle-session Runtime entry. Cache range synchronization, original RX
+identity, Guard2/3 and Writer last-B checks are retained. FFT yields only after a
+completed frame, then restores the route without FFT reinitialization. NPU/M2/DPR
+remain exclusive. These new Runtime combinations are not board-qualified by the
+earlier fixed-RP probe; no new RTL, DMA engine or FIFO is introduced.

@@ -18,6 +18,8 @@ typedef struct {
 } DagDualRpTask;
 int dag_nms_handoff_prepare(DagDualRpTask *,const unsigned char *,size_t,size_t);
 int dag_dual_rp_prepare(DagDualRpTask *,const unsigned char *,size_t,const unsigned char *,int);
+int dag_dual_rp_prepare_runtime(DagDualRpTask *,const unsigned char *,size_t,const unsigned char *);
+int dag_dual_rp_pack_half(const unsigned char *,size_t,unsigned char *,size_t);
 int dag_dual_rp_start(DagDualRpTask *);
 int dag_dual_rp_wait_input(DagDualRpTask *);
 int dag_dual_rp_park(DagDualRpTask *);

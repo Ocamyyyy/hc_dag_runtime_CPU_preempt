@@ -13,6 +13,7 @@ static uint64_t ticks;
 static void check(int good,const char *message){if(!good){fprintf(stderr,"FAIL: %s\n",message);exit(1);}}
 int errorf(const char *format,...){(void)format;return -1;}
 int w3_valid_lease(void *owner){return owner==&context?0:-1;}
+int dag_shared_matches(unsigned partition,const char *kind){return partition>1||!kind?-1:0;}
 int w3_lease(W3Context *owner,const char *state){(void)owner;(void)state;return 0;}
 uint64_t now_ms(void){return ++ticks;}
 uint64_t w3_ns(void){return ++ticks*1000;}
@@ -134,10 +135,14 @@ int main(void){
  unsigned char *image=calloc(1,IM_INPUT_BYTES),*image_output=calloc(1,IM_OUTPUT_BYTES);
  unsigned char packet[36],result[36];DagNmsBox box={0,0,8,8,0};
  check(image&&image_output&&!dag_nms_encode(&box,1,1,packet,sizeof packet),"input fixtures");
- for(unsigned parked=0;parked<3;parked++){
+ for(unsigned parked=0;parked<4;parked++){
   reset();DagDualRpTask task={0};
   check(dag_dual_rp_start(&task)!=0,"cannot start without preparation");
-  check(!dag_dual_rp_prepare(&task,packet,sizeof packet,image,-1),"prepare once");
+  if(parked==3){
+   context.b.npu_core_initialized=1;
+   check(dag_dual_rp_prepare(&task,packet,sizeof packet,image,-1)!=0,"standalone probe still forbids resident SDK sessions");
+   check(!dag_dual_rp_prepare_runtime(&task,packet,sizeof packet,image),"runtime reuses idle sessions under shared-device exclusion");
+  }else check(!dag_dual_rp_prepare(&task,packet,sizeof packet,image,-1),"prepare once");
   DagDualRpTask second={0};check(dag_dual_rp_prepare(&second,packet,sizeof packet,image,-1)!=0,"exclusive phase owner");
   check(!dag_dual_rp_start(&task)&&!dag_dual_rp_wait_input(&task),"RX retained while TX completes");
   check(context.b.hw.p.active==2,"pending RX is not released with MM2S");

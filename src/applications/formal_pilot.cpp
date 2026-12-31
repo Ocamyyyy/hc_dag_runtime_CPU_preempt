@@ -63,14 +63,6 @@ std::map<int,std::shared_ptr<const TaskTemplate>> build_formal_pilot_tasks(
 }
 
 std::map<int,unsigned> formal_pilot_release_counts(const chapter4::FrozenDeployment& deployment,
-    bool single_job,chapter4::Tick window_end) {
-    if(window_end<=deployment.window_start)throw std::invalid_argument("empty experiment release window");
-    if(deployment.single_job_only && !single_job)throw std::invalid_argument("functional contract does not authorize periodic deployment");
-    std::map<int,unsigned> counts;
-    for(const auto& entry:deployment.contract.tasks) {
-        counts[entry.first]=chapter4::release_count(entry.second,single_job,window_end);
-        const auto limit=deployment.release_limits.find(entry.first);
-        if(limit!=deployment.release_limits.end())counts[entry.first]=std::min(counts[entry.first],limit->second);
-    }
-    return counts;
+    bool single_job,chapter4::Tick window_end,const chapter4::FiniteReleasePlan* finite) {
+    return chapter4::experiment_release_counts(deployment,single_job,window_end,finite);
 }

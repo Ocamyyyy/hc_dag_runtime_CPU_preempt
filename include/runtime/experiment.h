@@ -13,11 +13,13 @@ struct ExperimentResources {
     std::vector<chapter4::ResidentIdentity> residency_whitelist;
     bool serial_device_domain{false};
     bool fft_npu_window{false};
+    bool rp_phase_handoff{false};
     bool npu_timing{false};
 };
 
 struct ExperimentOptions {
     bool single_job{true};
+    std::optional<chapter4::FiniteReleasePlan> finite_release_plan;
     bool initialize_only{false};
     bool first_submission_only{false};
     chapter4::Tick window_end{900001};

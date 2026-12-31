@@ -482,6 +482,11 @@ public:
                capability.rp_id==target.rp_id&&capability.configuration_id==target.configuration_id)return true;
         return false;
     }
+    RpHandoffRole rp_handoff_role(const ExecutionTarget& target) const {
+        if(!registry||target.node_type!=NodeType::FPGA)return RpHandoffRole::NONE;
+        const auto implementation=registry->implementation(target.function_id,NodeType::FPGA);
+        return implementation?implementation->rp_handoff_role:RpHandoffRole::NONE;
+    }
 private:
     bool is_static_target_supported(const ExecutionTarget& target) const {
         for (const auto& entry : compatibility_entries) {
@@ -551,6 +556,10 @@ void FpgaBackend::shutdown() {
 bool FpgaBackend::cancel(uint64_t request_id) { return impl_->driver_cancel(request_id); }
 bool FpgaBackend::supports_npu_compute_window(const ExecutionTarget& target) const {
     return impl_->supports_npu_compute_window(target);
+}
+
+RpHandoffRole FpgaBackend::rp_handoff_role(const ExecutionTarget& target) const {
+    return impl_->rp_handoff_role(target);
 }
 
 ReconfigurationSubmitStatus FpgaBackend::configure(

@@ -16,4 +16,4 @@ std::map<int,std::shared_ptr<const TaskTemplate>> build_formal_pilot_tasks(
     const PilotRmBindings& configurations);
 
 std::map<int,unsigned> formal_pilot_release_counts(const chapter4::FrozenDeployment& deployment,
-    bool single_job, chapter4::Tick window_end);
+    bool single_job, chapter4::Tick window_end, const chapter4::FiniteReleasePlan* finite = nullptr);

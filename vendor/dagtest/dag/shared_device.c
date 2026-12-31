@@ -60,7 +60,7 @@ uint64_t dag_shared_fft_route_identity(void){
 }
 void dag_shared_record(const char *event_name,const char *detail){
  if(!operation_log)return;
- if(strncmp(event_name,"CONFIG_",7)&&strncmp(event_name,"BACKEND_FRAME_",14)&&strncmp(event_name,"NPU_COMPUTE_WINDOW_",19)&&strncmp(event_name,"NPU_TURN_",9)&&strcmp(event_name,"MODEL_SELECTED")&&strcmp(event_name,"NPU_OUTPUTS_READY")&&strcmp(event_name,"L6_INPUT_VERIFIED")&&strcmp(event_name,"L6_OUTPUTS_CAPTURED"))return;
+ if(strncmp(event_name,"CONFIG_",7)&&strncmp(event_name,"RP_PHASE_",9)&&strncmp(event_name,"BACKEND_FRAME_",14)&&strncmp(event_name,"NPU_COMPUTE_WINDOW_",19)&&strncmp(event_name,"NPU_TURN_",9)&&strcmp(event_name,"MODEL_SELECTED")&&strcmp(event_name,"NPU_OUTPUTS_READY")&&strcmp(event_name,"L6_INPUT_VERIFIED")&&strcmp(event_name,"L6_OUTPUTS_CAPTURED"))return;
  flockfile(operation_log);
  fputs("{\"event\":",operation_log);json_quote(operation_log,event_name);
  fprintf(operation_log,",\"ns\":%" PRIu64 ",\"detail\":",w3_ns());json_quote(operation_log,detail);fputs("}\n",operation_log);
@@ -183,6 +183,11 @@ int dag_shared_fft_route(unsigned mode,unsigned samples){
  Protocol *protocol=&w3_current->b.hw.p;
  if(fft_init(protocol,mode)||protocol->bus.write(protocol->bus.opaque,2,0,3))return -1;
  fft_samples=samples;return 0;
+}
+int dag_shared_fft_resume(void){
+ if(!initialized||!fft_samples||strcmp(resident[0],"fft")||route(0))return -1;
+ Protocol *protocol=&w3_current->b.hw.p;
+ return protocol->bus.write(protocol->bus.opaque,2,0,3)||protocol->bus.read(protocol->bus.opaque,2,0)!=3;
 }
 static int fft_prepare_frame(const unsigned char *input,unsigned bytes){
  Hardware *hardware=&w3_current->b.hw;Protocol *protocol=&hardware->p;

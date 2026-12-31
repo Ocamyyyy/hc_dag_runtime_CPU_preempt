@@ -208,8 +208,11 @@ struct DagRuntime {
    require(!dag_nms_run(t.packet.data(),t.packet.size(),t.response.data(),t.response.size(),&timing),"NMS hardware completion");
    dag_io_totals(&io1);
    auto add=[&](const char *name,uint64_t ns){record("NMS",DAG_FPGA,name,w3_ns());samples.back().duration_ns=ns;};
-   add("arm_route",timing.arm_route_ns);add("stage_cache_sync",timing.stage_sync_ns-(io1.source_verify_ns-io0.source_verify_ns));
-   add("dma_compute_envelope",timing.dma_compute_ns);add("output_cache_read",timing.output_sync_ns);
+   if(timing.paired_handoff)add("paired_nms_image_handoff_envelope_not_pure_compute",timing.dma_compute_ns);
+   else{
+    add("arm_route",timing.arm_route_ns);add("stage_cache_sync",timing.stage_sync_ns-(io1.source_verify_ns-io0.source_verify_ns));
+    add("dma_compute_envelope",timing.dma_compute_ns);add("output_cache_read",timing.output_sync_ns);
+   }
    begin=w3_ns();t.actual_mask.resize((t.boxes.size()+31)/32);
    for(size_t i=0;i<t.actual_mask.size();i++)t.actual_mask[i]=dag_le32(t.response.data()+32+4*i);
    t.kept.clear();for(size_t i=0;i<t.boxes.size();i++)if(t.actual_mask[i/32]&(1u<<(i%32)))t.kept.push_back(t.boxes[i]);

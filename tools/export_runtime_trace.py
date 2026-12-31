@@ -46,6 +46,8 @@ def export_trace(source, destination, rec_resource=99):
                      "actual_occupancy_us", "processor_service_us", "error_code", "backend_status"],
         "soft_queues": ["task_id", "job_id", "time_us", "active", "capacity", "requested", "admitted", "rejected_full", "completed"],
         "batches": ["batch_id", "resource_id", "time_us", "members", "detail"],
+        "transfer_phases": ["event", "time_us", "job_id", "node_id", "request_id", "resource_id",
+                            "phase_scope", "rp_ownership_retained", "compute_overlap_proven"],
     }
     handles, writers = {}, {}
     slices, seen_cpu = {}, set()
@@ -181,6 +183,10 @@ def export_trace(source, destination, rec_resource=99):
                     elif request not in seen_cpu and row["start_us"] is not None:
                         resource(row, "NPU_TIMING_SIMULATION" if tags.get("timing_simulated") == "true" else tags.get("device_type", "UNKNOWN") + "_API", row["start_us"], row["end_us"])
                     seen_cpu.discard(request)
+                elif event in ("DMA_FRAME_BOUNDARY", "TRANSFER_ACQUIRED", "TRANSFER_RELEASED", "NMS_PARKED", "NMS_RESUMED", "WRITER_COMPLETE"):
+                    writers["transfer_phases"].writerow(dict(
+                        {key: row.get(key) for key in ("event", "time_us", "job_id", "node_id", "request_id", "resource_id")},
+                        **{key: tags.get(key) for key in ("phase_scope", "rp_ownership_retained", "compute_overlap_proven")}))
                 elif event in ("CONFIG_COMPLETE", "CONFIG_FAIL"):
                     resource(row, "CONFIG", row["start_us"], row["end_us"])
                     resource(row, "CONFIG_REC", row["start_us"], row["end_us"], rec_resource)

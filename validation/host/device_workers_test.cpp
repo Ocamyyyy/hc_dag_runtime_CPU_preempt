@@ -50,7 +50,8 @@ int main() {
         auto registry=std::make_shared<ExecutionRegistry>();
         for(int function:{1,2,330}) {
             check(registry->add_function({function,"worker.unit","unit",{},{},{}}),"function registration");
-            check(registry->add_implementation({function,function==330?NodeType::NPU:NodeType::FPGA,"HOST_ONLY_CONTROLLED_SESSION",{}}),"implementation");
+            check(registry->add_implementation({function,function==330?NodeType::NPU:NodeType::FPGA,"HOST_ONLY_CONTROLLED_SESSION",{},false,false,
+                function==1?RpHandoffRole::FRAME_SOURCE:function==2?RpHandoffRole::INDEPENDENT_WRITER:RpHandoffRole::NONE}),"implementation");
             check(registry->add_capability({function==330?20:9+function,function==330?ResourceKind::STATIC_NPU:ResourceKind::DFX_RP,
                 -1,function==330?-1:function-1,function,function==330?-1:100+function,"worker.unit",{}}),"capability");
         }
@@ -94,6 +95,23 @@ int main() {
         EoDeviceDriver bad_binding(unavailable,registry,mapping,-1,{{10,0,1,101,"unit0.bin",std::string(64,'a'),"FFT",1}});
         check(!bad_binding.initialize() && unavailable->initializations==0,"bad affinity cannot initialize physical session");
         bad_binding.shutdown();check(unavailable->shutdowns==1,"startup failure cleanup is idempotent");
+        auto phased_session=std::make_shared<ControlledSession>();mapping.rp_phase_handoff=true;
+        EoDeviceDriver phased(phased_session,registry,mapping,cores[2],{{10,0,1,101,"unit0.bin",std::string(64,'a'),"FFT",1}});
+        check(phased.initialize(),"phased worker startup");
+        std::atomic<unsigned> phased_callbacks{0};
+        const auto phase_callback=[&](FpgaDriverResult result){check(result.success,"phased completion");++phased_callbacks;};
+        for(int function:{1,2,330}){
+            ExecutionRequest request;request.request_id=100+function;request.job_id="phase";request.node_id=std::to_string(function);
+            request.target={function==330?NodeType::NPU:NodeType::FPGA,function==330?20:9+function,-1,
+                function==330?-1:function-1,function,function==330?-1:100+function};
+            auto payload=std::make_shared<InvocationPayload>();payload->contract_version="unit";request.payload=payload;
+            check(phased.execute_async(request,phase_callback)==(function!=330),"only compatible different-RP operations simultaneously in flight");
+        }
+        phased_session->wait(2,0);
+        check(!phased.configure_async({1000,10,0,1,101,0},phase_callback),"CONFIG excluded for live phased operations");
+        phased_session->release(0);phased_session->release(1);phased.shutdown();
+        check(phased_callbacks==2&&phased_session->initializations==1&&phased_session->shutdowns==1,
+            "phased accepted work drains once; rejected NPU and CONFIG have no callbacks");
         std::cout<<"DEVICE_WORKERS_PASS four CPU-bound lanes; independent fake calls only; real W3 global lock not removed\n";
         return 0;
     } catch(const std::exception& error) { std::cerr<<error.what()<<'\n';return 1; }

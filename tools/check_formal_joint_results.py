@@ -9,20 +9,59 @@ def check(directory):
     summary = json.loads((directory / "summary.json").read_text())
     receipt = json.loads((directory / "events.jsonl.status.json").read_text())
     failures = []
+    repeats = 1
+    if summary.get("finite_functional_validation"):
+        plan = json.loads((directory / "release_plan.json").read_text())
+        initialization = json.loads((directory / "initialization.json").read_text())
+        releases = plan.get("releases", [])
+        identities = {(entry["task_id"], entry["sequence"]) for entry in releases}
+        expected_identities = {(task, sequence) for task in range(4) for sequence in (1, 2)}
+        if (identities != expected_identities or len(releases) != 8 or not plan.get("functional_only") or
+                plan.get("periodic_deadline_certified") is not False or
+                plan.get("parent_manifest_sha256") != initialization.get("manifest_sha256") or
+                plan.get("source_sha256") != summary.get("finite_release_plan_sha256") or
+                plan.get("source_sha256") != initialization.get("finite_release_plan_sha256")):
+            failures.append("invalid independent finite release plan or source lineage")
+        repeats = 2
+        workers = json.loads((directory / "device_workers.json").read_text())
+        if not workers.get("rp_phase_handoff_enabled") or not workers.get("all_workers_and_rps_settled"):
+            failures.append("phased worker or RP state not settled")
+    expected_jobs, expected_nodes = 4 * repeats, 51 * repeats
     timed = summary.get("execution_scope") == "MIXED_REAL_CPU_FPGA_DPR_TIMED_NPU"
     if summary.get("execution_scope") not in ("PHYSICAL_DEVICES", "MIXED_REAL_CPU_FPGA_DPR_TIMED_NPU"):
         failures.append("not a physical-device experiment")
-    if not summary.get("passed") or summary.get("completed_jobs") != 4 or summary.get("completed_nodes") != 51:
-        failures.append("four real Jobs / 51 nodes did not all complete")
+    if not summary.get("passed") or summary.get("completed_jobs") != expected_jobs or summary.get("completed_nodes") != expected_nodes:
+        failures.append(f"{expected_jobs} real Jobs / {expected_nodes} nodes did not all complete with deadline checks")
     if summary.get("hard_deadline_miss") or summary.get("timed_out") or summary.get("cancelled"):
         failures.append("deadline miss, timeout or cancellation")
     jobs = summary.get("jobs", [])
-    if len(jobs) != 4 or {item.get("task_id") for item in jobs} != {0, 1, 2, 3}:
+    if len(jobs) != expected_jobs or len({item.get("job_id") for item in jobs}) != expected_jobs or {item.get("task_id") for item in jobs} != {0, 1, 2, 3}:
         failures.append("four independent task identities missing")
+    if any(sum(job.get("task_id") == task for job in jobs) != repeats for task in range(4)):
+        failures.append("per-stream finite Job count mismatch")
     for job in jobs:
         expected = {0: 8, 1: 31, 2: 6, 3: 6}.get(job.get("task_id"))
         if job.get("status") != "COMPLETED" or job.get("completed_nodes") != expected:
             failures.append("incomplete Job: " + str(job.get("job_id")))
+    if repeats == 2:
+        completed, requests, releases = set(), set(), set()
+        with (directory / "events.jsonl").open() as stream:
+            for line in stream:
+                row = json.loads(line)
+                if row.get("event") == "NODE_COMPLETE":
+                    identity = (row.get("job_id"), row.get("node_id"))
+                    request = row.get("request_id")
+                    if identity in completed or not request or request in requests:
+                        failures.append("duplicate or invalid finite completion identity")
+                    completed.add(identity)
+                    requests.add(request)
+                if row.get("event") == "JOB_RELEASE":
+                    if row.get("job_id") in releases:
+                        failures.append("duplicate finite Job release")
+                    releases.add(row.get("job_id"))
+        scheduled = {entry["job_id"] for entry in plan["releases"]}
+        if len(completed) != expected_nodes or releases != scheduled or {item[0] for item in completed} != scheduled:
+            failures.append("finite completion/release trace does not cover the plan")
     if not receipt.get("complete") or receipt.get("failed") or receipt.get("lost"):
         failures.append("runtime trace archive is incomplete")
     if any(summary.get(name) for name in ("live_jobs", "live_requests", "live_hard_predictions")):
@@ -51,7 +90,7 @@ def check(directory):
     hard = [row for row in selected if row.get("model") == "hard640"]
     soft = [row for row in selected if row.get("model") == "soft352"]
     if timed:
-        if summary.get("npu_mode") != "timer" or summary.get("timed_npu_completed_nodes") != 4 or summary.get("npu_hardware_inference") is not False:
+        if summary.get("npu_mode") != "timer" or summary.get("timed_npu_completed_nodes") != 4 * repeats or summary.get("npu_hardware_inference") is not False:
             failures.append("timer scope/provenance or four timed NPU nodes missing")
         if selected or cold_resets:
             failures.append("real NPU invocation/reset appeared in SDK-disabled timer mode")
@@ -62,9 +101,9 @@ def check(directory):
                 if event.get("event") == "NODE_COMPLETE" and event.get("tags", {}).get("timing_simulated") == "true":
                     timers.append(event)
         identities = {(event.get("job_id"), event.get("node_id"), event.get("request_id")) for event in timers}
-        if len(identities) != 4 or len(timers) != 4 or any(event.get("resource_id") != 20 for event in timers):
+        if len(identities) != 4 * repeats or len(timers) != 4 * repeats or any(event.get("resource_id") != 20 for event in timers):
             failures.append("four unique timer completion events on logical NPU resource required")
-    elif len(hard) != 1 or len(soft) != 2:
+    elif len(hard) != repeats or len(soft) != 2 * repeats:
         failures.append("expected one Hard640 and two actual Soft352 forwards")
     devices = {row.get("Device_identity") for row in selected}
     if not timed and (len(devices) != 1 or None in devices or cold_resets != 1):
@@ -112,6 +151,9 @@ def check(directory):
     result = dict(schema="formal-joint-results-check-v1", runtime_milestone_passed=not failures,
                   npu_mode="timer" if timed else "real", npu_hardware_inference=not timed,
                   failures=failures, completed_nodes=summary.get("completed_nodes"),
+                  expected_jobs=expected_jobs, expected_nodes=expected_nodes,
+                  functional_execution_completed=summary.get("functional_execution_completed"),
+                  periodic_deadline_certified=False,
                   observed_npu_model_calls=dict(hard640=len(hard), soft352=len(soft)),
                   actual_restored_configurations=len(configurations), cold_device_initializations=cold_resets,
                   four_rm_contract=four_rm, actual_rm_execution_completions=executed,

@@ -6,6 +6,9 @@
 static Buffer input_buffer,output_buffer;
 static int initialized,armed_once;
 static uint32_t last_sequence;
+static _Thread_local DagNmsPhaseHook phase_hook;
+static _Thread_local void *phase_owner;
+void dag_nms_phase_hook(DagNmsPhaseHook hook,void *owner){phase_hook=hook;phase_owner=owner;}
 uint32_t dag_nms_next_sequence(void){return last_sequence==UINT32_MAX?0:last_sequence+1;}
 int dag_nms_readmit(void){
  if(!initialized||!w3_current||w3_current->b.npu_pending)return -1;
@@ -47,6 +50,7 @@ int dag_nms_init(void){
  initialized=1;return w3_lease(c,"DAG_NMS_BUFFERS_RETAINED");
 }
 int dag_nms_run(const unsigned char *input,size_t ni,unsigned char *output,size_t no,DagNmsTiming *t){
+ if(phase_hook){const int handled=phase_hook(phase_owner,input,ni,output,no,t);if(handled!=1)return handled;}
  W3Context *c=w3_current;
  if(!c||!initialized||!input||!output||!t||w3_valid_lease(c)||c->failed||c->b.npu_pending)return -1;
  if(ni<36||ni>input_buffer.bytes||no>output_buffer.bytes)return errorf("NMS packet capacity");

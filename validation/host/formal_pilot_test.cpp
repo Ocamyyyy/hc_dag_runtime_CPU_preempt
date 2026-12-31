@@ -12,6 +12,7 @@
 #include "icraft-xir/utils/json.hpp"
 #include <stdexcept>
 #include <unistd.h>
+#include <mutex>
 
 namespace {
 void check(bool value,const char* message){if(!value)throw std::runtime_error(message);}
@@ -41,6 +42,7 @@ int main(int argc,char** argv) {
         const std::string mode=argc==3?argv[2]:"legacy";
         const bool four_rm=mode!="legacy";
         const bool timer_mode=mode=="--timer";
+        const bool two_jobs=mode=="--two-jobs";
         const bool initialize_only=mode=="--initialize";
         const bool first_submit=mode=="--first-submit";
         auto deployment=chapter4::FrozenDeployment::load((source/(four_rm?
@@ -73,7 +75,19 @@ int main(int argc,char** argv) {
             const auto periodic=formal_pilot_release_counts(deployment,false,deployment.window_end);
             check(periodic.at(0)==60&&periodic.at(1)==10&&periodic.at(2)==60&&periodic.at(3)==60,"periodic parameters preserved, not shortened for single-job mode");
         }
-        deployment.contract.tick_ns=100000;
+        std::optional<chapter4::FiniteReleasePlan> finite;
+        if(two_jobs){
+            finite=chapter4::FiniteReleasePlan::load((source/"config/experiments/four_rm_two_jobs.json").string(),deployment);
+            const auto repeated=formal_pilot_release_counts(deployment,false,deployment.window_end,&*finite);
+            check(repeated.size()==4&&repeated.at(1)==2&&finite->last_hard_deadline(deployment.contract)==360001,
+                "two periodic releases per task; unchanged 180001/180000 SAR period/deadline");
+            check(finite->minimum_timeout_ms(deployment.contract)==420001&&deployment.single_job_only&&deployment.release_limits.at(1)==1,
+                "independent finite plan does not mutate the frozen single-Job contract");
+            auto invalid=*finite;invalid.counts[0]=3;
+            bool rejected=false;try{invalid.validate(deployment);}catch(const std::invalid_argument&){rejected=true;}
+            check(rejected,"invalid finite range rejected");
+        }
+        deployment.contract.tick_ns=two_jobs?10000:100000;
         const auto tasks=build_formal_pilot_tasks(deployment,topology,rm);
         if(four_rm) {
             std::set<std::pair<int,int>> configured;
@@ -112,6 +126,7 @@ int main(int argc,char** argv) {
         ExperimentResources devices;
         for(unsigned index=0;index<2;++index)devices.backends[index]=std::make_shared<CpuBackend>(std::make_shared<CpuWorker>(topology.compute_cores[index]),registry,true);
         devices.backends[10]=devices.backends[11]=fpga;devices.backends[20]=npu;
+        if(two_jobs){devices.serial_device_domain=true;devices.rp_phase_handoff=true;}
         std::atomic<unsigned> timed_completions{0};
         if(timer_mode){
             devices.npu_timing=true;devices.serial_device_domain=true;
@@ -124,12 +139,16 @@ int main(int argc,char** argv) {
         unsigned preparations=0;devices.prepare_before_epoch=[&]{++preparations;return true;};
         devices.initialization_evidence="HOST_PROTOCOL_ONLY; no Bypass loaded; no NPU model switched";
         std::vector<std::weak_ptr<BufferStorage>> storage;
+        std::mutex factory_mutex;
         std::set<const BufferStorage*> identities;std::map<int,unsigned> factories;
         devices.payload_factory=[&](int identity,uint64_t sequence){
-            check(sequence==1,"no periodic repetition in single-job validation");++factories[identity];RuntimeEvent event;
+            std::lock_guard<std::mutex> guard(factory_mutex);
+            check(sequence>=1&&sequence<=(two_jobs?2u:1u),"bounded periodic identities");++factories[identity];RuntimeEvent event;
             for(const auto& node:tasks.at(identity)->nodes) {
                 auto payload=std::make_shared<InvocationPayload>();payload->contract_version="fixture";
-                auto output=std::make_shared<BufferStorage>(8);check(identities.insert(output.get()).second,"each node/job has independent writable buffer");storage.push_back(output);
+                auto output=std::make_shared<BufferStorage>(8);
+                for(const auto& alive:storage)check(alive.lock()!=output,"each live node/job has independent writable buffer");
+                storage.push_back(output);
                 payload->outputs.push_back({"word","u64",output,0,8,BufferAccess::WRITE});
                 payload->trace_tags={{"execution_scope","HOST_PROTOCOL_VALIDATION"},{"clock_scale","1/10; not board timing"}};
                 event.node_payloads[node.node_id]=payload;
@@ -137,6 +156,7 @@ int main(int argc,char** argv) {
             return event;
         };
         ExperimentOptions options;options.single_job=true;options.window_end=deployment.window_end;options.timeout_ms=20000;
+        if(two_jobs){options.single_job=false;options.finite_release_plan=finite;options.timeout_ms=70000;}
         options.initialize_only=initialize_only;options.first_submission_only=first_submit;
         options.scope=ExperimentScope::HOST_PROTOCOL_VALIDATION;options.output_directory=(scratch/"run").string();
         const int result=run_formal_experiment(deployment,tasks,topology,devices,options);
@@ -148,7 +168,25 @@ int main(int argc,char** argv) {
             check(report.at("execution_scope")=="HOST_PROTOCOL_VALIDATION"&&report.at("timed_npu_completed_nodes")==4&&
                   !report.at("npu_hardware_inference").get<bool>(),"host protocol is never relabelled real hardware execution");
         }
-        check(preparations==1&&factories.size()==4&&storage.size()==51,"one initialization, four preloads, 51 independent contexts");
+        check(preparations==1&&factories.size()==4&&storage.size()==(two_jobs?102u:51u),"one initialization; independent finite contexts");
+        if(two_jobs){
+            std::ifstream stream(scratch/"run/summary.json");nlohmann::json report;stream>>report;
+            check(report.at("completed_jobs")==8&&report.at("completed_nodes")==102&&report.at("jobs").size()==8,
+                "eight unique Jobs and 102 completions; no third release");
+            check(report.at("resources_settled").get<bool>()&&report.at("functional_execution_completed").get<bool>(),"all accepted work settled");
+            for(const auto& entry:factories)check(entry.second==2,"two private payload factories per task stream");
+            std::ifstream events(scratch/"run/events.jsonl");std::string row;
+            std::set<std::pair<std::string,std::string>> completed,initial;
+            std::set<std::string> releases;
+            while(std::getline(events,row)){
+                const auto event=nlohmann::json::parse(row);
+                const auto kind=event.value("event","");
+                if(kind=="NODE_COMPLETE")check(completed.emplace(event.at("job_id").get<std::string>(),event.at("node_id").get<std::string>()).second,"no stale or duplicate cross-Job completion");
+                if(kind=="INITIAL_PREDICTION")check(initial.emplace(event.at("job_id").get<std::string>(),event.at("node_id").get<std::string>()).second,"initial prediction is private per Job/node");
+                if(kind=="JOB_RELEASE")check(releases.insert(event.at("job_id").get<std::string>()).second,"no duplicate release");
+            }
+            check(completed.size()==102&&initial.size()==78&&releases.size()==8,"complete actual/initial-prediction traces for both releases");
+        }
         if(!initialize_only&&!first_submit)check(actual_cpu_computations>0,"real CPU fixture arithmetic");
         if(initialize_only||first_submit) {
             std::ifstream summary(scratch/"run/summary.json");nlohmann::json stage;summary>>stage;

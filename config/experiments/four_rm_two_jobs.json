@@ -1,0 +1,11 @@
+{
+  "schema": "formal-finite-release-plan-v1",
+  "parent_manifest_sha256": "bc67ea6e49a98587a75ade3d1d1fc095307e161816985daf4e8c89ae36e81480",
+  "parent_mapping_id": "2a7ede9ec8ea6e45",
+  "functional_only": true,
+  "periodic_deadline_certified": false,
+  "task_parameter_policy": "UNCHANGED_PARENT_CONTRACT",
+  "release_counts": {"0": 2, "1": 2, "2": 2, "3": 2},
+  "shutdown_grace_ms": 60000,
+  "purpose": "Independent finite eight-Job / 102-node real-device closure validation; not an amendment to the frozen single-Job contract or periodic RTA proof"
+}

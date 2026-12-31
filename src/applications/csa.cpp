@@ -204,14 +204,15 @@ bool register_csa_cpu_functions(ExecutionRegistry& registry, int resource, int c
     return true;
 }
 
-bool register_csa_fpga_functions(ExecutionRegistry& registry, int resource, const std::string& domain,int rp_id,int configuration_id) {
+bool register_csa_fpga_functions(ExecutionRegistry& registry, int resource, const std::string& domain,int rp_id,int configuration_id,bool rp_phase_handoff) {
     if((rp_id<0)!=(configuration_id<0))return false;
     for (int function : {100, 110, 120, 130, 140, 150, 160, 2048}) {
         const bool m2=function==110||function==130||function==150;
         if(rp_id>=0&&((rp_id==1)!=m2))continue;
         std::vector<ParameterConstraint> parameters;
         if (function == 160) parameters.push_back({"peak_safe", 0, 0});
-        if (!registry.add_implementation({function, NodeType::FPGA, "csa-formal-hardware-session", {},false,!m2&&function!=2048}) ||
+        if (!registry.add_implementation({function, NodeType::FPGA, "csa-formal-hardware-session", {},false,!m2&&function!=2048,
+                rp_phase_handoff&&rp_id==0&&!m2&&function!=2048?RpHandoffRole::FRAME_SOURCE:RpHandoffRole::NONE}) ||
             !registry.add_capability({resource, rp_id<0?ResourceKind::STATIC_FPGA:ResourceKind::DFX_RP, -1, rp_id, function, configuration_id,
                                       domain, parameters})) return false;
     }

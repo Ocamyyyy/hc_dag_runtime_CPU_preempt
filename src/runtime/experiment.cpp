@@ -51,18 +51,21 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
         if(physical && timed!=(resources.npu_timing&&std::find(deployment.contract.npus.begin(),deployment.contract.npus.end(),resource)!=deployment.contract.npus.end()))
             throw std::runtime_error("mixed execution requires timer only on NPU resources; real mode forbids timer substitution");
     }
-    std::map<int,unsigned> counts;
+    const auto* finite=options.finite_release_plan?&*options.finite_release_plan:nullptr;
+    const auto counts=chapter4::experiment_release_counts(deployment,options.single_job,options.window_end,finite);
+    if(finite && (options.timeout_ms<finite->minimum_timeout_ms(deployment.contract) ||
+                  !resources.serial_device_domain || resources.fft_npu_window))
+        throw std::invalid_argument("finite functional mode requires shared-device protection and timeout covering the last Hard deadline plus shutdown");
+    if(physical&&finite&&(!resources.rp_phase_handoff||resources.npu_timing))
+        throw std::invalid_argument("finite board validation requires integrated RP phase handoff and real NPU");
     uint64_t expected_jobs=0,expected_nodes=0;
     for(const auto& entry:deployment.contract.tasks) {
         const auto& task=entry.second;const auto& prototype=*tasks.at(entry.first);
         const auto unit=deployment.contract.tick_ns/1000;
         if(prototype.task_id!=task.name || prototype.period_us!=task.period*unit || prototype.offset_us!=task.offset*unit ||
            prototype.nodes.size()!=task.nodes.size())throw std::invalid_argument("release prototype differs from formal contract");
-        if(deployment.single_job_only && !options.single_job)throw std::invalid_argument("functional contract requires single-Job release gating");
-        auto count=chapter4::release_count(task,options.single_job,options.window_end);
-        const auto limit=deployment.release_limits.find(entry.first);
-        if(limit!=deployment.release_limits.end())count=std::min(count,limit->second);
-        counts[entry.first]=count;expected_jobs+=count;expected_nodes+=count*prototype.nodes.size();
+        const auto count=counts.at(entry.first);
+        expected_jobs+=count;expected_nodes+=count*prototype.nodes.size();
     }
     if(!expected_jobs)throw std::invalid_argument("experiment contains no releases");
     const auto output=std::filesystem::path(options.output_directory);
@@ -110,6 +113,7 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
         manager.set_soft_queue_capacity(options.soft_queue_capacity);
         manager.set_serial_device_domain(resources.serial_device_domain);
         manager.set_fft_npu_window(resources.fft_npu_window);
+        manager.set_rp_phase_handoff(resources.rp_phase_handoff);
         manager.set_npu_timing(resources.npu_timing);
         manager.set_residency_verification(physical);
         if (options.configuration_reuse) manager.set_configuration_reuse(resources.residency_whitelist);
@@ -131,6 +135,8 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
             {"payload_preparation_us",payloads_ready-platform_ready},{"trace_and_binding_startup_us",stamp_us()-payloads_ready},
             {"initialization_excluded_from_experiment_epoch",true},
             {"single_job",options.single_job}, {"expected_jobs",expected_jobs}, {"expected_nodes",expected_nodes},
+            {"finite_functional_validation",finite!=nullptr},{"finite_release_plan_sha256",finite?finite->source_sha256:""},
+            {"periodic_deadline_certified",false},
             {"tick_ns",deployment.contract.tick_ns}, {"frozen_clock_preserved",deployment.contract.tick_ns==1000000},
             {"source_sha256",deployment.contract.source_sha256},{"release",deployment.release},
             {"release_commit",deployment.release_commit},{"mapping_id",deployment.mapping_id},
@@ -138,6 +144,26 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
             {"timing_mode",options.timing_mode == RuntimeTimingMode::ACTUAL_FEEDBACK ? "ACTUAL_FEEDBACK" : "CONSERVATIVE_COMPATIBLE"},
             {"configuration_reuse",options.configuration_reuse},{"soft_queue_capacity",options.soft_queue_capacity},
             {"feedback_certificate",scheduler->actual_feedback() ? "PRIORITY_RESOURCE_OR_SERIAL_ENVELOPE_V2" : "NONE"}});
+        if(finite) {
+            Json plan{{"schema","formal-finite-execution-plan-v1"},{"source_sha256",finite->source_sha256},
+                {"parent_manifest_sha256",finite->manifest_sha256},{"mapping_id",finite->mapping_id},
+                {"functional_only",true},{"periodic_deadline_certified",false},{"expected_jobs",expected_jobs},
+                {"expected_nodes",expected_nodes},{"tick_ns",deployment.contract.tick_ns},
+                {"minimum_timeout_ms",finite->minimum_timeout_ms(deployment.contract)},{"releases",Json::array()}};
+            plan["task_parameters"]=Json::array();
+            for(const auto& entry:deployment.contract.tasks)plan["task_parameters"].push_back({{"task_id",entry.first},
+                {"period",entry.second.period},{"offset",entry.second.offset},
+                {"deadline",entry.second.deadline?Json(*entry.second.deadline):Json(nullptr)},
+                {"priority",entry.second.priority},{"nodes",entry.second.nodes.size()}});
+            for(const auto& entry:counts)for(unsigned sequence=1;sequence<=entry.second;++sequence) {
+                const auto& task=deployment.contract.tasks.at(entry.first);
+                plan["releases"].push_back({{"task_id",entry.first},{"sequence",sequence},
+                    {"job_id",task.name+"_job"+std::to_string(sequence)},
+                    {"release_tick",task.offset+(sequence-1)*task.period},
+                    {"absolute_deadline_tick",task.deadline?Json(task.offset+(sequence-1)*task.period+*task.deadline):Json(nullptr)}});
+            }
+            write_json(output/"release_plan.json",plan);
+        }
         if(options.initialize_only) {
             hc_runtime_diagnostic("INITIALIZATION_ONLY_COMPLETE","no Job released or computation submitted");
             dispatcher->shutdown();archive->close();
@@ -191,7 +217,7 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
         const auto completed_jobs=totals.completed,completed_nodes=totals.completed_nodes;
         const bool hard_miss=totals.hard_deadline_misses>0;
         uint64_t timed_nodes=0;
-        if(options.single_job)for(const auto& entry:counts)for(unsigned sequence=1;sequence<=entry.second;++sequence) {
+        if(options.single_job||finite)for(const auto& entry:counts)for(unsigned sequence=1;sequence<=entry.second;++sequence) {
             const auto identity=tasks.at(entry.first)->task_id+"_job"+std::to_string(sequence);
             const auto outcome=manager.get_job_outcome(identity);
             if(!outcome){outcomes.push_back({{"job_id",identity},{"status","NOT_RELEASED_OR_HISTORY_RETIRED"}});continue;}
@@ -214,16 +240,22 @@ int run_formal_experiment(const chapter4::FrozenDeployment& deployment,
                 {"response_total_us",statistics.response_total_us},{"response_max_us",statistics.response_max_us}};
         }
         const bool all_terminal=totals.completed+totals.failed+totals.dropped==expected_jobs;
-        const bool target_met=options.single_job?(completed_jobs==expected_jobs && completed_nodes==expected_nodes):all_terminal;
-        const bool passed=target_met && !failed && !hard_miss &&
+        const bool target_met=(options.single_job||finite)?(completed_jobs==expected_jobs && completed_nodes==expected_nodes):all_terminal;
+        const bool resources_settled=!usage.live_jobs&&!usage.live_requests&&!usage.live_hard_predictions;
+        const bool execution_completed=target_met&&!failed&&!timed_out&&!cancelled&&!trace_failed&&resources_settled&&archive->stats().complete();
+        const bool passed=execution_completed && !hard_miss &&
             !timed_out && !cancelled && !trace_failed && archive->stats().complete();
         write_json(output/"summary.json",{{"schema","formal-experiment-summary-v1"},{"execution_scope",execution_scope},
             {"npu_mode",resources.npu_timing?"timer":"real"},{"npu_hardware_inference",!resources.npu_timing&&physical},
-            {"timed_npu_completed_nodes",options.single_job?Json(timed_nodes):Json(nullptr)},
+            {"timed_npu_completed_nodes",(options.single_job||finite)?Json(timed_nodes):Json(nullptr)},
             {"npu_completion_scope",resources.npu_timing?"MONOTONIC_TIMER_AND_VERIFIED_REFERENCE_OUTPUT_NOT_INFERENCE":"DEVICE_API"},
-            {"device_mode",resources.fft_npu_window?"fft-npu-window":"serial"},
+            {"device_mode",resources.rp_phase_handoff?"rp-phased":resources.fft_npu_window?"fft-npu-window":"serial"},
             {"physical_compute_overlap_verified",false},{"functional_completion_only",true},
             {"passed",passed},{"completed_jobs",completed_jobs},{"completed_nodes",completed_nodes},{"expected_nodes",expected_nodes},
+            {"expected_jobs",expected_jobs},{"finite_functional_validation",finite!=nullptr},
+            {"finite_release_plan_sha256",finite?finite->source_sha256:""},{"periodic_deadline_certified",false},
+            {"functional_execution_completed",execution_completed},{"resources_settled",resources_settled},
+            {"failed_jobs",totals.failed},{"hard_deadline_misses",totals.hard_deadline_misses},
             {"released_jobs",totals.released},{"dropped_jobs",totals.dropped},
             {"timed_out",timed_out},{"cancelled",cancelled},{"trace_failed",trace_failed},{"hard_deadline_miss",hard_miss},{"jobs",outcomes},
             {"peak_active_jobs",usage.peak_active_jobs},{"live_jobs",usage.live_jobs},{"live_requests",usage.live_requests},

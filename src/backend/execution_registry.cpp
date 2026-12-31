@@ -49,7 +49,8 @@ bool ExecutionRegistry::add_implementation(FunctionImplementation implementation
         (implementation.device != NodeType::CPU && implementation.device != NodeType::FPGA &&
          implementation.device != NodeType::NPU) ||
         (implementation.device == NodeType::CPU && !implementation.execute)||
-        (implementation.independent_npu_compute&&implementation.device!=NodeType::FPGA)) return false;
+        (implementation.independent_npu_compute&&implementation.device!=NodeType::FPGA)||
+        (implementation.rp_handoff_role!=RpHandoffRole::NONE&&implementation.device!=NodeType::FPGA)) return false;
     for (const auto& entry : implementations_)
         if (entry.function_id == implementation.function_id &&
             entry.device == implementation.device) return false;

@@ -72,6 +72,20 @@ struct FrozenDeployment {
     TaskTemplate instantiate(int task_id, const std::map<std::string,ExecutionBinding>& bindings) const;
 };
 
+struct FiniteReleasePlan {
+    std::string manifest_sha256, mapping_id, source_sha256;
+    std::map<int,unsigned> counts;
+    Tick shutdown_grace_ms{0};
+    static FiniteReleasePlan load(const std::string& path, const FrozenDeployment& deployment);
+    void validate(const FrozenDeployment& deployment) const;
+    Tick last_release(const Contract& contract) const;
+    Tick last_hard_deadline(const Contract& contract) const;
+    Tick minimum_timeout_ms(const Contract& contract) const;
+};
+
+std::map<int,unsigned> experiment_release_counts(const FrozenDeployment& deployment,
+    bool single_job, Tick window_end, const FiniteReleasePlan* finite = nullptr);
+
 struct ExecutionBinding {
     int function_id{-1};
     int physical_cpu{-1};

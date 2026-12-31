@@ -5,10 +5,69 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <stdexcept>
+#include <algorithm>
 
 extern "C" int sha256_fd(int,char[65]);
 
 namespace chapter4 {
+void FiniteReleasePlan::validate(const FrozenDeployment& deployment) const {
+    if (!deployment.single_job_only || deployment.contract.tasks.size()!=4 ||
+        manifest_sha256!=deployment.manifest_sha256 || mapping_id!=deployment.mapping_id ||
+        counts.size()!=deployment.contract.tasks.size() || shutdown_grace_ms<60000 || shutdown_grace_ms>600000)
+        throw std::invalid_argument("finite functional plan differs from verified parent or shutdown allowance");
+    for (const auto& entry:deployment.contract.tasks)
+        if (!counts.count(entry.first) || counts.at(entry.first)!=2)
+            throw std::invalid_argument("finite functional validation requires exactly two releases per task");
+}
+
+Tick FiniteReleasePlan::last_release(const Contract& contract) const {
+    Tick last=0;
+    for (const auto& entry:counts) {
+        const auto& task=contract.tasks.at(entry.first);
+        if(entry.second!=2 || task.period<=0 || task.offset<0)
+            throw std::invalid_argument("invalid finite release range");
+        last=std::max(last,checked_add(task.offset,task.period));
+    }
+    return last;
+}
+
+Tick FiniteReleasePlan::last_hard_deadline(const Contract& contract) const {
+    Tick last=0;
+    for (const auto& entry:counts) {
+        const auto& task=contract.tasks.at(entry.first);
+        if(task.hard)last=std::max(last,checked_add(checked_add(task.offset,task.period),task.deadline.value()));
+    }
+    return last;
+}
+
+Tick FiniteReleasePlan::minimum_timeout_ms(const Contract& contract) const {
+    const auto boundary=std::max(last_release(contract),last_hard_deadline(contract));
+    if(contract.tick_ns<=0 || boundary>INT64_MAX/contract.tick_ns)
+        throw std::invalid_argument("finite timeout overflow");
+    const auto nanoseconds=boundary*contract.tick_ns;
+    return checked_add(nanoseconds/1000000+(nanoseconds%1000000!=0),shutdown_grace_ms);
+}
+
+std::map<int,unsigned> experiment_release_counts(const FrozenDeployment& deployment,
+    bool single_job,Tick window_end,const FiniteReleasePlan* finite) {
+    if(finite) {
+        if(single_job)throw std::invalid_argument("finite plan and single-Job gating are exclusive");
+        finite->validate(deployment);
+        return finite->counts;
+    }
+    if(window_end<=deployment.window_start)throw std::invalid_argument("empty experiment release window");
+    if(deployment.single_job_only&&!single_job)
+        throw std::invalid_argument("functional contract does not authorize periodic deployment");
+    std::map<int,unsigned> counts;
+    for(const auto& entry:deployment.contract.tasks) {
+        auto count=release_count(entry.second,single_job,window_end);
+        const auto limit=deployment.release_limits.find(entry.first);
+        if(limit!=deployment.release_limits.end())count=std::min(count,limit->second);
+        counts.emplace(entry.first,count);
+    }
+    return counts;
+}
+
 namespace {
 std::string file_digest(const std::filesystem::path& path) {
     const int descriptor=open(path.c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
@@ -28,6 +87,27 @@ std::filesystem::path payload_path(const std::filesystem::path& root,const std::
         throw std::invalid_argument("frozen payload escapes package");
     return path;
 }
+
+}
+
+FiniteReleasePlan FiniteReleasePlan::load(const std::string& path,const FrozenDeployment& deployment) {
+    std::ifstream stream(path);
+    if(!stream)throw std::invalid_argument("missing finite functional release plan");
+    const auto value=nlohmann::json::parse(stream);
+    if(value.at("schema")!="formal-finite-release-plan-v1" || !value.at("functional_only").get<bool>() ||
+       value.at("periodic_deadline_certified").get<bool>() || value.at("task_parameter_policy")!="UNCHANGED_PARENT_CONTRACT")
+        throw std::invalid_argument("finite plan must be explicitly functional only, not a periodic RTA certificate");
+    FiniteReleasePlan result;
+    result.manifest_sha256=value.at("parent_manifest_sha256");result.mapping_id=value.at("parent_mapping_id");
+    result.shutdown_grace_ms=value.at("shutdown_grace_ms");
+    for(const auto& entry:value.at("release_counts").items()) {
+        const int identity=std::stoi(entry.key());
+        if(entry.key()!=std::to_string(identity) || !entry.value().is_number_integer() || entry.value().get<int64_t>()!=2 ||
+           !result.counts.emplace(identity,2).second)throw std::invalid_argument("invalid finite release count");
+    }
+    result.source_sha256=file_digest(path);
+    result.validate(deployment);
+    return result;
 }
 
 FrozenDeployment FrozenDeployment::load(const std::string& package_root,const std::string& expected_manifest_sha256) {

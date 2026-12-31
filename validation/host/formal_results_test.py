@@ -65,4 +65,31 @@ with tempfile.TemporaryDirectory(prefix="hc-four-rm-results-") as temporary:
     assert result["runtime_milestone_passed"] and not result["npu_hardware_inference"], result
     (directory / "events.jsonl").write_text("".join(json.dumps(row) + "\n" for row in timers + timers[:1]))
     assert not module.check(directory)["runtime_milestone_passed"]
+    finite_jobs, finite_events, release_plan = [], [], []
+    request = 1
+    for task, count in enumerate((8, 31, 6, 6)):
+        for sequence in (1, 2):
+            identity = f"task{task}_job{sequence}"
+            finite_jobs.append(dict(task_id=task, job_id=identity, status="COMPLETED", completed_nodes=count))
+            release_plan.append(dict(task_id=task, sequence=sequence, job_id=identity))
+            finite_events.append(dict(event="JOB_RELEASE", job_id=identity))
+            for node in range(count):
+                finite_events.append(dict(event="NODE_COMPLETE", job_id=identity, node_id=str(node), request_id=request))
+                request += 1
+    summary.update(execution_scope="PHYSICAL_DEVICES", npu_mode="real", npu_hardware_inference=True,
+                   timed_npu_completed_nodes=0, finite_functional_validation=True, finite_release_plan_sha256="a" * 64,
+                   completed_jobs=8, completed_nodes=102, jobs=finite_jobs, functional_execution_completed=True)
+    write(directory / "summary.json", summary)
+    write(directory / "release_plan.json", dict(functional_only=True, periodic_deadline_certified=False,
+          source_sha256="a" * 64, parent_manifest_sha256="bc67ea6e49a98587a75ade3d1d1fc095307e161816985daf4e8c89ae36e81480",
+          releases=release_plan))
+    write(directory / "device_workers.json", dict(rp_phase_handoff_enabled=True, all_workers_and_rps_settled=True))
+    write(directory / "initialization.json", dict(manifest_sha256="bc67ea6e49a98587a75ade3d1d1fc095307e161816985daf4e8c89ae36e81480",
+          finite_release_plan_sha256="a" * 64))
+    (device / "formal_device.jsonl").write_text("".join(json.dumps(row) + "\n" for row in records + models))
+    (device / "identity.jsonl").write_text(json.dumps(dict(event="NPU_COLD_RESET_SEQUENCE_SUBMITTED")) + "\n")
+    (directory / "events.jsonl").write_text("".join(json.dumps(row) + "\n" for row in finite_events))
+    assert module.check(directory)["runtime_milestone_passed"]
+    (directory / "events.jsonl").write_text("".join(json.dumps(row) + "\n" for row in finite_events + finite_events[-1:]))
+    assert not module.check(directory)["runtime_milestone_passed"]
 print("FORMAL_RESULTS_PASS synthetic records only; not a board experiment")

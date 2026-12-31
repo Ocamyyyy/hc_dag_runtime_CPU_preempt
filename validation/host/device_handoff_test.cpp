@@ -1,4 +1,5 @@
 #include "device/device_handoff.h"
+#include "backend/backend.h"
 #include <future>
 #include <iostream>
 #include <stdexcept>
@@ -6,6 +7,11 @@
 void check(bool valid,const char* message){if(!valid)throw std::runtime_error(message);}
 int main(){
     try{
+        for(const auto source:{RpHandoffRole::FRAME_SOURCE,RpHandoffRole::PARKABLE_SOURCE}){
+            check(rp_handoff_compatible(source,RpHandoffRole::INDEPENDENT_WRITER),"supported source/Writer pair");
+            check(rp_handoff_compatible(RpHandoffRole::INDEPENDENT_WRITER,source),"bidirectional admission");
+            check(!rp_handoff_compatible(source,source)&&!rp_handoff_compatible(source,RpHandoffRole::NONE),"shared RX sources and unqualified combinations remain exclusive");
+        }
         DeviceHandoff handoff;std::mutex session;std::unique_lock<std::mutex> fft(session);
         std::promise<void> requested,frame_started,closing;
         auto frame=frame_started.get_future();

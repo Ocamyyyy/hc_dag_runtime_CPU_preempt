@@ -2,6 +2,7 @@
 #include "../imagemake/image_hw.c"
 #include "dual_rp_handoff.h"
 #include "nms.h"
+#include "shared_device.h"
 int dag_im_readmit(void){
  W3Context *c=w3_current;
  if(!c||!enabled||w3_valid_lease(c)||c->b.npu_pending||c->b.npu_core_initialized
@@ -32,9 +33,10 @@ static int handoff_check(DagDualRpTask *task,unsigned phase){
 static void handoff_event(DagDualRpTask *task,const char *name){
  Hardware *hardware=&w3_current->b.hw;
  fprintf(hardware->log,"{\"event\":\"DUAL_RP_PHASE\",\"phase\":\"%s\",\"ns\":%" PRIu64
-  ",\"generation\":%" PRIu64 ",\"sequence\":%u,\"dma_active\":%u,\"rp0_rx_address\":%u,\"rp0_rx_bytes\":%zu,\"writer_snapshot_ns\":%" PRIu64
+  ",\"generation\":%" PRIu64 ",\"sequence\":%u,\"dma_active\":%u,\"rp0_rx_address\":%u,\"rp0_rx_bytes\":%zu,\"rx_status_latest\":%u,\"rx_status_at_park\":%u,\"rx_status_before_restore\":%u,\"writer_snapshot_ns\":%" PRIu64
   ",\"rm_status\":%u,\"writer_status\":%u,\"input_words\":%u,\"expected_groups\":%u,\"writer_outstanding\":%u,\"arithmetic_overlap_proven\":false}\n",
-  name,w3_ns(),task->generation,task->sequence,hardware->p.active,task->rp0_output.phys,task->rp0_output.bytes,task->writer_snapshot_ns,
+  name,w3_ns(),task->generation,task->sequence,hardware->p.active,task->rp0_output.phys,task->rp0_output.bytes,
+  task->rx_status_latest,task->rx_status_at_park,task->rx_status_before_restore,task->writer_snapshot_ns,
   task->writer[0],task->writer[1],task->writer[6],task->writer[8],task->writer[5]);
  fflush(hardware->log);
 }
@@ -60,10 +62,10 @@ static int handoff_writer_snapshot(DagDualRpTask *task){
  task->writer_snapshot_ns=w3_ns();
  return task->writer[2]||(task->writer[0]&4u)||(task->writer[1]&0x304u)?-1:0;
 }
-int dag_dual_rp_prepare(DagDualRpTask *task,const unsigned char *rp0,size_t bytes,const unsigned char *image,int fft_mode){
+static int handoff_prepare(DagDualRpTask *task,const unsigned char *rp0,size_t bytes,const unsigned char *image,int fft_mode,int idle_sessions){
  W3Context *context=w3_current;
  if(!task||task->phase!=DAG_HANDOFF_EMPTY||!rp0||!image||!context||!enabled||handoff_owner||interrupted||
-    context->failed||context->b.npu_pending||context->b.npu_core_initialized||handoff_generation==UINT64_MAX||w3_valid_lease(context))return -1;
+    context->failed||context->b.npu_pending||(!idle_sessions&&context->b.npu_core_initialized)||handoff_generation==UINT64_MAX||w3_valid_lease(context))return -1;
  Hardware *hardware=&context->b.hw;Protocol *protocol=&hardware->p;
  if(hardware->active||hardware->cache_device||!hardware->clean||!hardware->input_drained||dma_quiet(protocol))return -1;
  handoff_owner=task;task->generation=++handoff_generation;
@@ -98,6 +100,21 @@ int dag_dual_rp_prepare(DagDualRpTask *task,const unsigned char *rp0,size_t byte
  const Buffer buffers[]={task->rp0_input,task->rp0_output,task->image_input,task->image_output,task->image_inactive};
  if(check_allocator(&hardware->arena,buffers,5))return handoff_fail(task);
  task->phase=DAG_HANDOFF_PREPARED;handoff_event(task,"PREPARED_PRIVATE_RANGES");return 0;
+}
+int dag_dual_rp_prepare(DagDualRpTask *task,const unsigned char *rp0,size_t bytes,const unsigned char *image,int fft_mode){
+ return handoff_prepare(task,rp0,bytes,image,fft_mode,0);
+}
+int dag_dual_rp_prepare_runtime(DagDualRpTask *task,const unsigned char *rp0,size_t bytes,const unsigned char *image){
+ if(dag_shared_matches(0,"nms")||dag_shared_matches(1,"imagemake"))return -1;
+ return handoff_prepare(task,rp0,bytes,image,-1,1);
+}
+int dag_dual_rp_pack_half(const unsigned char *rgb,size_t bytes,unsigned char *wide,size_t capacity){
+ if(!rgb||!wide||bytes!=IM_PIXELS*3||capacity!=IM_INPUT_BYTES)return -1;
+ for(size_t pixel=0;pixel<IM_PIXELS;++pixel)for(unsigned channel=0;channel<4;++channel){
+  wide[pixel*8+channel*2]=channel<3?im_lut(rgb[pixel*3+channel]):0;
+  wide[pixel*8+channel*2+1]=0;
+ }
+ return 0;
 }
 int dag_dual_rp_start(DagDualRpTask *task){
  if(handoff_check(task,DAG_HANDOFF_PREPARED))return -1;

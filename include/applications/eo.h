@@ -33,6 +33,7 @@ struct EoMapping {
     bool npu_timing{false};
     int image_resource{40}, nms_resource{41}, npu_resource{50};
     int64_t period_us{30000000}, deadline_us{30000000}, offset_us{0};
+    bool rp_phase_handoff{false};
 };
 
 struct EoFftNpuProbeResult {
@@ -75,6 +76,7 @@ public:
     virtual bool supports_soft_model() const;
     bool configure_shared_device(std::string firmware_root);
     bool configure_fft_npu_window(bool enabled);
+    bool configure_rp_phase_handoff(bool enabled);
     bool configure_npu_timing(bool enabled);
     virtual bool shared_device() const;
     virtual FpgaDriverResult configure(const ReconfigurationRequest& request,const std::string& basename,
